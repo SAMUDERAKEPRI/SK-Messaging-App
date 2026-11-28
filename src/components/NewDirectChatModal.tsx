@@ -1,0 +1,653 @@
+import { Check, MessageSquarePlus, Plus, Users, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
+import type { ConnectionMode } from '../types/messaging';
+import {
+  COUNTRY_CODES,
+  validateGroupTitle,
+  validatePhoneInput,
+} from '../utils/validation';
+import { Avatar } from './Avatar';
+
+interface NewDirectChatModalProps {
+  open: boolean;
+  connectionMode: ConnectionMode;
+  currentUserId: string;
+  ownPhoneNumber?: string;
+  directoryUsers: FirestoreUserDirectoryEntry[];
+  onClose: () => void;
+  onCreateDirectFirebase: (peerUser: FirestoreUserDirectoryEntry) => Promise<void>;
+  onCreateGroupFirebase: (title: string, memberUids: string[]) => Promise<void>;
+  onCreateChatLocal: (phoneNumber: string, displayName?: string) => Promise<void>;
+  onCreateGroupLocal: (title: string, phones: string[]) => Promise<void>;
+}
+
+type ModalMode = 'direct' | 'group';
+
+export function NewDirectChatModal({
+  open,
+  connectionMode,
+  currentUserId,
+  ownPhoneNumber,
+  directoryUsers,
+  onClose,
+  onCreateDirectFirebase,
+  onCreateGroupFirebase,
+  onCreateChatLocal,
+  onCreateGroupLocal,
+}: NewDirectChatModalProps) {
+  const [mode, setMode] = useState<ModalMode>('direct');
+
+  // State Mode Simulasi Lokal
+  const [countryCode, setCountryCode] = useState<string>('+62');
+  const [phoneInput, setPhoneInput] = useState<string>('');
+  const [contactName, setContactName] = useState<string>('');
+  const [memberCountryCode, setMemberCountryCode] = useState<string>('+62');
+  const [memberPhoneInput, setMemberPhoneInput] = useState<string>('');
+  const [memberPhones, setMemberPhones] = useState<string[]>([]);
+
+  // State Bersama & Mode Firebase
+  const [groupTitle, setGroupTitle] = useState<string>('');
+  const [selectedMemberUids, setSelectedMemberUids] = useState<string[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const phoneRef = useRef<HTMLInputElement | null>(null);
+  const groupTitleRef = useRef<HTMLInputElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const isSubmittingRef = useRef(isSubmitting);
+  isSubmittingRef.current = isSubmitting;
+
+  const peerUsers = directoryUsers.filter((u) => u.uid !== currentUserId);
+  const selfUser = directoryUsers.find((u) => u.uid === currentUserId);
+
+  useEffect(() => {
+    if (!open) return;
+    setMode('direct');
+    setCountryCode('+62');
+    setPhoneInput('');
+    setContactName('');
+    setGroupTitle('');
+    setMemberCountryCode('+62');
+    setMemberPhoneInput('');
+    setMemberPhones([]);
+    setSelectedMemberUids([]);
+    setIsSubmitting(false);
+    setErrorMessage(null);
+
+    const focusTimer = window.setTimeout(() => {
+      phoneRef.current?.focus();
+    }, 30);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmittingRef.current) {
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  const handleSwitchMode = (nextMode: ModalMode) => {
+    setMode(nextMode);
+    setErrorMessage(null);
+    window.setTimeout(() => {
+      if (nextMode === 'direct') {
+        phoneRef.current?.focus();
+      } else {
+        groupTitleRef.current?.focus();
+      }
+    }, 20);
+  };
+
+  const handleAddMemberPhone = () => {
+    setErrorMessage(null);
+    const check = validatePhoneInput(memberCountryCode, memberPhoneInput);
+    if (!check.valid) {
+      setErrorMessage(check.error ?? 'Nomor HP anggota tidak valid.');
+      return;
+    }
+    if (ownPhoneNumber && check.normalized === ownPhoneNumber) {
+      setErrorMessage('Nomor Anda otomatis menjadi pembuat grup. Tambahkan nomor anggota lain.');
+      return;
+    }
+    if (memberPhones.includes(check.normalized)) {
+      setErrorMessage('Nomor HP anggota tersebut sudah masuk dalam daftar.');
+      return;
+    }
+    setMemberPhones((prev) => [...prev, check.normalized]);
+    setMemberPhoneInput('');
+  };
+
+  const handleSelectFirebasePeer = async (peer: FirestoreUserDirectoryEntry) => {
+    setErrorMessage(null);
+    setIsSubmitting(true);
+    try {
+      await onCreateDirectFirebase(peer);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Gagal memulai obrolan Firestore.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSubmitDirectLocal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    const check = validatePhoneInput(countryCode, phoneInput);
+    if (!check.valid) {
+      setErrorMessage(check.error ?? 'Nomor HP tujuan tidak valid.');
+      return;
+    }
+
+    if (ownPhoneNumber && check.normalized === ownPhoneNumber) {
+      setErrorMessage('Masukkan nomor HP tujuan selain nomor akun Anda sendiri.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await onCreateChatLocal(check.normalized, contactName.trim() || undefined);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Gagal memulai obrolan baru.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSubmitGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    const titleCheck = validateGroupTitle(groupTitle);
+    if (!titleCheck.valid) {
+      setErrorMessage(titleCheck.error ?? 'Nama grup tidak valid.');
+      return;
+    }
+
+    if (connectionMode === 'firebase') {
+      setIsSubmitting(true);
+      try {
+        await onCreateGroupFirebase(titleCheck.cleaned, selectedMemberUids);
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Gagal membuat grup Cloud Firestore.'
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    const nextMembers = [...memberPhones];
+    if (memberPhoneInput.trim()) {
+      const pendingCheck = validatePhoneInput(memberCountryCode, memberPhoneInput);
+      if (!pendingCheck.valid) {
+        setErrorMessage(pendingCheck.error ?? 'Nomor HP anggota tidak valid.');
+        return;
+      }
+      if (ownPhoneNumber && pendingCheck.normalized === ownPhoneNumber) {
+        setErrorMessage('Tambahkan minimal 1 nomor anggota selain nomor Anda sendiri.');
+        return;
+      }
+      if (!nextMembers.includes(pendingCheck.normalized)) {
+        nextMembers.push(pendingCheck.normalized);
+      }
+    }
+
+    if (nextMembers.length === 0) {
+      setErrorMessage('Tambahkan minimal 1 nomor HP anggota untuk membuat grup.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await onCreateGroupLocal(titleCheck.cleaned, nextMembers);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Gagal membuat grup obrolan baru.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const toggleSelectedUid = (uid: string) => {
+    setSelectedMemberUids((prev) =>
+      prev.includes(uid) ? prev.filter((item) => item !== uid) : [...prev, uid]
+    );
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-chat-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
+    >
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B4F8A]/10 text-[#0B4F8A]">
+              {mode === 'group' ? (
+                <Users className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <MessageSquarePlus className="h-5 w-5" aria-hidden="true" />
+              )}
+            </div>
+            <div>
+              <h2
+                id="new-chat-modal-title"
+                className="text-base font-bold text-slate-900"
+              >
+                Mulai Obrolan Baru
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {connectionMode === 'firebase'
+                  ? mode === 'group'
+                    ? 'Buat ruang grup real-time baru di Cloud Firestore.'
+                    : 'Pilih pengguna Firebase terdaftar untuk langsung mengobrol.'
+                  : mode === 'group'
+                    ? 'Buat grup baru di mode Simulasi Lokal.'
+                    : 'Masukkan nomor HP tujuan di mode Simulasi Lokal.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            aria-label="Tutup dialog obrolan baru"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Pilih jenis obrolan baru"
+          className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'direct'}
+            disabled={isSubmitting}
+            onClick={() => handleSwitchMode('direct')}
+            className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              mode === 'direct'
+                ? 'bg-white text-[#083B6B] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Obrolan Langsung
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'group'}
+            disabled={isSubmitting}
+            onClick={() => handleSwitchMode('group')}
+            className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              mode === 'group'
+                ? 'bg-white text-[#083B6B] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Buat Grup Baru
+          </button>
+        </div>
+
+        {mode === 'direct' ? (
+          connectionMode === 'firebase' ? (
+            <div className="mt-5 space-y-3">
+              <p className="text-xs font-semibold text-slate-700">
+                Pengguna Terdaftar di Firebase ({peerUsers.length})
+              </p>
+              <div className="custom-scrollbar max-h-64 space-y-2 overflow-y-auto pr-1">
+                {peerUsers.length === 0 ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-600">
+                    <p className="font-semibold text-slate-800">
+                      Belum ada pengguna lain yang masuk
+                    </p>
+                    <p className="mt-1">
+                      Buka aplikasi di tab/perangkat lain untuk login akun kedua, atau buka Catatan Pribadi di bawah.
+                    </p>
+                    {selfUser && (
+                      <button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() => void handleSelectFirebasePeer(selfUser)}
+                        className="mt-3 min-h-[38px] rounded-xl bg-[#0B4F8A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#083B6B]"
+                      >
+                        Buka Catatan Pribadi ({selfUser.displayName})
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  peerUsers.map((peer) => (
+                    <button
+                      key={peer.uid}
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => void handleSelectFirebasePeer(peer)}
+                      className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition-colors hover:border-[#0B4F8A]/40 hover:bg-sky-50/40"
+                    >
+                      <Avatar
+                        name={peer.displayName}
+                        colorClass={peer.avatarColor}
+                        photoUrl={peer.photoURL}
+                        size="sm"
+                        isOnline={peer.isOnline}
+                        showPresence
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-900">
+                          {peer.displayName}
+                        </p>
+                        <p className="truncate text-xs text-slate-500">
+                          {peer.isOnline ? 'Online' : peer.bio || 'Pengguna SK'}
+                        </p>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={isSubmitting}
+                  className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleSubmitDirectLocal(e)} className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="new-chat-phone-input"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Nomor HP Tujuan
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <label htmlFor="new-chat-country-code" className="sr-only">
+                    Kode negara tujuan
+                  </label>
+                  <select
+                    id="new-chat-country-code"
+                    value={countryCode}
+                    onChange={(e) => setCountryCode(e.target.value)}
+                    disabled={isSubmitting}
+                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                  >
+                    {COUNTRY_CODES.map((item) => (
+                      <option key={item.code} value={item.code}>
+                        {item.code}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    ref={phoneRef}
+                    id="new-chat-phone-input"
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="813 7788 9900"
+                    value={phoneInput}
+                    onChange={(e) => setPhoneInput(e.target.value)}
+                    disabled={isSubmitting}
+                    className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-chat-name-input"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Nama Kontak (Opsional)
+                </label>
+                <input
+                  id="new-chat-name-input"
+                  type="text"
+                  maxLength={60}
+                  placeholder="Contoh: Hendra Wijaya"
+                  value={contactName}
+                  onChange={(e) => setContactName(e.target.value)}
+                  disabled={isSubmitting}
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                />
+              </div>
+
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={isSubmitting}
+                  className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="min-h-[40px] rounded-xl bg-[#0B4F8A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#083B6B] disabled:opacity-60 whitespace-nowrap"
+                >
+                  {isSubmitting ? 'Memproses...' : 'Mulai Obrolan'}
+                </button>
+              </div>
+            </form>
+          )
+        ) : (
+          <form onSubmit={(e) => void handleSubmitGroup(e)} className="mt-5 space-y-4">
+            <div>
+              <label
+                htmlFor="new-group-title-input"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Nama Grup
+              </label>
+              <input
+                ref={groupTitleRef}
+                id="new-group-title-input"
+                type="text"
+                maxLength={80}
+                placeholder="Contoh: Koordinasi Redaksi Batam"
+                value={groupTitle}
+                onChange={(e) => setGroupTitle(e.target.value)}
+                disabled={isSubmitting}
+                className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+              />
+            </div>
+
+            {connectionMode === 'firebase' ? (
+              <div>
+                <p className="block text-xs font-semibold text-slate-700">
+                  Pilih Anggota Grup ({selectedMemberUids.length} dipilih)
+                </p>
+                <div className="custom-scrollbar mt-1.5 max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2">
+                  {peerUsers.length === 0 ? (
+                    <p className="p-2 text-xs text-slate-500">
+                      Belum ada anggota lain terdaftar. Anda tetap dapat membuat grup ini sebagai ruang kerja awal.
+                    </p>
+                  ) : (
+                    peerUsers.map((peer) => {
+                      const selected = selectedMemberUids.includes(peer.uid);
+                      return (
+                        <button
+                          key={peer.uid}
+                          type="button"
+                          onClick={() => toggleSelectedUid(peer.uid)}
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                            selected
+                              ? 'bg-[#E0F2FE] text-[#083B6B] font-semibold'
+                              : 'bg-white text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span className="truncate">{peer.displayName}</span>
+                          {selected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label
+                    htmlFor="new-group-member-phone"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Nomor HP Anggota
+                  </label>
+                  <div className="mt-1.5 flex gap-2">
+                    <label htmlFor="new-group-country-code" className="sr-only">
+                      Kode negara anggota
+                    </label>
+                    <select
+                      id="new-group-country-code"
+                      value={memberCountryCode}
+                      onChange={(e) => setMemberCountryCode(e.target.value)}
+                      disabled={isSubmitting}
+                      className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm font-medium text-slate-800 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                    >
+                      {COUNTRY_CODES.map((item) => (
+                        <option key={item.code} value={item.code}>
+                          {item.code}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      id="new-group-member-phone"
+                      type="tel"
+                      inputMode="tel"
+                      placeholder="812 1122 3344"
+                      value={memberPhoneInput}
+                      onChange={(e) => setMemberPhoneInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && memberPhoneInput.trim()) {
+                          e.preventDefault();
+                          handleAddMemberPhone();
+                        }
+                      }}
+                      disabled={isSubmitting}
+                      className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddMemberPhone}
+                      disabled={isSubmitting}
+                      aria-label="Tambah nomor anggota"
+                      className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl border border-[#0B4F8A]/30 bg-[#0B4F8A]/5 px-3 text-xs font-semibold text-[#0B4F8A] transition-colors hover:bg-[#0B4F8A]/10 whitespace-nowrap"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Tambah</span>
+                    </button>
+                  </div>
+                </div>
+
+                {memberPhones.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                    <p className="mb-2 text-[11px] font-semibold text-slate-600">
+                      Daftar Anggota ({memberPhones.length})
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {memberPhones.map((phone) => (
+                        <span
+                          key={phone}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
+                        >
+                          <span>{phone}</span>
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() =>
+                              setMemberPhones((prev) => prev.filter((item) => item !== phone))
+                            }
+                            aria-label={`Hapus anggota ${phone}`}
+                            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {errorMessage && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+              >
+                {errorMessage}
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isSubmitting}
+                className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="min-h-[40px] rounded-xl bg-[#0B4F8A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#083B6B] disabled:opacity-60 whitespace-nowrap"
+              >
+                {isSubmitting ? 'Membuat Grup...' : 'Buat Grup'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

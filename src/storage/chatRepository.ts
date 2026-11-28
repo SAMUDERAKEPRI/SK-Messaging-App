@@ -1,0 +1,324 @@
+import { DEFAULT_SERVER_CONFIG } from '../config/serverConfig';
+import { createSeedData } from '../data/seedData';
+import type {
+  AuthSession,
+  ChatMessage,
+  ChatThread,
+  MessageAttachment,
+  MessageReactions,
+  NetworkState,
+  PersistedMessagingState,
+  ServerConfig,
+  UserProfile,
+} from '../types/messaging';
+
+const STORAGE_KEY = 'sk_chat_v3';
+const STATE_VERSION = 3;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isValidNetworkState(value: unknown): value is NetworkState {
+  return value === 'online' || value === 'reconnecting' || value === 'offline';
+}
+
+function sanitizeServerConfig(raw: unknown): ServerConfig {
+  if (!isRecord(raw)) return { ...DEFAULT_SERVER_CONFIG };
+  return {
+    mode: raw.mode === 'firebase' ? 'firebase' : DEFAULT_SERVER_CONFIG.mode,
+    firebaseProjectId:
+      typeof raw.firebaseProjectId === 'string' && raw.firebaseProjectId.trim()
+        ? raw.firebaseProjectId.trim()
+        : DEFAULT_SERVER_CONFIG.firebaseProjectId,
+  };
+}
+
+function sanitizeSession(raw: unknown): AuthSession | null {
+  if (!isRecord(raw)) return null;
+  if (
+    typeof raw.token !== 'string' ||
+    typeof raw.userId !== 'string' ||
+    typeof raw.identityValue !== 'string' ||
+    (raw.identityMethod !== 'google' &&
+      raw.identityMethod !== 'email' &&
+      raw.identityMethod !== 'anonymous' &&
+      raw.identityMethod !== 'phone')
+  ) {
+    return null;
+  }
+  return {
+    token: raw.token,
+    userId: raw.userId,
+    identityMethod: raw.identityMethod,
+    identityValue: raw.identityValue,
+    issuedAt: typeof raw.issuedAt === 'number' ? raw.issuedAt : Date.now(),
+    expiresAt: typeof raw.expiresAt === 'number' ? raw.expiresAt : Date.now() + 86_400_000,
+    mode: raw.mode === 'firebase' ? 'firebase' : 'simulasi_lokal',
+  };
+}
+
+function sanitizeProfile(raw: unknown): UserProfile | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.id !== 'string' || typeof raw.displayName !== 'string') {
+    return null;
+  }
+  return {
+    id: raw.id,
+    displayName: raw.displayName.slice(0, 60) || 'Pengguna SK',
+    bio: typeof raw.bio === 'string' ? raw.bio.slice(0, 160) : '',
+    phoneNumber: typeof raw.phoneNumber === 'string' ? raw.phoneNumber : undefined,
+    email: typeof raw.email === 'string' ? raw.email : undefined,
+    avatarColor: typeof raw.avatarColor === 'string' ? raw.avatarColor : 'bg-[#0B4F8A] text-white',
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+  };
+}
+
+function sanitizeAttachment(raw: unknown): MessageAttachment | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (raw.kind !== 'image' || typeof raw.dataUrl !== 'string') return undefined;
+  if (!raw.dataUrl.startsWith('data:image/')) return undefined;
+  return {
+    kind: 'image',
+    dataUrl: raw.dataUrl,
+    mimeType: typeof raw.mimeType === 'string' ? raw.mimeType : 'image/jpeg',
+    fileName: typeof raw.fileName === 'string' ? raw.fileName.slice(0, 120) : 'lampiran.jpg',
+    sizeBytes: typeof raw.sizeBytes === 'number' ? Math.max(0, raw.sizeBytes) : 0,
+    width: typeof raw.width === 'number' ? raw.width : undefined,
+    height: typeof raw.height === 'number' ? raw.height : undefined,
+  };
+}
+
+function sanitizeReactions(raw: unknown): MessageReactions | undefined {
+  if (!isRecord(raw)) return undefined;
+  const cleaned: MessageReactions = {};
+  for (const [emoji, users] of Object.entries(raw)) {
+    if (!emoji.trim() || !Array.isArray(users)) continue;
+    const validUsers = Array.from(
+      new Set(users.filter((u): u is string => typeof u === 'string' && u.trim().length > 0))
+    );
+    if (validUsers.length > 0) {
+      cleaned[emoji] = validUsers;
+    }
+  }
+  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+}
+
+function sanitizeThreads(raw: unknown, fallback: ChatThread[]): ChatThread[] {
+  if (!Array.isArray(raw) || raw.length === 0) return fallback;
+  const valid: ChatThread[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== 'string' || typeof item.title !== 'string') continue;
+    valid.push({
+      id: item.id,
+      type: item.type === 'group' ? 'group' : 'private',
+      title: item.title,
+      subtitle: typeof item.subtitle === 'string' ? item.subtitle : undefined,
+      participantCount:
+        typeof item.participantCount === 'number' ? item.participantCount : undefined,
+      avatarColor:
+        typeof item.avatarColor === 'string' ? item.avatarColor : 'bg-slate-700 text-white',
+      isOnline: Boolean(item.isOnline),
+      isTyping: false,
+      lastSeenAt: typeof item.lastSeenAt === 'string' ? item.lastSeenAt : undefined,
+      lastSeenLabel:
+        typeof item.lastSeenLabel === 'string' ? item.lastSeenLabel : 'Baru saja',
+      unreadCount: typeof item.unreadCount === 'number' ? Math.max(0, item.unreadCount) : 0,
+      lastMessageAt:
+        typeof item.lastMessageAt === 'number' ? item.lastMessageAt : Date.now(),
+      members: Array.isArray(item.members)
+        ? item.members
+            .filter(
+              (m): m is Record<string, unknown> =>
+                isRecord(m) && typeof m.id === 'string' && typeof m.displayName === 'string'
+            )
+            .map((m) => ({
+              id: m.id as string,
+              displayName: m.displayName as string,
+              phoneNumber: typeof m.phoneNumber === 'string' ? m.phoneNumber : undefined,
+              avatarColor: typeof m.avatarColor === 'string' ? m.avatarColor : undefined,
+              isOnline: typeof m.isOnline === 'boolean' ? m.isOnline : undefined,
+              lastSeenAt: typeof m.lastSeenAt === 'string' ? m.lastSeenAt : undefined,
+              role: typeof m.role === 'string' ? m.role : undefined,
+            }))
+        : undefined,
+      roleTag: typeof item.roleTag === 'string' ? item.roleTag : undefined,
+    });
+  }
+  return valid.length > 0 ? valid : fallback;
+}
+
+function sanitizeMessages(
+  raw: unknown,
+  fallback: ChatMessage[],
+  currentUserId?: string
+): ChatMessage[] {
+  if (!Array.isArray(raw)) return fallback;
+  const valid: ChatMessage[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (
+      typeof item.id !== 'string' ||
+      typeof item.threadId !== 'string' ||
+      typeof item.senderId !== 'string' ||
+      typeof item.text !== 'string'
+    ) {
+      continue;
+    }
+    const status =
+      item.status === 'queued' ||
+      item.status === 'sending' ||
+      item.status === 'sent' ||
+      item.status === 'delivered' ||
+      item.status === 'read'
+        ? item.status
+        : 'sent';
+
+    // Jika pesan sebelumnya tertahan di 'sending' saat browser ditutup, ubah ke 'queued' agar aman dikirim ulang.
+    const normalizedStatus =
+      status === 'sending' && currentUserId && item.senderId === currentUserId
+        ? 'queued'
+        : status;
+
+    valid.push({
+      id: item.id,
+      clientTempId:
+        typeof item.clientTempId === 'string' ? item.clientTempId : item.id,
+      threadId: item.threadId,
+      senderId: item.senderId,
+      senderName:
+        typeof item.senderName === 'string' ? item.senderName : 'Pengguna',
+      text: item.text,
+      timestamp: typeof item.timestamp === 'number' ? item.timestamp : Date.now(),
+      status: normalizedStatus,
+      replyToId: typeof item.replyToId === 'string' ? item.replyToId : undefined,
+      attachment: sanitizeAttachment(item.attachment),
+      reactions: sanitizeReactions(item.reactions),
+    });
+  }
+  return valid;
+}
+
+export interface SaveStateResult {
+  saved: boolean;
+  quotaExceeded: boolean;
+}
+
+/**
+ * ChatRepository mengelola persistensi state lokal pada kunci sk_chat_v3 dengan validasi aman.
+ */
+export class ChatRepository {
+  loadState(): PersistedMessagingState {
+    const seed = createSeedData();
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        return {
+          version: STATE_VERSION,
+          session: null,
+          profile: null,
+          threads: seed.threads,
+          messages: seed.messages,
+          activeThreadId: seed.threads[0]?.id ?? null,
+          networkState: 'online',
+          serverConfig: { ...DEFAULT_SERVER_CONFIG },
+        };
+      }
+
+      const parsed: unknown = JSON.parse(raw);
+      if (!isRecord(parsed)) {
+        throw new Error('Struktur JSON tidak valid');
+      }
+
+      const session = sanitizeSession(parsed.session);
+      const profile = sanitizeProfile(parsed.profile);
+      const threads = sanitizeThreads(parsed.threads, seed.threads);
+      const messages = sanitizeMessages(parsed.messages, seed.messages, session?.userId);
+      const activeThreadId =
+        typeof parsed.activeThreadId === 'string' &&
+        threads.some((t) => t.id === parsed.activeThreadId)
+          ? parsed.activeThreadId
+          : threads[0]?.id ?? null;
+
+      return {
+        version: STATE_VERSION,
+        session,
+        profile,
+        threads,
+        messages,
+        activeThreadId,
+        networkState: isValidNetworkState(parsed.networkState)
+          ? parsed.networkState
+          : 'online',
+        serverConfig: sanitizeServerConfig(parsed.serverConfig),
+      };
+    } catch {
+      return {
+        version: STATE_VERSION,
+        session: null,
+        profile: null,
+        threads: seed.threads,
+        messages: seed.messages,
+        activeThreadId: seed.threads[0]?.id ?? null,
+        networkState: 'online',
+        serverConfig: { ...DEFAULT_SERVER_CONFIG },
+      };
+    }
+  }
+
+  saveStateWithReport(state: PersistedMessagingState): SaveStateResult {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return { saved: true, quotaExceeded: false };
+    } catch (err) {
+      const isQuota =
+        err instanceof DOMException &&
+        (err.name === 'QuotaExceededError' ||
+          err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+          err.code === 22 ||
+          err.code === 1014);
+      return { saved: false, quotaExceeded: isQuota };
+    }
+  }
+
+  saveState(state: PersistedMessagingState): boolean {
+    return this.saveStateWithReport(state).saved;
+  }
+
+  resetDataPreserveAuth(
+    currentSession: AuthSession | null,
+    currentProfile: UserProfile | null,
+    serverConfig: ServerConfig
+  ): PersistedMessagingState {
+    const seed = createSeedData();
+    const userId = currentSession?.userId ?? 'self-demo';
+    const remappedMessages = seed.messages.map((msg) =>
+      msg.senderId === 'self-demo' ? { ...msg, senderId: userId } : msg
+    );
+
+    const nextState: PersistedMessagingState = {
+      version: STATE_VERSION,
+      session: currentSession,
+      profile: currentProfile,
+      threads: seed.threads,
+      messages: remappedMessages,
+      activeThreadId: seed.threads[0]?.id ?? null,
+      networkState: 'online',
+      serverConfig,
+    };
+    this.saveState(nextState);
+    return nextState;
+  }
+
+  clearAll(): PersistedMessagingState {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Abaikan kegagalan storage mode privat.
+    }
+    return this.loadState();
+  }
+}
+
+export const chatRepository = new ChatRepository();

@@ -1,0 +1,291 @@
+import {
+  AlertCircle,
+  Camera,
+  CornerUpLeft,
+  Loader2,
+  Paperclip,
+  SendHorizontal,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChatMessage, MessageAttachment, NetworkState } from '../types/messaging';
+import {
+  formatFileSizeLabel,
+  prepareImageAttachment,
+} from '../utils/imageAttachment';
+
+interface MessageComposerProps {
+  threadId: string;
+  resetVersion?: number;
+  networkState: NetworkState;
+  replyTo: ChatMessage | null;
+  onCancelReply: () => void;
+  onSend: (text: string, attachment?: MessageAttachment) => void;
+}
+
+export function MessageComposer({
+  threadId,
+  resetVersion = 0,
+  networkState,
+  replyTo,
+  onCancelReply,
+  onSend,
+}: MessageComposerProps) {
+  const [draft, setDraft] = useState<string>('');
+  const [pendingAttachment, setPendingAttachment] = useState<MessageAttachment | null>(
+    null
+  );
+  const [isProcessingImage, setIsProcessingImage] = useState<boolean>(false);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setDraft('');
+    setPendingAttachment(null);
+    setAttachmentError(null);
+    setIsProcessingImage(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
+  }, [threadId, resetVersion]);
+
+  useEffect(() => {
+    if (replyTo) {
+      textareaRef.current?.focus();
+    }
+  }, [replyTo]);
+
+  const resizeTextarea = (el: HTMLTextAreaElement) => {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setAttachmentError(null);
+    setIsProcessingImage(true);
+    try {
+      const prepared = await prepareImageAttachment(file);
+      setPendingAttachment(prepared);
+      textareaRef.current?.focus();
+    } catch (err) {
+      setPendingAttachment(null);
+      setAttachmentError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memproses lampiran gambar. Silakan coba gambar lain.'
+      );
+    } finally {
+      setIsProcessingImage(false);
+    }
+  };
+
+  const handleClearAttachment = () => {
+    setPendingAttachment(null);
+    setAttachmentError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (isProcessingImage) return;
+    const cleaned = draft.trim();
+    if (!cleaned && !pendingAttachment) return;
+
+    onSend(cleaned, pendingAttachment ?? undefined);
+    setDraft('');
+    setPendingAttachment(null);
+    setAttachmentError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.focus();
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      handleSubmit();
+    }
+  };
+
+  const canSend =
+    !isProcessingImage && (draft.trim().length > 0 || pendingAttachment !== null);
+
+  return (
+    <div className="px-2.5 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {networkState !== 'online' && (
+        <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/95 px-3 py-2 text-xs text-amber-900 shadow-2xs">
+          <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+          <span>
+            {networkState === 'offline'
+              ? 'Sedang offline. Pesan & lampiran masuk antrean keluar dan terkirim otomatis saat terhubung.'
+              : 'Sedang menghubungkan ulang ke server. Pesan baru masuk ke antrean keluar.'}
+          </span>
+        </div>
+      )}
+
+      {attachmentError && (
+        <div
+          role="alert"
+          className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 shadow-2xs"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+            <span>{attachmentError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAttachmentError(null)}
+            aria-label="Tutup peringatan lampiran"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-rose-600 hover:bg-rose-100"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {replyTo && (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-white/95 px-3.5 py-2 shadow-2xs">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0B4F8A]">
+              <CornerUpLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Membalas {replyTo.senderName}</span>
+            </div>
+            <p className="mt-0.5 truncate text-xs text-slate-600">
+              {replyTo.attachment?.kind === 'image' && !replyTo.text.trim()
+                ? 'Foto lampiran'
+                : replyTo.attachment?.kind === 'image'
+                  ? `Foto · ${replyTo.text}`
+                  : replyTo.text}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancelReply}
+            aria-label="Batalkan balasan"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {pendingAttachment && (
+        <div className="mb-2 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-2.5 shadow-2xs">
+          <div className="flex min-w-0 items-center gap-3">
+            <img
+              src={pendingAttachment.dataUrl}
+              alt={pendingAttachment.fileName}
+              referrerPolicy="no-referrer"
+              className="h-14 w-14 shrink-0 rounded-xl border border-slate-200 object-cover"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-slate-800">
+                {pendingAttachment.fileName}
+              </p>
+              <p className="mt-0.5 text-[11px] font-medium text-[#0D9488] tabular-nums">
+                Siap dikirim · {formatFileSizeLabel(pendingAttachment.sizeBytes)}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleClearAttachment}
+            aria-label="Batalkan lampiran gambar"
+            title="Hapus lampiran"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Bilah input kapsul putih + tombol kirim bulat biru samudera (ala referensi 1 & 4) */}
+      <form onSubmit={handleSubmit} className="flex items-end gap-2">
+        <input
+          ref={fileInputRef}
+          id="message-image-input"
+          type="file"
+          accept="image/*"
+          onChange={(e) => void handleFileChange(e)}
+          className="sr-only"
+          aria-label="Pilih lampiran gambar"
+        />
+
+        <div className="flex min-h-[48px] min-w-0 flex-1 items-end gap-1 rounded-[26px] bg-white px-2 py-1 shadow-sm ring-1 ring-slate-200/80 focus-within:ring-2 focus-within:ring-[#0B4F8A]/35">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isProcessingImage}
+            aria-label="Lampirkan gambar"
+            title="Lampirkan gambar"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#0B4F8A] disabled:opacity-50"
+          >
+            {isProcessingImage ? (
+              <Loader2 className="h-4.5 w-4.5 animate-spin text-[#0B4F8A]" aria-hidden="true" />
+            ) : (
+              <Paperclip className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
+
+          <label htmlFor="message-composer-input" className="sr-only">
+            Ketik pesan
+          </label>
+          <textarea
+            ref={textareaRef}
+            id="message-composer-input"
+            rows={1}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              resizeTextarea(e.target);
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={
+              pendingAttachment
+                ? 'Tambahkan keterangan gambar...'
+                : 'Ketik pesan'
+            }
+            className="min-h-[40px] max-h-[124px] min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+          />
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isProcessingImage}
+            aria-label="Ambil atau pilih foto"
+            title="Pilih foto"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#0B4F8A] disabled:opacity-50"
+          >
+            <Camera className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <button
+          type="submit"
+          disabled={!canSend}
+          aria-label="Kirim pesan"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0B4F8A] text-white shadow-md transition-colors hover:bg-[#083B6B] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+        >
+          <SendHorizontal className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </form>
+    </div>
+  );
+}

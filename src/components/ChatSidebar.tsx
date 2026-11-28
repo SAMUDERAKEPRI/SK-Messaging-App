@@ -1,0 +1,392 @@
+import {
+  Camera,
+  Check,
+  CheckCheck,
+  Clock,
+  Loader2,
+  Map,
+  MessageSquare,
+  MessageSquarePlus,
+  Search,
+  Settings,
+  Users,
+  X,
+} from 'lucide-react';
+import type {
+  ChatMessage,
+  ChatThread,
+  MessageStatus,
+  ThreadFilter,
+  UserProfile,
+} from '../types/messaging';
+import {
+  countGroupThreads,
+  countTotalUnread,
+  filterAndSortThreads,
+  getLastMessageForThread,
+  getMessagePreviewSummary,
+} from '../utils/messagingLogic';
+import { useNowTick } from '../hooks/useNowTick';
+import { formatFullDateTime, formatThreadTimestamp } from '../utils/validation';
+import { Avatar } from './Avatar';
+import { BrandWordmark } from './BrandLogo';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface ChatSidebarProps {
+  profile: UserProfile;
+  threads: ChatThread[];
+  messages: ChatMessage[];
+  activeThreadId: string | null;
+  searchQuery: string;
+  filter: ThreadFilter;
+  onSelectThread: (threadId: string) => void;
+  onChangeSearch: (value: string) => void;
+  onChangeFilter: (filter: ThreadFilter) => void;
+  onOpenNewChat: () => void;
+  onOpenSettings: () => void;
+  onOpenRoadmap: () => void;
+}
+
+function SidebarStatusIcon({ status }: { status: MessageStatus }) {
+  switch (status) {
+    case 'queued':
+      return <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />;
+    case 'sending':
+      return (
+        <Loader2
+          className="h-3.5 w-3.5 shrink-0 animate-spin text-[#0B4F8A]"
+          aria-hidden="true"
+        />
+      );
+    case 'sent':
+      return <Check className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />;
+    case 'delivered':
+      return (
+        <CheckCheck className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+      );
+    case 'read':
+      return (
+        <CheckCheck className="h-3.5 w-3.5 shrink-0 text-[#0D9488]" aria-hidden="true" />
+      );
+  }
+}
+
+export function ChatSidebar({
+  profile,
+  threads,
+  messages,
+  activeThreadId,
+  searchQuery,
+  filter,
+  onSelectThread,
+  onChangeSearch,
+  onChangeFilter,
+  onOpenNewChat,
+  onOpenSettings,
+  onOpenRoadmap,
+}: ChatSidebarProps) {
+  const now = useNowTick();
+  const filteredThreads = filterAndSortThreads(threads, messages, searchQuery, filter);
+  const totalUnread = countTotalUnread(threads);
+  const groupCount = countGroupThreads(threads);
+
+  const filterChips: { key: ThreadFilter; label: string; count: number }[] = [
+    { key: 'all', label: 'Semua', count: threads.length },
+    { key: 'unread', label: 'Belum Dibaca', count: totalUnread },
+    { key: 'group', label: 'Grup', count: groupCount },
+  ];
+
+  return (
+    <aside
+      aria-label="Daftar obrolan"
+      className="relative flex h-full w-full flex-col overflow-x-hidden border-r border-slate-200 bg-white"
+    >
+      {/* Header bersih bergaya referensi: hanya tulisan samuderakepri + ikon aksi */}
+      <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
+        <div className="min-w-0">
+          <BrandWordmark size="md" />
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <PWAInstallButton variant="header" />
+          <button
+            type="button"
+            onClick={onOpenRoadmap}
+            aria-label="Buka panduan ekspor GitHub dan peta jalan server"
+            title="Ekspor GitHub & Peta Jalan Server"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-[#083B6B]"
+          >
+            <Map className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Pengaturan dan profil"
+            title="Pengaturan & Profil"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-[#083B6B]"
+          >
+            <Settings className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Bilah pencarian kapsul + chip filter horizontal */}
+      <div className="space-y-2.5 border-b border-slate-100 px-4 pt-1 pb-3">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+            aria-hidden="true"
+          />
+          <label htmlFor="chat-search-input" className="sr-only">
+            Cari percakapan atau isi pesan
+          </label>
+          <input
+            id="chat-search-input"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onChangeSearch(e.target.value)}
+            placeholder="Cari di samuderakepri..."
+            className="min-h-[42px] w-full rounded-full bg-slate-100/90 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/25"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onChangeSearch('')}
+              aria-label="Hapus pencarian"
+              className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Filter percakapan"
+          className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+        >
+          {filterChips.map((chip) => {
+            const active = filter === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onChangeFilter(chip.key)}
+                className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors tabular-nums whitespace-nowrap ${
+                  active
+                    ? 'border-[#BAE6FD] bg-[#E0F2FE] text-[#083B6B]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                <span>{chip.label}</span>
+                {chip.count > 0 && (
+                  <span
+                    className={`text-[11px] font-bold ${
+                      active ? 'text-[#0B4F8A]' : 'text-slate-400'
+                    }`}
+                  >
+                    {chip.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Daftar Obrolan */}
+      <div className="custom-scrollbar flex-1 overflow-y-auto pb-20">
+        {filteredThreads.length === 0 ? (
+          <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E0F2FE] text-[#0B4F8A]">
+              <MessageSquarePlus className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <p className="mt-3 text-sm font-semibold text-slate-800">
+              Tidak ada percakapan ditemukan
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              {filter === 'unread'
+                ? 'Semua pesan telah Anda baca.'
+                : filter === 'group'
+                  ? 'Belum ada grup obrolan yang cocok dengan pencarian Anda.'
+                  : 'Coba kata kunci lain atau mulai obrolan baru.'}
+            </p>
+            {(searchQuery || filter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeSearch('');
+                  onChangeFilter('all');
+                }}
+                className="mt-4 min-h-[38px] rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#0B4F8A] hover:bg-sky-50"
+              >
+                Tampilkan Semua Obrolan
+              </button>
+            )}
+          </div>
+        ) : (
+          <ul role="list" className="divide-y divide-slate-100/80">
+            {filteredThreads.map((thread) => {
+              const isSelected = thread.id === activeThreadId;
+              const lastMessage = getLastMessageForThread(messages, thread.id);
+              const isOwnLast = Boolean(lastMessage && lastMessage.senderId === profile.id);
+              const hasAttachment = Boolean(lastMessage?.attachment?.kind === 'image');
+              const previewText = thread.isTyping
+                ? thread.type === 'group' && thread.typingUserName
+                  ? `${thread.typingUserName} sedang mengetik...`
+                  : 'Sedang mengetik...'
+                : lastMessage
+                  ? getMessagePreviewSummary(lastMessage, profile.id)
+                  : thread.subtitle ?? 'Belum ada pesan';
+
+              return (
+                <li key={thread.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectThread(thread.id)}
+                    aria-current={isSelected ? 'true' : undefined}
+                    className={`flex w-full items-center gap-3.5 px-4 py-3 text-left transition-colors ${
+                      isSelected
+                        ? 'bg-[#E0F2FE]/55'
+                        : 'bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <Avatar
+                      name={thread.title}
+                      colorClass={thread.avatarColor}
+                      size="md"
+                      isOnline={thread.isOnline}
+                      showPresence={thread.type === 'private'}
+                    />
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          {thread.type === 'group' && (
+                            <Users
+                              className="h-3.5 w-3.5 shrink-0 text-[#0B4F8A]/70"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="truncate text-sm font-semibold text-slate-900">
+                            {thread.title}
+                          </span>
+                        </div>
+                        <span
+                          title={formatFullDateTime(thread.lastMessageAt)}
+                          className={`shrink-0 text-[11px] font-medium tabular-nums ${
+                            thread.unreadCount > 0 ? 'text-[#0B4F8A]' : 'text-slate-400'
+                          }`}
+                        >
+                          {formatThreadTimestamp(thread.lastMessageAt, now)}
+                        </span>
+                      </div>
+
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                          {!thread.isTyping && isOwnLast && lastMessage && (
+                            <SidebarStatusIcon status={lastMessage.status} />
+                          )}
+                          {!thread.isTyping && hasAttachment && (
+                            <Camera
+                              className="h-3.5 w-3.5 shrink-0 text-slate-400"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <p
+                            className={`truncate text-xs ${
+                              thread.isTyping
+                                ? 'font-semibold text-[#0D9488]'
+                                : thread.unreadCount > 0
+                                  ? 'font-medium text-slate-800'
+                                  : 'text-slate-500'
+                            }`}
+                          >
+                            {previewText}
+                          </p>
+                        </div>
+
+                        {thread.unreadCount > 0 && (
+                          <span
+                            aria-label={`${thread.unreadCount} pesan belum dibaca`}
+                            className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#0B4F8A] px-1.5 text-[11px] font-semibold text-white tabular-nums"
+                          >
+                            {thread.unreadCount}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* FAB Mulai Obrolan Baru di kanan bawah di atas bilah navigasi */}
+      <button
+        type="button"
+        onClick={onOpenNewChat}
+        aria-label="Mulai obrolan baru atau buat grup"
+        title="Mulai Obrolan Baru / Buat Grup"
+        className="absolute right-4 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-20 flex h-13 w-13 items-center justify-center rounded-2xl bg-[#0B4F8A] text-white shadow-lg shadow-[#083B6B]/25 transition-transform duration-150 hover:scale-[1.03] hover:bg-[#083B6B] active:scale-[0.97] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A] focus:ring-offset-2"
+      >
+        <MessageSquarePlus className="h-5.5 w-5.5" aria-hidden="true" />
+      </button>
+
+      {/* Bilah navigasi bawah ringkas ala referensi modern */}
+      <nav
+        aria-label="Navigasi utama samuderakepri"
+        className="grid min-h-[3.5rem] shrink-0 grid-cols-3 border-t border-slate-200 bg-white px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+      >
+        <button
+          type="button"
+          onClick={() => onChangeFilter('all')}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+            filter !== 'group' ? 'text-[#083B6B]' : 'text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <span
+            className={`flex h-7 w-12 items-center justify-center rounded-full ${
+              filter !== 'group' ? 'bg-[#E0F2FE] text-[#0B4F8A]' : ''
+            }`}
+          >
+            <MessageSquare className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span>Obrolan</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeFilter('group')}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+            filter === 'group' ? 'text-[#083B6B]' : 'text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <span
+            className={`flex h-7 w-12 items-center justify-center rounded-full ${
+              filter === 'group' ? 'bg-[#E0F2FE] text-[#0B4F8A]' : ''
+            }`}
+          >
+            <Users className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span>Grup</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-slate-500 transition-colors hover:text-[#083B6B]"
+        >
+          <span className="flex h-7 w-12 items-center justify-center rounded-full">
+            <Settings className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span>Profil</span>
+        </button>
+      </nav>
+    </aside>
+  );
+}

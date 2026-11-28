@@ -1,0 +1,116 @@
+/**
+ * Skema data inti SK Messaging (Oleh PT Media Samudera Kepri).
+ * Diselaraskan langsung dengan Firebase Authentication & Cloud Firestore.
+ */
+
+export type IdentityMethod = 'google' | 'email' | 'anonymous' | 'phone';
+
+export type ConnectionMode = 'firebase' | 'simulasi_lokal';
+
+export type NetworkState = 'online' | 'reconnecting' | 'offline';
+
+export type MessageStatus = 'queued' | 'sending' | 'sent' | 'delivered' | 'read';
+
+export type ThreadType = 'private' | 'group';
+
+export type ThreadFilter = 'all' | 'unread' | 'group';
+
+export const QUICK_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '🙏', '👏'] as const;
+
+export type QuickReactionEmoji = (typeof QUICK_REACTION_EMOJIS)[number];
+
+export interface MessageAttachment {
+  kind: 'image';
+  dataUrl: string;
+  mimeType: string;
+  fileName: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+}
+
+export type MessageReactions = Record<string, string[]>;
+
+export interface ServerConfig {
+  mode: ConnectionMode;
+  firebaseProjectId: string;
+}
+
+export interface UserProfile {
+  id: string;
+  displayName: string;
+  bio: string;
+  phoneNumber?: string;
+  email?: string;
+  photoURL?: string;
+  avatarColor: string;
+  isOnline?: boolean;
+  lastSeenAt?: string;
+  authProvider?: 'google' | 'email' | 'anonymous';
+  createdAt: string;
+}
+
+export interface AuthSession {
+  token: string;
+  userId: string;
+  identityMethod: IdentityMethod;
+  identityValue: string;
+  issuedAt: number;
+  expiresAt: number;
+  mode: ConnectionMode;
+}
+
+export interface ThreadMember {
+  id: string;
+  displayName: string;
+  phoneNumber?: string;
+  avatarColor?: string;
+  isOnline?: boolean;
+  lastSeenAt?: string;
+  role?: string;
+}
+
+export interface ChatThread {
+  id: string;
+  type: ThreadType;
+  title: string;
+  subtitle?: string;
+  participantCount?: number;
+  participantIds?: string[];
+  avatarColor: string;
+  isOnline: boolean;
+  isTyping: boolean;
+  typingUserName?: string;
+  lastSeenAt?: string;
+  lastSeenLabel: string;
+  unreadCount: number;
+  lastMessageAt: number;
+  members?: ThreadMember[];
+  /** Petunjuk konteks untuk simulasi balasan otomatis saat mode simulasi_lokal aktif. */
+  roleTag?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  clientTempId: string;
+  threadId: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  timestamp: number;
+  status: MessageStatus;
+  replyToId?: string;
+  attachment?: MessageAttachment;
+  reactions?: MessageReactions;
+}
+
+export interface PersistedMessagingState {
+  version: number;
+  session: AuthSession | null;
+  profile: UserProfile | null;
+  threads: ChatThread[];
+  messages: ChatMessage[];
+  activeThreadId: string | null;
+  networkState: NetworkState;
+  serverConfig: ServerConfig;
+}

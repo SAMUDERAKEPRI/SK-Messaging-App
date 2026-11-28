@@ -1,0 +1,262 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isChatMember(chatId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/chats/$(chatId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'online', 'lastSeen']) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'bio',
+          'avatarColor',
+          'authProvider',
+          'online',
+          'lastSeen',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
+        (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 64)) &&
+        (!('authProvider' in data) || data.authProvider in ['google', 'email', 'anonymous']) &&
+        data.online is bool &&
+        data.lastSeen is timestamp &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll([
+        'type',
+        'title',
+        'participantIds',
+        'createdBy',
+        'lastMessageAt'
+      ]) &&
+      data.keys().hasOnly([
+        'type',
+        'title',
+        'subtitle',
+        'avatarColor',
+        'participantIds',
+        'createdBy',
+        'lastMessageText',
+        'lastMessageSenderId',
+        'lastMessageAt',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.type in ['private', 'group'] &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+      (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 160)) &&
+      (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 64)) &&
+      data.participantIds is list &&
+      data.participantIds.size() >= 1 &&
+      data.participantIds.size() <= 50 &&
+      data.participantIds[0] is string &&
+      data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+      (!('lastMessageText' in data) || (data.lastMessageText is string && data.lastMessageText.size() <= 300)) &&
+      (!('lastMessageSenderId' in data) || (data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128)) &&
+      data.lastMessageAt is timestamp &&
+      (!('createdAt' in data) || data.createdAt is timestamp) &&
+      (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAttachment(att) {
+      return att is map &&
+        att.keys().hasAll(['kind', 'dataUrl', 'mimeType', 'fileName', 'sizeBytes']) &&
+        att.keys().hasOnly(['kind', 'dataUrl', 'mimeType', 'fileName', 'sizeBytes', 'width', 'height']) &&
+        att.kind == 'image' &&
+        att.dataUrl is string && att.dataUrl.size() <= 650000 &&
+        att.mimeType is string && att.mimeType.size() <= 64 &&
+        att.fileName is string && att.fileName.size() <= 120 &&
+        att.sizeBytes is number && att.sizeBytes >= 0 && att.sizeBytes <= 600000;
+    }
+
+    function isValidMessage(data, chatId) {
+      return data.keys().hasAll([
+        'clientTempId',
+        'chatId',
+        'senderId',
+        'senderName',
+        'participantIds',
+        'text',
+        'status',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'clientTempId',
+        'chatId',
+        'senderId',
+        'senderName',
+        'participantIds',
+        'text',
+        'status',
+        'replyToId',
+        'attachment',
+        'reactions',
+        'createdAt'
+      ]) &&
+      data.clientTempId is string && data.clientTempId.size() >= 1 && data.clientTempId.size() <= 128 &&
+      data.chatId is string && data.chatId == chatId &&
+      data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+      data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+      data.participantIds is list && data.participantIds.size() >= 1 && data.participantIds.size() <= 50 &&
+      data.participantIds[0] is string &&
+      data.text is string && data.text.size() <= 4000 &&
+      data.status in ['sent', 'delivered', 'read'] &&
+      (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() <= 128)) &&
+      (!('attachment' in data) || isValidAttachment(data.attachment)) &&
+      (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 12)) &&
+      data.createdAt is timestamp;
+    }
+
+    // Koleksi profil pengguna terautentikasi
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().lastSeen == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().lastSeen == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'bio',
+          'avatarColor',
+          'authProvider',
+          'online',
+          'lastSeen',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Koleksi ruang obrolan privat & grup
+    match /chats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId) && (resource == null || request.auth.uid in existing().participantIds);
+      allow list: if isSignedIn() && request.auth.uid in existing().participantIds;
+      allow create: if isSignedIn() &&
+        isValidId(chatId) &&
+        isValidChat(incoming()) &&
+        request.auth.uid in incoming().participantIds &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().lastMessageAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(chatId) &&
+        isValidChat(incoming()) &&
+        request.auth.uid in existing().participantIds &&
+        incoming().createdBy == existing().createdBy &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastMessageText',
+            'lastMessageSenderId',
+            'lastMessageAt',
+            'updatedAt'
+          ]) ||
+          (
+            existing().type == 'group' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'subtitle',
+              'participantIds',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+
+      // Subkoleksi pesan real-time di dalam tiap dokumen chat
+      match /messages/{messageId} {
+        allow get: if isValidId(chatId) && isValidId(messageId) && isChatMember(chatId);
+        allow list: if isValidId(chatId) && isChatMember(chatId);
+        allow create: if isValidId(chatId) &&
+          isValidId(messageId) &&
+          isValidMessage(incoming(), chatId) &&
+          isChatMember(chatId) &&
+          incoming().senderId == request.auth.uid &&
+          request.auth.uid in incoming().participantIds &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(chatId) &&
+          isValidId(messageId) &&
+          isValidMessage(incoming(), chatId) &&
+          isChatMember(chatId) &&
+          incoming().senderId == existing().senderId &&
+          incoming().chatId == existing().chatId &&
+          incoming().clientTempId == existing().clientTempId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status']) ||
+            (
+              existing().senderId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['text'])
+            )
+          );
+        allow delete: if isValidId(chatId) &&
+          isValidId(messageId) &&
+          isChatMember(chatId) &&
+          existing().senderId == request.auth.uid;
+      }
+
+      // Subkoleksi indikator sedang mengetik
+      match /typing/{userId} {
+        allow get, list: if isValidId(chatId) && isChatMember(chatId);
+        allow create, update: if isOwner(userId) &&
+          isValidId(chatId) &&
+          isValidId(userId) &&
+          isChatMember(chatId) &&
+          incoming().uid == request.auth.uid &&
+          incoming().displayName is string &&
+          incoming().displayName.size() >= 1 &&
+          incoming().displayName.size() <= 80 &&
+          incoming().isTyping is bool &&
+          incoming().updatedAt is timestamp;
+        allow delete: if isOwner(userId) && isValidId(chatId) && isValidId(userId) && isChatMember(chatId);
+      }
+    }
+  }
+}

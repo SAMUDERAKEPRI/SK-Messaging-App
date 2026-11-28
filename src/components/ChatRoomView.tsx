@@ -1,0 +1,357 @@
+import { ArrowLeft, Check, Users, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  ChatMessage,
+  ChatThread,
+  MessageAttachment,
+  NetworkState,
+} from '../types/messaging';
+import { useNowTick } from '../hooks/useNowTick';
+import { formatFileSizeLabel } from '../utils/imageAttachment';
+import { formatLastSeenStatus } from '../utils/validation';
+import { Avatar } from './Avatar';
+import { BrandWordmark } from './BrandLogo';
+import { MessageBubble } from './MessageBubble';
+import { MessageComposer } from './MessageComposer';
+
+interface ChatRoomViewProps {
+  thread: ChatThread | null;
+  messages: ChatMessage[];
+  currentUserId: string;
+  networkState: NetworkState;
+  resetVersion?: number;
+  onBackMobile: () => void;
+  onSendMessage: (
+    threadId: string,
+    text: string,
+    replyToId?: string,
+    attachment?: MessageAttachment
+  ) => void;
+  onToggleReaction: (messageId: string, emoji: string) => void;
+  onDeleteMessage: (messageId: string) => void;
+}
+
+async function copyTextSafely(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback ke execCommand bila clipboard API dibatasi browser.
+  }
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function ChatRoomView({
+  thread,
+  messages,
+  currentUserId,
+  networkState,
+  resetVersion = 0,
+  onBackMobile,
+  onSendMessage,
+  onToggleReaction,
+  onDeleteMessage,
+}: ChatRoomViewProps) {
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [activeMenuMessageId, setActiveMenuMessageId] = useState<string | null>(null);
+  const [previewAttachment, setPreviewAttachment] = useState<MessageAttachment | null>(
+    null
+  );
+  const [copyToast, setCopyToast] = useState<string | null>(null);
+  const now = useNowTick();
+
+  const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setReplyTo(null);
+    setActiveMenuMessageId(null);
+    setPreviewAttachment(null);
+  }, [thread?.id, resetVersion]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!previewAttachment && !activeMenuMessageId) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreviewAttachment(null);
+        setActiveMenuMessageId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [previewAttachment, activeMenuMessageId]);
+
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    bottomAnchorRef.current?.scrollIntoView({ behavior, block: 'end' });
+  };
+
+  useEffect(() => {
+    scrollToBottom('smooth');
+  }, [thread?.id, messages.length, thread?.isTyping]);
+
+  const messageMap = useMemo(() => {
+    const map = new Map<string, ChatMessage>();
+    for (const msg of messages) {
+      map.set(msg.id, msg);
+    }
+    return map;
+  }, [messages]);
+
+  const handleCopyMessage = async (target: ChatMessage) => {
+    const content = target.text.trim() || target.attachment?.fileName || '';
+    if (!content) return;
+    const ok = await copyTextSafely(content);
+    setCopyToast(ok ? 'Teks pesan disalin ke papan klip' : 'Gagal menyalin teks');
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyToast(null);
+      copyTimerRef.current = null;
+    }, 2200);
+  };
+
+  const handleDelete = (target: ChatMessage) => {
+    if (
+      replyTo &&
+      (replyTo.id === target.id || replyTo.clientTempId === target.clientTempId)
+    ) {
+      setReplyTo(null);
+    }
+    setActiveMenuMessageId(null);
+    onDeleteMessage(target.id);
+  };
+
+  if (!thread) {
+    return (
+      <section
+        aria-label="Ruang obrolan"
+        className="sk-chat-wallpaper flex h-full flex-1 flex-col items-center justify-center px-6 text-center"
+      >
+        <div className="rounded-2xl border border-slate-200/80 bg-white/95 px-8 py-7 shadow-sm backdrop-blur-xs">
+          <BrandWordmark size="lg" />
+          <h2 className="mt-3 text-base font-bold text-slate-900">
+            Pilih Obrolan untuk Memulai
+          </h2>
+          <p className="mt-1.5 max-w-sm text-sm text-slate-600">
+            Pilih kontak atau grup di panel kiri untuk berkomunikasi secara real-time.
+          </p>
+          <p className="mt-4 text-xs font-medium text-slate-400">
+            Oleh PT Media Samudera Kepri
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  const typingLabel =
+    thread.type === 'group' && thread.typingUserName
+      ? `${thread.typingUserName} sedang mengetik...`
+      : 'Sedang mengetik...';
+
+  const presenceText = thread.isTyping
+    ? typingLabel
+    : thread.type === 'private'
+      ? formatLastSeenStatus(thread.isOnline, thread.lastSeenAt, thread.lastSeenLabel)
+      : thread.lastSeenLabel;
+
+  return (
+    <section
+      key={thread.id}
+      aria-label={`Ruang obrolan ${thread.title}`}
+      className="sk-screen-enter sk-chat-wallpaper relative flex h-full min-w-0 flex-1 flex-col overflow-x-hidden"
+      onClick={() => {
+        if (activeMenuMessageId) {
+          setActiveMenuMessageId(null);
+        }
+      }}
+    >
+      {/* Header maritim gelap khas samuderakepri (selaras referensi 1 & 4) */}
+      <header className="flex items-center justify-between gap-3 bg-[#083B6B] px-3 py-2.5 text-white shadow-xs sm:px-5 sm:py-3">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={onBackMobile}
+            aria-label="Kembali ke daftar obrolan"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 md:hidden"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+
+          <Avatar
+            name={thread.title}
+            colorClass={thread.avatarColor}
+            size="md"
+            isOnline={thread.isOnline}
+            showPresence={thread.type === 'private'}
+          />
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              {thread.type === 'group' && (
+                <Users className="h-3.5 w-3.5 shrink-0 text-sky-200" aria-hidden="true" />
+              )}
+              <h1 className="truncate text-sm font-bold text-white sm:text-base">
+                {thread.title}
+              </h1>
+            </div>
+            <p
+              className={`truncate text-xs ${
+                thread.isTyping
+                  ? 'font-semibold text-[#5EEAD4]'
+                  : thread.isOnline && thread.type === 'private'
+                    ? 'font-medium text-sky-100'
+                    : 'text-sky-200/80'
+              }`}
+            >
+              {presenceText}
+              {thread.subtitle ? ` · ${thread.subtitle}` : ''}
+            </p>
+          </div>
+        </div>
+      </header>
+
+      {copyToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed top-16 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#083B6B] px-4 py-2 text-xs font-semibold text-white shadow-lg"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="h-3.5 w-3.5 text-[#5EEAD4]" aria-hidden="true" />
+            <span>{copyToast}</span>
+          </span>
+        </div>
+      )}
+
+      <div className="custom-scrollbar flex-1 space-y-2 overflow-y-auto px-3 pt-10 pb-4 sm:px-6 sm:pt-11 sm:pb-5">
+        {messages.length === 0 ? (
+          <div className="mx-auto my-8 max-w-sm rounded-2xl border border-slate-200/80 bg-white/95 p-5 text-center shadow-xs">
+            <p className="text-sm font-semibold text-slate-800">
+              Belum ada pesan di obrolan ini
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Mulai percakapan dengan menulis pesan atau melampirkan foto di bawah.
+            </p>
+          </div>
+        ) : (
+          messages.map((msg) => (
+            <MessageBubble
+              key={msg.clientTempId || msg.id}
+              message={msg}
+              isOwn={msg.senderId === currentUserId}
+              isGroup={thread.type === 'group'}
+              currentUserId={currentUserId}
+              replyToMessage={msg.replyToId ? messageMap.get(msg.replyToId) : undefined}
+              isMenuOpen={activeMenuMessageId === msg.id}
+              onToggleMenu={(id) =>
+                setActiveMenuMessageId((prev) => (prev === id ? null : id))
+              }
+              onCloseMenu={() => setActiveMenuMessageId(null)}
+              onReply={(target) => setReplyTo(target)}
+              onCopy={(target) => void handleCopyMessage(target)}
+              onDelete={handleDelete}
+              onToggleReaction={onToggleReaction}
+              onPreviewAttachment={(att) => setPreviewAttachment(att)}
+              onImageLoaded={() => scrollToBottom('smooth')}
+              now={now}
+            />
+          ))
+        )}
+
+        {thread.isTyping && (
+          <div className="flex items-start">
+            <div className="rounded-xl rounded-tl-xs bg-white px-3.5 py-2 text-xs font-medium text-[#0B4F8A] shadow-xs">
+              {thread.type === 'group'
+                ? thread.typingUserName
+                  ? `${thread.typingUserName} sedang mengetik...`
+                  : 'Anggota grup sedang mengetik...'
+                : `${thread.title} sedang mengetik...`}
+            </div>
+          </div>
+        )}
+
+        <div ref={bottomAnchorRef} />
+      </div>
+
+      <MessageComposer
+        threadId={thread.id}
+        resetVersion={resetVersion}
+        networkState={networkState}
+        replyTo={replyTo}
+        onCancelReply={() => setReplyTo(null)}
+        onSend={(text, attachment) => {
+          onSendMessage(thread.id, text, replyTo?.id, attachment);
+          setReplyTo(null);
+        }}
+      />
+
+      {previewAttachment && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Pratinjau ${previewAttachment.fileName}`}
+          onClick={() => setPreviewAttachment(null)}
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">
+                  {previewAttachment.fileName}
+                </p>
+                <p className="text-xs text-slate-400 tabular-nums">
+                  {formatFileSizeLabel(previewAttachment.sizeBytes)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewAttachment(null)}
+                aria-label="Tutup pratinjau gambar"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-black/40 p-3">
+              <img
+                src={previewAttachment.dataUrl}
+                alt={previewAttachment.fileName}
+                referrerPolicy="no-referrer"
+                className="max-h-[75dvh] w-auto max-w-full rounded-lg object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,234 @@
+/**
+ * Fungsi utilitas murni untuk validasi identitas, format nomor telepon,
+ * inisial avatar, dan format waktu lokal Indonesia.
+ */
+
+export const COUNTRY_CODES = [
+  { code: '+62', label: 'Indonesia (+62)' },
+  { code: '+60', label: 'Malaysia (+60)' },
+  { code: '+65', label: 'Singapura (+65)' },
+  { code: '+61', label: 'Australia (+61)' },
+] as const;
+
+const AVATAR_PALETTES = [
+  'bg-[#0B4F8A] text-white',
+  'bg-slate-700 text-white',
+  'bg-sky-700 text-white',
+  'bg-amber-700 text-white',
+  'bg-emerald-700 text-white',
+  'bg-indigo-700 text-white',
+  'bg-rose-700 text-white',
+  'bg-cyan-700 text-white',
+] as const;
+
+export function pickAvatarColor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_PALETTES[hash % AVATAR_PALETTES.length];
+}
+
+export function getInitials(name: string): string {
+  const cleaned = name.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return 'SK';
+  const parts = cleaned.split(' ').filter(Boolean);
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
+export function normalizePhoneNumber(countryCode: string, rawInput: string): string {
+  const digitsOnly = rawInput.replace(/[^\d]/g, '');
+  const trimmedCode = countryCode.startsWith('+') ? countryCode : `+${countryCode}`;
+  const codeDigits = trimmedCode.replace(/[^\d]/g, '');
+
+  let localDigits = digitsOnly;
+  if (localDigits.startsWith(codeDigits)) {
+    localDigits = localDigits.slice(codeDigits.length);
+  }
+  if (localDigits.startsWith('0')) {
+    localDigits = localDigits.replace(/^0+/, '');
+  }
+
+  return `${trimmedCode}${localDigits}`;
+}
+
+export function validatePhoneInput(
+  countryCode: string,
+  rawInput: string
+): { valid: boolean; normalized: string; error?: string } {
+  const normalized = normalizePhoneNumber(countryCode, rawInput);
+  const localDigits = normalized.slice(countryCode.length).replace(/[^\d]/g, '');
+
+  if (!rawInput.trim()) {
+    return { valid: false, normalized, error: 'Masukkan nomor telepon terlebih dahulu.' };
+  }
+  if (localDigits.length < 8 || localDigits.length > 13) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Nomor telepon harus terdiri dari 8 hingga 13 digit setelah kode negara.',
+    };
+  }
+  return { valid: true, normalized };
+}
+
+export function validateEmailInput(rawEmail: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const normalized = rawEmail.trim().toLowerCase();
+  if (!normalized) {
+    return { valid: false, normalized, error: 'Masukkan alamat email terlebih dahulu.' };
+  }
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  if (!emailRegex.test(normalized)) {
+    return { valid: false, normalized, error: 'Format email tidak valid (contoh: nama@domain.id).' };
+  }
+  return { valid: true, normalized };
+}
+
+export function validateOtpCode(rawOtp: string): {
+  valid: boolean;
+  cleaned: string;
+  error?: string;
+} {
+  const cleaned = rawOtp.replace(/[^\d]/g, '').slice(0, 6);
+  if (cleaned.length !== 6) {
+    return { valid: false, cleaned, error: 'Kode OTP harus terdiri dari 6 digit angka.' };
+  }
+  return { valid: true, cleaned };
+}
+
+export function formatLocalTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '--:--';
+  return date.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+export function formatFullDateTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  const dateStr = date.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  return `${dateStr}, ${formatLocalTime(timestamp)}`;
+}
+
+export function formatChatTimestamp(timestamp: number, now = Date.now()): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const nowDate = new Date(now);
+  const isSameDay =
+    date.getFullYear() === nowDate.getFullYear() &&
+    date.getMonth() === nowDate.getMonth() &&
+    date.getDate() === nowDate.getDate();
+
+  if (isSameDay) {
+    const diffMs = Math.max(0, now - timestamp);
+    const diffMinutes = Math.floor(diffMs / 60_000);
+    if (diffMinutes < 1) {
+      return 'Just now';
+    }
+    if (diffMinutes < 60) {
+      return `${diffMinutes}m ago`;
+    }
+    const diffHours = Math.floor(diffMinutes / 60);
+    return `${diffHours}h ago`;
+  }
+
+  return date.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function formatThreadTimestamp(timestamp: number, now = Date.now()): string {
+  return formatChatTimestamp(timestamp, now);
+}
+
+export function formatLastSeenStatus(
+  isOnline: boolean,
+  lastSeenAt?: string | number,
+  fallbackLabel?: string,
+  now = Date.now()
+): string {
+  if (isOnline) return 'Online';
+  if (lastSeenAt !== undefined && lastSeenAt !== null && lastSeenAt !== '') {
+    const date = new Date(lastSeenAt);
+    if (!Number.isNaN(date.getTime())) {
+      const startOfToday = new Date(now);
+      startOfToday.setHours(0, 0, 0, 0);
+      const startOfTarget = new Date(date);
+      startOfTarget.setHours(0, 0, 0, 0);
+      const diffDays = Math.round(
+        (startOfToday.getTime() - startOfTarget.getTime()) / 86_400_000
+      );
+      const timeStr = date.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      if (diffDays === 0) {
+        return `Terakhir dilihat ${timeStr}`;
+      }
+      if (diffDays === 1) {
+        return `Terakhir dilihat Kemarin ${timeStr}`;
+      }
+      const dateStr = date.toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+      });
+      return `Terakhir dilihat ${dateStr} ${timeStr}`;
+    }
+  }
+  return fallbackLabel || 'Offline';
+}
+
+export function validateGroupTitle(rawTitle: string): {
+  valid: boolean;
+  cleaned: string;
+  error?: string;
+} {
+  const cleaned = rawTitle.trim().replace(/\s+/g, ' ').slice(0, 80);
+  if (cleaned.length < 2) {
+    return {
+      valid: false,
+      cleaned,
+      error: 'Nama grup wajib diisi minimal 2 karakter.',
+    };
+  }
+  return { valid: true, cleaned };
+}
+
+export function deriveDisplayNameFromIdentity(
+  method: 'phone' | 'email',
+  identityValue: string
+): string {
+  if (method === 'email') {
+    const localPart = identityValue.split('@')[0] ?? 'Pengguna';
+    const words = localPart
+      .replace(/[._-]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (words.length > 0) {
+      return words
+        .slice(0, 2)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+    }
+  }
+  return 'Pengguna SK';
+}
