@@ -9,8 +9,15 @@ import type {
   NetworkState,
   PersistedMessagingState,
   ServerConfig,
+  UserAppPreferences,
   UserProfile,
 } from '../types/messaging';
+
+export const DEFAULT_USER_PREFERENCES: UserAppPreferences = {
+  notificationsAndSound: true,
+  showOnlineStatus: true,
+  dataSaverMode: false,
+};
 
 const STORAGE_KEY = 'sk_chat_v3';
 const STATE_VERSION = 3;
@@ -21,6 +28,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isValidNetworkState(value: unknown): value is NetworkState {
   return value === 'online' || value === 'reconnecting' || value === 'offline';
+}
+
+function sanitizePreferences(raw: unknown): UserAppPreferences {
+  if (!isRecord(raw)) return { ...DEFAULT_USER_PREFERENCES };
+  return {
+    notificationsAndSound: raw.notificationsAndSound !== false,
+    showOnlineStatus: raw.showOnlineStatus !== false,
+    dataSaverMode: raw.dataSaverMode === true,
+  };
 }
 
 function sanitizeServerConfig(raw: unknown): ServerConfig {
@@ -228,6 +244,7 @@ export class ChatRepository {
           activeThreadId: seed.threads[0]?.id ?? null,
           networkState: 'online',
           serverConfig: { ...DEFAULT_SERVER_CONFIG },
+          preferences: { ...DEFAULT_USER_PREFERENCES },
         };
       }
 
@@ -257,6 +274,7 @@ export class ChatRepository {
           ? parsed.networkState
           : 'online',
         serverConfig: sanitizeServerConfig(parsed.serverConfig),
+        preferences: sanitizePreferences(parsed.preferences),
       };
     } catch {
       return {
@@ -268,6 +286,7 @@ export class ChatRepository {
         activeThreadId: seed.threads[0]?.id ?? null,
         networkState: 'online',
         serverConfig: { ...DEFAULT_SERVER_CONFIG },
+        preferences: { ...DEFAULT_USER_PREFERENCES },
       };
     }
   }
@@ -294,7 +313,8 @@ export class ChatRepository {
   resetDataPreserveAuth(
     currentSession: AuthSession | null,
     currentProfile: UserProfile | null,
-    serverConfig: ServerConfig
+    serverConfig: ServerConfig,
+    preferences?: UserAppPreferences
   ): PersistedMessagingState {
     const seed = createSeedData();
     const userId = currentSession?.userId ?? 'self-demo';
@@ -311,6 +331,7 @@ export class ChatRepository {
       activeThreadId: seed.threads[0]?.id ?? null,
       networkState: 'online',
       serverConfig,
+      preferences: preferences ? { ...preferences } : { ...DEFAULT_USER_PREFERENCES },
     };
     this.saveState(nextState);
     return nextState;

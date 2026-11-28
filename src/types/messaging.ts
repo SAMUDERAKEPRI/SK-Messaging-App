@@ -116,6 +116,44 @@ export interface ChatMessage {
   reactions?: MessageReactions;
 }
 
+export interface UserAppPreferences {
+  notificationsAndSound: boolean;
+  showOnlineStatus: boolean;
+  dataSaverMode: boolean;
+}
+
+export type CallType = 'audio' | 'video';
+
+export type CallStatus = 'ringing' | 'accepted' | 'rejected' | 'ended' | 'missed';
+
+export interface CallSessionDescription {
+  type: 'offer' | 'answer';
+  sdp: string;
+}
+
+export interface CallRecord {
+  id: string;
+  callerId: string;
+  callerName: string;
+  callerPhotoURL?: string;
+  calleeId: string;
+  calleeName: string;
+  callType: CallType;
+  status: CallStatus;
+  offer?: CallSessionDescription | null;
+  answer?: CallSessionDescription | null;
+  createdAt?: number;
+  updatedAt?: number;
+  endedAt?: number;
+}
+
+export interface CallIceCandidate {
+  candidate: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+  senderId: string;
+}
+
 export interface PersistedMessagingState {
   version: number;
   session: AuthSession | null;
@@ -125,4 +163,5 @@ export interface PersistedMessagingState {
   activeThreadId: string | null;
   networkState: NetworkState;
   serverConfig: ServerConfig;
+  preferences?: UserAppPreferences;
 }

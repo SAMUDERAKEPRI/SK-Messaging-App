@@ -151,6 +151,9 @@ export function PendingApprovalScreen({
         <p className="text-xs font-medium text-slate-500">
           Oleh PT Media Samudera Kepri
         </p>
+        <p className="mt-0.5 text-[11px] text-slate-400">
+          Aplikasi komunikasi real-time
+        </p>
       </footer>
     </div>
   );

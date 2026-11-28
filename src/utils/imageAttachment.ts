@@ -85,16 +85,21 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
  * Memvalidasi dan mengompres gambar di browser agar tetap ringan untuk localStorage
  * serta pengiriman WebSocket (target <= 480 KB).
  */
-export async function prepareImageAttachment(file: File): Promise<MessageAttachment> {
+export async function prepareImageAttachment(
+  file: File,
+  options?: { dataSaverMode?: boolean }
+): Promise<MessageAttachment> {
   const metaCheck = validateAttachmentFileMeta(file.type, file.size);
   if (!metaCheck.valid) {
     throw new Error(metaCheck.error ?? 'Berkas gambar tidak valid.');
   }
 
   const safeName = (file.name || 'lampiran.jpg').trim().slice(0, 120);
+  const maxBytes = options?.dataSaverMode ? 220 * 1024 : MAX_COMPRESSED_ATTACHMENT_BYTES;
+  const maxDimension = options?.dataSaverMode ? 800 : MAX_IMAGE_DIMENSION;
 
   // Jika GIF berukuran ringan, pertahankan langsung agar animasi tidak hilang.
-  if (file.type.toLowerCase() === 'image/gif' && file.size <= MAX_COMPRESSED_ATTACHMENT_BYTES) {
+  if (file.type.toLowerCase() === 'image/gif' && file.size <= maxBytes) {
     const dataUrl = await readFileAsDataUrl(file);
     const img = await loadImageElement(dataUrl);
     return {
@@ -114,7 +119,7 @@ export async function prepareImageAttachment(file: File): Promise<MessageAttachm
     const naturalW = Math.max(1, img.naturalWidth);
     const naturalH = Math.max(1, img.naturalHeight);
 
-    let scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(naturalW, naturalH));
+    let scale = Math.min(1, maxDimension / Math.max(naturalW, naturalH));
     let targetW = Math.max(1, Math.round(naturalW * scale));
     let targetH = Math.max(1, Math.round(naturalH * scale));
 
@@ -143,7 +148,7 @@ export async function prepareImageAttachment(file: File): Promise<MessageAttachm
           const candidateUrl = canvas.toDataURL(outMime, quality);
           if (!candidateUrl.startsWith(`data:${outMime}`)) continue;
           const bytes = estimateDataUrlBytes(candidateUrl);
-          if (bytes <= MAX_COMPRESSED_ATTACHMENT_BYTES) {
+          if (bytes <= maxBytes) {
             return {
               kind: 'image',
               dataUrl: candidateUrl,

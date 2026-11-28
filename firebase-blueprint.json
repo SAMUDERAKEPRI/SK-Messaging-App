@@ -82,6 +82,39 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "isTyping", "updatedAt"]
+    },
+    "Call": {
+      "title": "Call",
+      "description": "Sesi persinyalan panggilan suara & video WebRTC 1-on-1 melalui Firestore.",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "callerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "callerPhotoURL": { "type": "string", "maxLength": 500 },
+        "calleeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "calleeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "rejected", "ended", "missed"] },
+        "offer": { "type": "object" },
+        "answer": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerId", "callerName", "calleeId", "calleeName", "callType", "status", "offer", "createdAt", "updatedAt"]
+    },
+    "CallIceCandidate": {
+      "title": "CallIceCandidate",
+      "description": "Kandidat ICE WebRTC untuk pertukaran koneksi peer-to-peer.",
+      "type": "object",
+      "properties": {
+        "candidate": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "sdpMid": { "type": "string", "maxLength": 64 },
+        "sdpMLineIndex": { "type": "number" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["candidate", "senderId", "createdAt"]
     }
   },
   "firestore": {
@@ -104,6 +137,14 @@
     "/chats/{chatId}/typing/{userId}": {
       "schema": { "$ref": "#/entities/TypingStatus" },
       "description": "Indikator mengetik real-time per peserta"
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/Call" },
+      "description": "Persinyalan panggilan suara & video WebRTC antar anggota aktif"
+    },
+    "/calls/{callId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/CallIceCandidate" },
+      "description": "Subkoleksi pertukaran kandidat ICE per panggilan"
     }
   }
 }

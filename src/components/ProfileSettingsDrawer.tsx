@@ -1,25 +1,19 @@
 import {
   ArrowLeft,
+  Bell,
   Check,
   ChevronRight,
-  Flame,
+  Eye,
+  Gauge,
   LogOut,
-  Map,
   RotateCcw,
   Save,
   ShieldCheck,
   User,
-  Wifi,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import {
-  auth,
-  firebaseConfig,
-  isFirebaseConfigured,
-  missingFirebaseEnvVars,
-} from '../lib/firebase';
-import type { NetworkState, ServerConfig, UserProfile } from '../types/messaging';
+import type { UserAppPreferences, UserProfile } from '../types/messaging';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -27,13 +21,10 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface ProfileSettingsDrawerProps {
   open: boolean;
   profile: UserProfile;
-  networkState: NetworkState;
-  serverConfig: ServerConfig;
+  preferences: UserAppPreferences;
   onClose: () => void;
   onUpdateProfile: (displayName: string, bio: string) => void;
-  onUpdateServerConfig: (next: ServerConfig) => void;
-  onChangeNetworkState: (next: NetworkState) => void;
-  onOpenRoadmap: () => void;
+  onUpdatePreferences: (next: UserAppPreferences) => void;
   onOpenAdmin?: () => void;
   onRequestResetData: () => void;
   onRequestLogout: () => void;
@@ -42,23 +33,17 @@ interface ProfileSettingsDrawerProps {
 export function ProfileSettingsDrawer({
   open,
   profile,
-  networkState,
-  serverConfig,
+  preferences,
   onClose,
   onUpdateProfile,
-  onUpdateServerConfig,
-  onChangeNetworkState,
-  onOpenRoadmap,
+  onUpdatePreferences,
   onOpenAdmin,
   onRequestResetData,
   onRequestLogout,
 }: ProfileSettingsDrawerProps) {
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
-  const [mode, setMode] = useState<ServerConfig['mode']>(serverConfig.mode);
-
   const [profileSaved, setProfileSaved] = useState(false);
-  const [configNotice, setConfigNotice] = useState<string | null>(null);
 
   const profileTimerRef = useRef<number | null>(null);
 
@@ -66,10 +51,8 @@ export function ProfileSettingsDrawer({
     if (!open) return;
     setDisplayName(profile.displayName);
     setBio(profile.bio);
-    setMode(serverConfig.mode);
     setProfileSaved(false);
-    setConfigNotice(null);
-  }, [open, profile, serverConfig]);
+  }, [open, profile]);
 
   useEffect(() => {
     if (!open) return;
@@ -103,24 +86,10 @@ export function ProfileSettingsDrawer({
     }, 2500);
   };
 
-  const handleSwitchMode = (nextMode: ServerConfig['mode']) => {
-    setConfigNotice(null);
-    if (nextMode === 'firebase' && !isFirebaseConfigured) {
-      setConfigNotice(
-        `Isi variabel ${missingFirebaseEnvVars.join(', ')} di .env.local terlebih dahulu untuk mengaktifkan Cloud Firestore.`
-      );
-      return;
-    }
-    if (nextMode === 'firebase' && !auth?.currentUser) {
-      setConfigNotice(
-        'Anda sedang berada di sesi Pratinjau Lokal tanpa token Firebase Auth. Klik "Keluar Akun" di bawah lalu masuk menggunakan Email dan Kata Sandi.'
-      );
-      return;
-    }
-    setMode(nextMode);
-    onUpdateServerConfig({
-      mode: nextMode,
-      firebaseProjectId: firebaseConfig.projectId || serverConfig.firebaseProjectId,
+  const togglePreference = (key: keyof UserAppPreferences) => {
+    onUpdatePreferences({
+      ...preferences,
+      [key]: !preferences[key],
     });
   };
 
@@ -167,16 +136,21 @@ export function ProfileSettingsDrawer({
               colorClass={profile.avatarColor}
               photoUrl={profile.photoURL}
               size="lg"
-              isOnline
-              showPresence
+              isOnline={preferences.showOnlineStatus}
+              showPresence={preferences.showOnlineStatus}
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-base font-bold text-slate-900">
                 {profile.displayName}
               </p>
               <p className="mt-0.5 truncate text-xs font-medium text-[#0B4F8A]">
-                {profile.email ?? profile.phoneNumber ?? `UID: ${profile.id}`}
+                {profile.email ?? profile.phoneNumber ?? 'Anggota Terverifikasi'}
               </p>
+              {profile.email && profile.phoneNumber && (
+                <p className="mt-0.5 truncate text-xs text-slate-500">
+                  {profile.phoneNumber}
+                </p>
+              )}
               <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-slate-500">
                 {profile.bio || 'Belum ada bio singkat'}
               </p>
@@ -245,100 +219,102 @@ export function ProfileSettingsDrawer({
             </div>
           </form>
 
-          <section className="space-y-3 px-5 py-5 sm:px-6">
-            <div className="flex items-center gap-2.5 text-sm font-bold text-[#083B6B]">
-              <Wifi className="h-4.5 w-4.5 text-[#0D9488]" aria-hidden="true" />
-              <div>
-                <span>Uji Coba Kondisi Jaringan</span>
-                <p className="text-xs font-normal text-slate-500">
-                  Simulasikan kondisi offline untuk menguji antrean keluar pesan
-                </p>
+          <section aria-label="Pengaturan aplikasi pesan" className="space-y-3 px-5 py-5 sm:px-6">
+            <h3 className="text-sm font-bold text-[#083B6B]">
+              Preferensi Pesan & Panggilan
+            </h3>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <Bell className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#0B4F8A]" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-900">
+                      Notifikasi & Suara
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      Putar nada dering panggilan masuk dan suara pesan baru
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={preferences.notificationsAndSound}
+                  aria-label="Notifikasi dan suara pesan atau panggilan"
+                  onClick={() => togglePreference('notificationsAndSound')}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/30 ${
+                    preferences.notificationsAndSound ? 'bg-[#0D9488]' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      preferences.notificationsAndSound ? 'translate-x-5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <Eye className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#0B4F8A]" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-900">
+                      Privasi & Kehadiran
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      Tampilkan status online dan waktu terakhir dilihat ke anggota lain
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={preferences.showOnlineStatus}
+                  aria-label="Tampilkan status online dan terakhir dilihat"
+                  onClick={() => togglePreference('showOnlineStatus')}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/30 ${
+                    preferences.showOnlineStatus ? 'bg-[#0D9488]' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      preferences.showOnlineStatus ? 'translate-x-5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <Gauge className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#0B4F8A]" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-900">
+                      Kualitas Media & Hemat Data
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      Gunakan resolusi hemat data untuk panggilan video dan lampiran foto
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={preferences.dataSaverMode}
+                  aria-label="Mode hemat data untuk panggilan video dan lampiran"
+                  onClick={() => togglePreference('dataSaverMode')}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/30 ${
+                    preferences.dataSaverMode ? 'bg-[#0D9488]' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      preferences.dataSaverMode ? 'translate-x-5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
               </div>
             </div>
-
-            <div
-              role="group"
-              aria-label="Pilih status jaringan uji coba"
-              className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1"
-            >
-              {(
-                [
-                  { value: 'online', label: 'Terhubung' },
-                  { value: 'reconnecting', label: 'Ulang' },
-                  { value: 'offline', label: 'Offline' },
-                ] as const
-              ).map((item) => {
-                const active = networkState === item.value;
-                return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() => onChangeNetworkState(item.value)}
-                    aria-pressed={active}
-                    className={`min-h-[38px] rounded-lg px-2 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-[#0B4F8A] text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="space-y-3.5 px-5 py-5 sm:px-6">
-            <div className="flex items-center gap-2.5 text-sm font-bold text-[#083B6B]">
-              <Flame className="h-4.5 w-4.5 text-amber-600" aria-hidden="true" />
-              <span>Integrasi Firebase</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => handleSwitchMode('firebase')}
-                aria-pressed={mode === 'firebase'}
-                className={`min-h-[38px] rounded-lg px-2 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  mode === 'firebase'
-                    ? 'bg-[#0B4F8A] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Cloud Firestore
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchMode('simulasi_lokal')}
-                aria-pressed={mode === 'simulasi_lokal'}
-                className={`min-h-[38px] rounded-lg px-2 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  mode === 'simulasi_lokal'
-                    ? 'bg-[#0B4F8A] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Simulasi Lokal
-              </button>
-            </div>
-
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 space-y-1">
-              <p>
-                <span className="font-semibold text-slate-800">Project ID:</span>{' '}
-                <code className="font-mono">
-                  {isFirebaseConfigured ? firebaseConfig.projectId : 'Belum dikonfigurasi (.env.local)'}
-                </code>
-              </p>
-              <p>
-                <span className="font-semibold text-slate-800">UID Pengirim:</span>{' '}
-                <code className="font-mono">{profile.id}</code>
-              </p>
-            </div>
-
-            {configNotice && (
-              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                {configNotice}
-              </p>
-            )}
           </section>
 
           <section className="divide-y divide-slate-100">
@@ -355,31 +331,13 @@ export function ProfileSettingsDrawer({
                       Panel Admin Redaksi
                     </p>
                     <p className="text-xs text-slate-500">
-                      Persetujuan anggota baru, kelola role, & pengaturan lanjutan
+                      Persetujuan anggota baru, pengaturan sistem, & diagnostik
                     </p>
                   </div>
                 </span>
                 <ChevronRight className="h-4 w-4 text-[#083B6B]" aria-hidden="true" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={onOpenRoadmap}
-              className="flex min-h-[56px] w-full items-center justify-between px-5 py-3 text-left transition-colors hover:bg-slate-50 sm:px-6"
-            >
-              <span className="flex items-center gap-3.5">
-                <Map className="h-4.5 w-4.5 text-[#0B4F8A]" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-semibold text-slate-800">
-                    Panduan Deploy Firebase
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    firebase.json, firestore.rules, dan skema Cloud Firestore
-                  </p>
-                </div>
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            </button>
 
             <button
               type="button"
@@ -410,7 +368,7 @@ export function ProfileSettingsDrawer({
                 <div>
                   <p className="text-sm font-semibold text-rose-700">Keluar Akun</p>
                   <p className="text-xs text-rose-500">
-                    Akhiri sesi Firebase Auth di perangkat ini
+                    Keluar dari sesi Anda di perangkat ini
                   </p>
                 </div>
               </span>
@@ -426,8 +384,8 @@ export function ProfileSettingsDrawer({
             <p className="mt-1 text-xs font-medium text-slate-600">
               Oleh PT Media Samudera Kepri
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-              Aplikasi komunikasi real-time berbasis Firebase Authentication, Cloud Firestore, dan Firebase Hosting.
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              Aplikasi komunikasi real-time
             </p>
           </section>
         </div>

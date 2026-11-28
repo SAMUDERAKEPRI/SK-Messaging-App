@@ -4,7 +4,6 @@ import {
   CheckCheck,
   Clock,
   Loader2,
-  Map,
   MessageSquare,
   MessageSquarePlus,
   Search,
@@ -46,7 +45,6 @@ interface ChatSidebarProps {
   pendingCount?: number;
   onOpenNewChat: () => void;
   onOpenSettings: () => void;
-  onOpenRoadmap: () => void;
   onOpenAdmin?: () => void;
 }
 
@@ -87,7 +85,6 @@ export function ChatSidebar({
   pendingCount = 0,
   onOpenNewChat,
   onOpenSettings,
-  onOpenRoadmap,
   onOpenAdmin,
 }: ChatSidebarProps) {
   const now = useNowTick();
@@ -130,15 +127,6 @@ export function ChatSidebar({
               )}
             </button>
           )}
-          <button
-            type="button"
-            onClick={onOpenRoadmap}
-            aria-label="Buka panduan ekspor GitHub dan peta jalan server"
-            title="Ekspor GitHub & Peta Jalan Server"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-[#083B6B]"
-          >
-            <Map className="h-4.5 w-4.5" aria-hidden="true" />
-          </button>
           <button
             type="button"
             onClick={onOpenSettings}

@@ -1,6 +1,7 @@
-import { ArrowLeft, Check, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, Phone, Users, Video, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  CallType,
   ChatMessage,
   ChatThread,
   MessageAttachment,
@@ -19,8 +20,12 @@ interface ChatRoomViewProps {
   messages: ChatMessage[];
   currentUserId: string;
   networkState: NetworkState;
+  dataSaverMode?: boolean;
+  canStartCall?: boolean;
+  callDisabledReason?: string;
   resetVersion?: number;
   onBackMobile: () => void;
+  onStartCall?: (callType: CallType) => void;
   onSendMessage: (
     threadId: string,
     text: string,
@@ -63,8 +68,12 @@ export function ChatRoomView({
   messages,
   currentUserId,
   networkState,
+  dataSaverMode = false,
+  canStartCall = false,
+  callDisabledReason,
   resetVersion = 0,
   onBackMobile,
+  onStartCall,
   onSendMessage,
   onToggleReaction,
   onDeleteMessage,
@@ -161,8 +170,11 @@ export function ChatRoomView({
           <p className="mt-1.5 max-w-sm text-sm text-slate-600">
             Pilih kontak atau grup di panel kiri untuk berkomunikasi secara real-time.
           </p>
-          <p className="mt-4 text-xs font-medium text-slate-400">
+          <p className="mt-4 text-xs font-medium text-slate-500">
             Oleh PT Media Samudera Kepri
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            Aplikasi komunikasi real-time
           </p>
         </div>
       </section>
@@ -234,7 +246,61 @@ export function ChatRoomView({
             </p>
           </div>
         </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            disabled={!canStartCall || !onStartCall}
+            onClick={() => onStartCall?.('audio')}
+            aria-label={
+              canStartCall
+                ? `Telepon suara dengan ${thread.title}`
+                : callDisabledReason || 'Telepon suara tidak tersedia'
+            }
+            title={
+              canStartCall
+                ? 'Telepon Suara'
+                : callDisabledReason || 'Panggilan suara hanya tersedia untuk obrolan privat 1-on-1 aktif'
+            }
+            className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
+              canStartCall && onStartCall
+                ? 'text-white hover:bg-white/15 active:bg-white/20'
+                : 'cursor-not-allowed text-sky-200/40'
+            }`}
+          >
+            <Phone className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!canStartCall || !onStartCall}
+            onClick={() => onStartCall?.('video')}
+            aria-label={
+              canStartCall
+                ? `Panggilan video dengan ${thread.title}`
+                : callDisabledReason || 'Panggilan video tidak tersedia'
+            }
+            title={
+              canStartCall
+                ? 'Panggilan Video'
+                : callDisabledReason || 'Panggilan video hanya tersedia untuk obrolan privat 1-on-1 aktif'
+            }
+            className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
+              canStartCall && onStartCall
+                ? 'text-white hover:bg-white/15 active:bg-white/20'
+                : 'cursor-not-allowed text-sky-200/40'
+            }`}
+          >
+            <Video className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+        </div>
       </header>
+
+      {!canStartCall && callDisabledReason && (
+        <div className="border-b border-slate-200/80 bg-white/90 px-4 py-1.5 text-center text-[11px] text-slate-500">
+          {callDisabledReason}
+        </div>
+      )}
 
       {copyToast && (
         <div
@@ -249,7 +315,7 @@ export function ChatRoomView({
         </div>
       )}
 
-      <div className="custom-scrollbar flex-1 space-y-2 overflow-y-auto px-3 pt-10 pb-4 sm:px-6 sm:pt-11 sm:pb-5">
+      <div className="custom-scrollbar flex-1 space-y-2 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
         {messages.length === 0 ? (
           <div className="mx-auto my-8 max-w-sm rounded-2xl border border-slate-200/80 bg-white/95 p-5 text-center shadow-xs">
             <p className="text-sm font-semibold text-slate-800">
@@ -303,6 +369,7 @@ export function ChatRoomView({
         threadId={thread.id}
         resetVersion={resetVersion}
         networkState={networkState}
+        dataSaverMode={dataSaverMode}
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
         onSend={(text, attachment) => {

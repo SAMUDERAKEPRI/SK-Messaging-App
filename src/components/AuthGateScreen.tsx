@@ -432,9 +432,14 @@ export function AuthGateScreen({ appConfig, onAuthenticated }: AuthGateScreenPro
 
       <footer className="flex flex-col items-center gap-3 pb-2 text-center">
         <PWAInstallButton variant="pill" />
-        <p className="text-xs font-medium text-slate-500">
-          Oleh PT Media Samudera Kepri
-        </p>
+        <div>
+          <p className="text-xs font-medium text-slate-500">
+            Oleh PT Media Samudera Kepri
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            Aplikasi komunikasi real-time
+          </p>
+        </div>
       </footer>
     </div>
   );

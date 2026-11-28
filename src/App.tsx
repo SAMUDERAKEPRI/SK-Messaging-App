@@ -1,10 +1,11 @@
+import { WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthGateScreen } from './components/AuthGateScreen';
+import { CallModal, type ActiveCallModalView } from './components/CallModal';
 import { ChatRoomView } from './components/ChatRoomView';
 import { ChatSidebar } from './components/ChatSidebar';
 import { ConfirmDialog } from './components/ConfirmDialog';
-import { NetworkStatusBar } from './components/NetworkStatusBar';
 import { NewDirectChatModal } from './components/NewDirectChatModal';
 import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { ProfileSettingsDrawer } from './components/ProfileSettingsDrawer';
@@ -13,11 +14,18 @@ import { SplashScreen } from './components/SplashScreen';
 import { auth, isFirebaseConfigured, testFirestoreConnection } from './lib/firebase';
 import {
   DEFAULT_APP_CONFIG,
+  getAppConfigOnce,
   subscribeAllUsersForAdmin,
   subscribeAppConfig,
   type AdminUserRecord,
 } from './services/adminService';
 import { authService } from './services/authService';
+import {
+  createNewCallId,
+  rejectIncomingCall,
+  subscribeIncomingCalls,
+  WebRTCCallSession,
+} from './services/callService';
 import {
   createGroupFirestoreThread,
   createOrOpenDirectFirestoreThread,
@@ -28,10 +36,12 @@ import {
   LocalSimulatedTransport,
   type MessageTransport,
 } from './services/messageTransport';
-import { chatRepository } from './storage/chatRepository';
+import { chatRepository, DEFAULT_USER_PREFERENCES } from './storage/chatRepository';
 import type {
   AppGlobalConfig,
   AuthSession,
+  CallRecord,
+  CallType,
   ChatMessage,
   ChatThread,
   MessageAttachment,
@@ -41,6 +51,7 @@ import type {
   ServerConfig,
   ThreadFilter,
   UserAccountStatus,
+  UserAppPreferences,
   UserProfile,
   UserRole,
 } from './types/messaging';
@@ -192,9 +203,17 @@ export default function App() {
   const [networkNotice, setNetworkNotice] = useState<string | null>(null);
   const [resetNonce, setResetNonce] = useState<number>(0);
 
+  const [incomingCallRecord, setIncomingCallRecord] = useState<CallRecord | null>(null);
+  const [activeCall, setActiveCall] = useState<ActiveCallModalView | null>(null);
+
   const transportRef = useRef<MessageTransport | null>(null);
+  const callSessionRef = useRef<WebRTCCallSession | null>(null);
+  const localDemoCallTimersRef = useRef<number[]>([]);
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const activeCallRef = useRef(activeCall);
+  activeCallRef.current = activeCall;
 
   const browserOfflineRef = useRef<boolean>(false);
 
@@ -216,13 +235,27 @@ export default function App() {
     }
   }, [firebaseUid]);
 
-  // Berlangganan konfigurasi global (allowRegistration & maintenanceMode) dari settings/app_config.
+  // Sinkronkan konfigurasi global (allowRegistration & maintenanceMode) dari settings/app_config:
+  // gunakan getAppConfigOnce sebelum login agar tidak membuka Listen stream saat belum terautentikasi,
+  // lalu berlangganan real-time setelah sesi Firebase aktif.
   useEffect(() => {
     if (!isFirebaseConfigured || isAutostartEnabled()) return;
+    if (state.session?.mode === 'simulasi_lokal') return;
+
+    if (!firebaseUid) {
+      let active = true;
+      void getAppConfigOnce().then((config) => {
+        if (active) setAppConfig(config);
+      });
+      return () => {
+        active = false;
+      };
+    }
+
     return subscribeAppConfig((config) => {
       setAppConfig(config);
     });
-  }, []);
+  }, [state.session?.mode, firebaseUid]);
 
   // Sinkronkan status sesi Firebase Auth secara real-time (onAuthStateChanged).
   useEffect(() => {
@@ -316,13 +349,17 @@ export default function App() {
     demoAdminUsers,
   ]);
 
-  // Perbarui status kehadiran online/offline pengguna Firebase saat tab ditutup atau berpindah fokus.
+  // Perbarui status kehadiran online/offline pengguna Firebase sesuai preferensi privasi & visibilitas tab.
   useEffect(() => {
     const session = state.session;
     if (!session || session.mode !== 'firebase' || !isFirebaseConfigured) return;
 
+    const showOnline = (state.preferences?.showOnlineStatus ?? true) && !document.hidden;
+    void authService.setOnlinePresence(session.userId, showOnline);
+
     const handleVisibility = () => {
-      void authService.setOnlinePresence(session.userId, !document.hidden);
+      const allowOnline = stateRef.current.preferences?.showOnlineStatus ?? true;
+      void authService.setOnlinePresence(session.userId, allowOnline && !document.hidden);
     };
     const handleUnload = () => {
       void authService.setOnlinePresence(session.userId, false);
@@ -334,7 +371,50 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('beforeunload', handleUnload);
     };
-  }, [state.session?.userId, state.session?.mode]);
+  }, [state.session?.userId, state.session?.mode, state.preferences?.showOnlineStatus]);
+
+  // Berlangganan sinyal panggilan WebRTC masuk secara real-time saat akun aktif di mode Firebase.
+  useEffect(() => {
+    if (
+      state.serverConfig.mode !== 'firebase' ||
+      !isFirebaseConfigured ||
+      !firebaseUid ||
+      state.session?.mode !== 'firebase' ||
+      state.profile?.status !== 'active' ||
+      (appConfig.maintenanceMode && state.profile?.role !== 'admin')
+    ) {
+      setIncomingCallRecord(null);
+      return;
+    }
+
+    return subscribeIncomingCalls(firebaseUid, (calls) => {
+      if (activeCallRef.current) return;
+      setIncomingCallRecord(calls[0] ?? null);
+    });
+  }, [
+    state.serverConfig.mode,
+    state.session?.mode,
+    state.profile?.status,
+    state.profile?.role,
+    appConfig.maintenanceMode,
+    firebaseUid,
+  ]);
+
+  const clearLocalDemoCallTimers = useCallback(() => {
+    for (const id of localDemoCallTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    localDemoCallTimersRef.current = [];
+  }, []);
+
+  // Bersihkan sesi panggilan WebRTC saat komponen dilepas.
+  useEffect(() => {
+    return () => {
+      clearLocalDemoCallTimers();
+      callSessionRef.current?.dispose();
+      callSessionRef.current = null;
+    };
+  }, [clearLocalDemoCallTimers]);
 
   // Persistensi cache lokal ke localStorage (sk_chat_v3) dengan proteksi kuota browser.
   useEffect(() => {
@@ -454,7 +534,12 @@ export default function App() {
   );
 
   const handleMessageError = useCallback((clientTempId: string, errorMessage: string) => {
-    setNetworkNotice(errorMessage);
+    const isAdmin = stateRef.current.profile?.role === 'admin';
+    setNetworkNotice(
+      isAdmin
+        ? errorMessage
+        : 'Sebagian pesan belum terkirim. Periksa koneksi internet Anda.'
+    );
     setState((prev) => ({
       ...prev,
       messages: prev.messages.map((msg) =>
@@ -506,7 +591,14 @@ export default function App() {
       onThreadPresenceChange: handleThreadPresenceChange,
       onMessageError: handleMessageError,
       onNetworkStateChange: (nextNet: NetworkState, notice?: string) => {
-        setNetworkNotice(notice ?? null);
+        const isAdmin = stateRef.current.profile?.role === 'admin';
+        setNetworkNotice(
+          notice
+            ? isAdmin
+              ? notice
+              : 'Koneksi sedang menyambungkan ulang. Pesan akan otomatis terkirim saat terhubung.'
+            : null
+        );
         setState((prev) =>
           prev.networkState === nextNet ? prev : { ...prev, networkState: nextNet }
         );
@@ -935,6 +1027,21 @@ export default function App() {
     }
   };
 
+  const handleUpdatePreferences = (nextPreferences: UserAppPreferences) => {
+    setState((prev) => ({
+      ...prev,
+      preferences: nextPreferences,
+    }));
+
+    const current = stateRef.current;
+    if (current.session?.mode === 'firebase' && isFirebaseConfigured) {
+      void authService.setOnlinePresence(
+        current.session.userId,
+        nextPreferences.showOnlineStatus && !document.hidden
+      );
+    }
+  };
+
   const handleUpdateServerConfig = (nextConfig: ServerConfig) => {
     setNetworkNotice(null);
     setState((prev) => ({
@@ -944,12 +1051,22 @@ export default function App() {
     }));
   };
 
+  const cleanupCallState = useCallback(() => {
+    clearLocalDemoCallTimers();
+    callSessionRef.current?.dispose();
+    callSessionRef.current = null;
+    setActiveCall(null);
+    setIncomingCallRecord(null);
+  }, [clearLocalDemoCallTimers]);
+
   const handleConfirmResetData = () => {
     transportRef.current?.disconnect();
+    cleanupCallState();
     const fresh = chatRepository.resetDataPreserveAuth(
       state.session,
       state.profile,
-      state.serverConfig
+      state.serverConfig,
+      state.preferences
     );
     setState(fresh);
     setSearchQuery('');
@@ -966,11 +1083,14 @@ export default function App() {
     const activeSession = stateRef.current.session;
     transportRef.current?.disconnect();
     transportRef.current = null;
+    cleanupCallState();
     void authService.signOutUser(activeSession);
     setShowSplash(false);
     setConfirmAction(null);
     setNewChatOpen(false);
     setSettingsOpen(false);
+    setAdminOpen(false);
+    setRoadmapOpen(false);
     setSearchQuery('');
     setFilter('all');
     setNetworkNotice(null);
@@ -1023,6 +1143,346 @@ export default function App() {
     );
   };
 
+  const preferences = state.preferences ?? DEFAULT_USER_PREFERENCES;
+
+  const activePeerUser = useMemo(() => {
+    if (!activeThread || activeThread.type !== 'private' || !state.session) {
+      return null;
+    }
+    const peerId = activeThread.participantIds?.find((id) => id !== state.session?.userId);
+    if (!peerId) return null;
+    return directoryUsers.find((u) => u.uid === peerId && u.status === 'active') ?? null;
+  }, [activeThread, directoryUsers, state.session]);
+
+  const { canStartCall, callDisabledReason } = useMemo(() => {
+    if (!activeThread) {
+      return { canStartCall: false, callDisabledReason: undefined };
+    }
+    if (activeThread.type !== 'private') {
+      return {
+        canStartCall: false,
+        callDisabledReason: 'Panggilan suara & video hanya tersedia untuk obrolan privat 1-on-1',
+      };
+    }
+    if (state.networkState !== 'online') {
+      return {
+        canStartCall: false,
+        callDisabledReason: 'Panggilan tidak tersedia saat perangkat sedang offline',
+      };
+    }
+    if (activeCall || incomingCallRecord) {
+      return {
+        canStartCall: false,
+        callDisabledReason: 'Sedang ada panggilan lain yang berlangsung',
+      };
+    }
+    if (state.serverConfig.mode === 'firebase' && !activePeerUser) {
+      return {
+        canStartCall: false,
+        callDisabledReason: 'Lawan bicara tidak aktif atau belum tersedia untuk panggilan',
+      };
+    }
+    return { canStartCall: true, callDisabledReason: undefined };
+  }, [
+    activeThread,
+    state.networkState,
+    state.serverConfig.mode,
+    activeCall,
+    incomingCallRecord,
+    activePeerUser,
+  ]);
+
+  const handleStartCall = (callType: CallType) => {
+    const current = stateRef.current;
+    if (
+      !activeThread ||
+      activeThread.type !== 'private' ||
+      !current.session ||
+      !current.profile ||
+      current.networkState !== 'online' ||
+      activeCallRef.current ||
+      incomingCallRecord
+    ) {
+      return;
+    }
+
+    cleanupCallState();
+
+    if (current.serverConfig.mode !== 'firebase') {
+      const demoCallId = `demo_call_${Date.now()}`;
+      setActiveCall({
+        mode: 'active',
+        callId: demoCallId,
+        callType,
+        peerName: activeThread.title,
+        peerAvatarColor: activeThread.avatarColor,
+        isOutgoing: true,
+        phase: 'ringing',
+        localStream: null,
+        remoteStream: null,
+        isMuted: false,
+        isCameraOff: false,
+        facingMode: 'user',
+      });
+
+      const t1 = window.setTimeout(() => {
+        setActiveCall((prev) =>
+          prev && prev.callId === demoCallId
+            ? { ...prev, phase: 'connecting' }
+            : prev
+        );
+      }, 800);
+      const t2 = window.setTimeout(() => {
+        setActiveCall((prev) =>
+          prev && prev.callId === demoCallId
+            ? { ...prev, phase: 'connected' }
+            : prev
+        );
+      }, 1500);
+      localDemoCallTimersRef.current = [t1, t2];
+      return;
+    }
+
+    if (!activePeerUser) {
+      setNetworkNotice('Lawan bicara tidak aktif atau belum tersedia untuk panggilan.');
+      return;
+    }
+
+    const callId = createNewCallId();
+    const peerName = activePeerUser.displayName || activeThread.title;
+    const peerAvatarColor = activePeerUser.avatarColor || activeThread.avatarColor;
+    const peerPhotoUrl = activePeerUser.photoURL;
+
+    setActiveCall({
+      mode: 'active',
+      callId,
+      callType,
+      peerName,
+      peerPhotoUrl,
+      peerAvatarColor,
+      isOutgoing: true,
+      phase: 'ringing',
+      localStream: null,
+      remoteStream: null,
+      isMuted: false,
+      isCameraOff: false,
+      facingMode: 'user',
+    });
+
+    const session = new WebRTCCallSession({
+      callId,
+      callType,
+      currentUid: current.session.userId,
+      dataSaverMode: preferences.dataSaverMode,
+      onSnapshotChange: (snap) => {
+        setActiveCall((prev) => ({
+          mode: 'active',
+          callId: snap.callId,
+          callType,
+          peerName: prev?.peerName ?? peerName,
+          peerPhotoUrl: prev?.peerPhotoUrl ?? peerPhotoUrl,
+          peerAvatarColor: prev?.peerAvatarColor ?? peerAvatarColor,
+          isOutgoing: true,
+          phase: snap.phase,
+          localStream: snap.localStream,
+          remoteStream: snap.remoteStream,
+          isMuted: snap.isMuted,
+          isCameraOff: snap.isCameraOff,
+          facingMode: snap.facingMode,
+          errorMessage: snap.errorMessage,
+        }));
+      },
+    });
+    callSessionRef.current = session;
+
+    void session
+      .startOutgoing({
+        caller: current.profile,
+        calleeId: activePeerUser.uid,
+        calleeName: peerName,
+      })
+      .catch((err) => {
+        session.dispose();
+        if (callSessionRef.current === session) {
+          callSessionRef.current = null;
+        }
+        setActiveCall((prev) =>
+          prev && prev.callId === callId
+            ? {
+                ...prev,
+                phase: 'error',
+                errorMessage:
+                  err instanceof Error
+                    ? err.message
+                    : 'Gagal memulai panggilan.',
+              }
+            : prev
+        );
+      });
+  };
+
+  const handleAcceptIncomingCall = () => {
+    const incoming = incomingCallRecord;
+    const current = stateRef.current;
+    if (!incoming || !current.session) return;
+
+    setIncomingCallRecord(null);
+    clearLocalDemoCallTimers();
+    callSessionRef.current?.dispose();
+
+    const callId = incoming.id;
+    const callType = incoming.callType;
+
+    setActiveCall({
+      mode: 'active',
+      callId,
+      callType,
+      peerName: incoming.callerName,
+      peerPhotoUrl: incoming.callerPhotoURL,
+      peerAvatarColor: pickAvatarColor(incoming.callerId),
+      isOutgoing: false,
+      phase: 'connecting',
+      localStream: null,
+      remoteStream: null,
+      isMuted: false,
+      isCameraOff: false,
+      facingMode: 'user',
+    });
+
+    const session = new WebRTCCallSession({
+      callId,
+      callType,
+      currentUid: current.session.userId,
+      dataSaverMode: preferences.dataSaverMode,
+      onSnapshotChange: (snap) => {
+        setActiveCall((prev) => ({
+          mode: 'active',
+          callId: snap.callId,
+          callType,
+          peerName: prev?.peerName ?? incoming.callerName,
+          peerPhotoUrl: prev?.peerPhotoUrl ?? incoming.callerPhotoURL,
+          peerAvatarColor: prev?.peerAvatarColor ?? pickAvatarColor(incoming.callerId),
+          isOutgoing: false,
+          phase: snap.phase,
+          localStream: snap.localStream,
+          remoteStream: snap.remoteStream,
+          isMuted: snap.isMuted,
+          isCameraOff: snap.isCameraOff,
+          facingMode: snap.facingMode,
+          errorMessage: snap.errorMessage,
+        }));
+      },
+    });
+    callSessionRef.current = session;
+
+    void session.acceptIncoming(incoming).catch((err) => {
+      session.dispose();
+      if (callSessionRef.current === session) {
+        callSessionRef.current = null;
+      }
+      setActiveCall((prev) =>
+        prev && prev.callId === callId
+          ? {
+              ...prev,
+              phase: 'error',
+              errorMessage:
+                err instanceof Error
+                  ? err.message
+                  : 'Gagal menerima panggilan masuk.',
+            }
+          : prev
+      );
+    });
+  };
+
+  const handleRejectIncomingCall = () => {
+    const incoming = incomingCallRecord;
+    if (!incoming) return;
+    setIncomingCallRecord(null);
+    void rejectIncomingCall(incoming.id);
+  };
+
+  const handleEndCall = () => {
+    clearLocalDemoCallTimers();
+    const session = callSessionRef.current;
+    callSessionRef.current = null;
+    setActiveCall(null);
+    if (session) {
+      void session.endCall().finally(() => {
+        session.dispose();
+      });
+    }
+  };
+
+  const handleDismissEndedCall = () => {
+    cleanupCallState();
+  };
+
+  const handleToggleCallMute = () => {
+    if (callSessionRef.current) {
+      callSessionRef.current.toggleMute();
+      return;
+    }
+    setActiveCall((prev) => (prev ? { ...prev, isMuted: !prev.isMuted } : prev));
+  };
+
+  const handleToggleCallCamera = () => {
+    if (callSessionRef.current) {
+      callSessionRef.current.toggleCamera();
+      return;
+    }
+    setActiveCall((prev) =>
+      prev ? { ...prev, isCameraOff: !prev.isCameraOff } : prev
+    );
+  };
+
+  const handleSwitchCallCamera = () => {
+    if (callSessionRef.current) {
+      void callSessionRef.current.switchCamera().catch((err) => {
+        setActiveCall((prev) =>
+          prev
+            ? {
+                ...prev,
+                errorMessage:
+                  err instanceof Error
+                    ? err.message
+                    : 'Tidak dapat mengganti kamera.',
+              }
+            : prev
+        );
+      });
+      return;
+    }
+    setActiveCall((prev) =>
+      prev
+        ? {
+            ...prev,
+            facingMode: prev.facingMode === 'user' ? 'environment' : 'user',
+          }
+        : prev
+    );
+  };
+
+  const modalCallView: ActiveCallModalView | null = activeCall
+    ? activeCall
+    : incomingCallRecord
+      ? {
+          mode: 'incoming',
+          callId: incomingCallRecord.id,
+          callType: incomingCallRecord.callType,
+          peerName: incomingCallRecord.callerName,
+          peerPhotoUrl: incomingCallRecord.callerPhotoURL,
+          peerAvatarColor: pickAvatarColor(incomingCallRecord.callerId),
+          isOutgoing: false,
+          phase: 'ringing',
+          localStream: null,
+          remoteStream: null,
+          isMuted: false,
+          isCameraOff: false,
+          facingMode: 'user',
+        }
+      : null;
+
   if (showSplash || !authReady) {
     return <SplashScreen onComplete={() => setShowSplash(false)} />;
   }
@@ -1060,14 +1520,33 @@ export default function App() {
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F4F7FB] text-slate-900">
-      <NetworkStatusBar
-        networkState={state.networkState}
-        connectionMode={state.serverConfig.mode}
-        queuedCount={queuedCount}
-        notice={networkNotice}
-        onChangeNetworkState={handleChangeNetworkState}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
+      {(state.networkState !== 'online' || networkNotice) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+            <span className="truncate font-medium">
+              {networkNotice ??
+                (state.networkState === 'offline'
+                  ? `Koneksi internet terputus.${queuedCount > 0 ? ` ${queuedCount} pesan menunggu dikirim.` : ''}`
+                  : 'Menyambungkan ulang koneksi...')}
+            </span>
+          </div>
+          {networkNotice && (
+            <button
+              type="button"
+              onClick={() => setNetworkNotice(null)}
+              aria-label="Tutup pemberitahuan koneksi"
+              className="rounded-md p-1 text-amber-700 hover:bg-amber-100"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
@@ -1088,7 +1567,6 @@ export default function App() {
             onChangeFilter={setFilter}
             onOpenNewChat={() => setNewChatOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
-            onOpenRoadmap={() => setRoadmapOpen(true)}
             onOpenAdmin={
               state.profile.role === 'admin' ? () => setAdminOpen(true) : undefined
             }
@@ -1105,8 +1583,12 @@ export default function App() {
             messages={activeMessages}
             currentUserId={state.session.userId}
             networkState={state.networkState}
+            dataSaverMode={preferences.dataSaverMode}
+            canStartCall={canStartCall}
+            callDisabledReason={callDisabledReason}
             resetVersion={resetNonce}
             onBackMobile={() => setMobileView('list')}
+            onStartCall={handleStartCall}
             onSendMessage={handleSendMessage}
             onToggleReaction={handleToggleReaction}
             onDeleteMessage={handleDeleteMessage}
@@ -1130,16 +1612,10 @@ export default function App() {
       <ProfileSettingsDrawer
         open={settingsOpen}
         profile={state.profile}
-        networkState={state.networkState}
-        serverConfig={state.serverConfig}
+        preferences={preferences}
         onClose={() => setSettingsOpen(false)}
         onUpdateProfile={handleUpdateProfile}
-        onUpdateServerConfig={handleUpdateServerConfig}
-        onChangeNetworkState={handleChangeNetworkState}
-        onOpenRoadmap={() => {
-          setSettingsOpen(false);
-          setRoadmapOpen(true);
-        }}
+        onUpdatePreferences={handleUpdatePreferences}
         onOpenAdmin={
           state.profile.role === 'admin'
             ? () => {
@@ -1156,16 +1632,33 @@ export default function App() {
         open={adminOpen && state.profile.role === 'admin'}
         profile={state.profile}
         connectionMode={state.serverConfig.mode}
+        networkState={state.networkState}
+        serverConfig={state.serverConfig}
         appConfig={appConfig}
         demoUsers={demoAdminUsers}
         onDemoUpdateUser={handleDemoUpdateUser}
         onDemoUpdateConfig={setAppConfig}
+        onUpdateServerConfig={handleUpdateServerConfig}
+        onChangeNetworkState={handleChangeNetworkState}
+        onOpenRoadmap={() => setRoadmapOpen(true)}
         onClose={() => setAdminOpen(false)}
       />
 
       <ServerRoadmapModal
-        open={roadmapOpen}
+        open={roadmapOpen && state.profile.role === 'admin'}
         onClose={() => setRoadmapOpen(false)}
+      />
+
+      <CallModal
+        call={modalCallView}
+        soundEnabled={preferences.notificationsAndSound}
+        onAcceptIncoming={handleAcceptIncomingCall}
+        onRejectIncoming={handleRejectIncomingCall}
+        onEndCall={handleEndCall}
+        onDismissEnded={handleDismissEndedCall}
+        onToggleMute={handleToggleCallMute}
+        onToggleCamera={handleToggleCallCamera}
+        onSwitchCamera={handleSwitchCallCamera}
       />
 
       <ConfirmDialog

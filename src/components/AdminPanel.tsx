@@ -1,18 +1,29 @@
 import {
   CheckCircle2,
   Clock,
+  Flame,
   Mail,
+  Map,
   Phone,
+  RefreshCw,
   Search,
+  Server,
   Settings2,
   ShieldCheck,
   ShieldOff,
   UserCheck,
   UserX,
   Users,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import {
+  firebaseConfig,
+  isFirebaseConfigured,
+  missingFirebaseEnvVars,
+} from '../lib/firebase';
 import {
   subscribeAllUsersForAdmin,
   updateAppGlobalConfig,
@@ -22,6 +33,8 @@ import {
 import type {
   AppGlobalConfig,
   ConnectionMode,
+  NetworkState,
+  ServerConfig,
   UserAccountStatus,
   UserProfile,
   UserRole,
@@ -32,6 +45,8 @@ interface AdminPanelProps {
   open: boolean;
   profile: UserProfile;
   connectionMode: ConnectionMode;
+  networkState: NetworkState;
+  serverConfig: ServerConfig;
   appConfig: AppGlobalConfig;
   demoUsers?: AdminUserRecord[];
   onDemoUpdateUser?: (
@@ -39,19 +54,27 @@ interface AdminPanelProps {
     updates: { role: UserRole; status: UserAccountStatus }
   ) => void;
   onDemoUpdateConfig?: (next: AppGlobalConfig) => void;
+  onUpdateServerConfig: (next: ServerConfig) => void;
+  onChangeNetworkState: (next: NetworkState) => void;
+  onOpenRoadmap: () => void;
   onClose: () => void;
 }
 
-type AdminTab = 'members' | 'settings';
+type AdminTab = 'members' | 'settings' | 'diagnostics';
 
 export function AdminPanel({
   open,
   profile,
   connectionMode,
+  networkState,
+  serverConfig,
   appConfig,
   demoUsers,
   onDemoUpdateUser,
   onDemoUpdateConfig,
+  onUpdateServerConfig,
+  onChangeNetworkState,
+  onOpenRoadmap,
   onClose,
 }: AdminPanelProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('members');
@@ -227,7 +250,7 @@ export function AdminPanel({
           <div
             role="tablist"
             aria-label="Menu Panel Admin"
-            className="flex gap-2"
+            className="flex flex-wrap gap-2"
           >
             <button
               type="button"
@@ -268,6 +291,24 @@ export function AdminPanel({
             >
               <Settings2 className="h-4 w-4" aria-hidden="true" />
               <span>Pengaturan Lanjutan</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'diagnostics'}
+              onClick={() => {
+                setActiveTab('diagnostics');
+                setFeedback(null);
+              }}
+              className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${
+                activeTab === 'diagnostics'
+                  ? 'border-[#0B4F8A] text-[#083B6B]'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Server className="h-4 w-4" aria-hidden="true" />
+              <span>Diagnostik & Deploy</span>
             </button>
           </div>
         </div>
@@ -544,7 +585,7 @@ export function AdminPanel({
                 )}
               </section>
             </div>
-          ) : (
+          ) : activeTab === 'settings' ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-slate-200 bg-white p-4">
                 <div className="flex items-start justify-between gap-4">
@@ -637,6 +678,155 @@ export function AdminPanel({
                   </span>
                 </p>
               </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <section className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Flame className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Integrasi Firebase & Identitas Sistem
+                    </h3>
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      serverConfig.mode === 'firebase'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-sky-100 text-[#083B6B]'
+                    }`}
+                  >
+                    {serverConfig.mode === 'firebase'
+                      ? 'Cloud Firestore'
+                      : 'Simulasi Lokal'}
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!isFirebaseConfigured}
+                    onClick={() =>
+                      onUpdateServerConfig({
+                        ...serverConfig,
+                        mode: 'firebase',
+                      })
+                    }
+                    className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                      serverConfig.mode === 'firebase'
+                        ? 'border-[#0B4F8A] bg-[#0B4F8A] text-white'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    Cloud Firestore
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateServerConfig({
+                        ...serverConfig,
+                        mode: 'simulasi_lokal',
+                      })
+                    }
+                    className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      serverConfig.mode === 'simulasi_lokal'
+                        ? 'border-[#0B4F8A] bg-[#0B4F8A] text-white'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    Simulasi Lokal
+                  </button>
+                </div>
+
+                <dl className="mt-3.5 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">Project ID</dt>
+                    <dd className="font-mono font-semibold text-slate-800">
+                      {firebaseConfig.projectId || '(belum diisi)'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">Database ID</dt>
+                    <dd className="max-w-[60%] truncate font-mono text-[11px] text-slate-700">
+                      {firebaseConfig.firestoreDatabaseId || '(default)'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">UID Admin</dt>
+                    <dd className="max-w-[60%] truncate font-mono text-[11px] text-slate-700">
+                      {profile.id}
+                    </dd>
+                  </div>
+                </dl>
+
+                {!isFirebaseConfigured && (
+                  <p className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                    Variabel wajib belum lengkap:{' '}
+                    <span className="font-mono">{missingFirebaseEnvVars.join(', ')}</span>
+                  </p>
+                )}
+              </section>
+
+              <section className="rounded-xl border border-slate-200 bg-white p-4">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Uji Coba Kondisi Jaringan
+                </h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  Simulasikan kondisi jaringan untuk menguji antrean pengiriman pesan offline dan penyambungan ulang.
+                </p>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'online', label: 'Terhubung', icon: Wifi },
+                      { id: 'reconnecting', label: 'Ulang', icon: RefreshCw },
+                      { id: 'offline', label: 'Offline', icon: WifiOff },
+                    ] as const
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    const active = networkState === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onChangeNetworkState(item.id)}
+                        className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-[#0B4F8A] bg-[#0B4F8A] text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Panduan Deploy & Skema Firestore
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Lihat konfigurasi <code className="font-mono">firebase.json</code>,{' '}
+                      <code className="font-mono">firestore.rules</code>, dan struktur koleksi.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenRoadmap();
+                    }}
+                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[#0B4F8A]/25 bg-[#F4F7FB] px-3.5 py-2 text-xs font-semibold text-[#083B6B] transition-colors hover:bg-[#E0F2FE]/60"
+                  >
+                    <Map className="h-4 w-4 text-[#0B4F8A]" aria-hidden="true" />
+                    <span>Buka Panduan Deploy</span>
+                  </button>
+                </div>
+              </section>
             </div>
           )}
         </div>

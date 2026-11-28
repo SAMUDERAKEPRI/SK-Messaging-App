@@ -19,6 +19,7 @@ interface MessageComposerProps {
   threadId: string;
   resetVersion?: number;
   networkState: NetworkState;
+  dataSaverMode?: boolean;
   replyTo: ChatMessage | null;
   onCancelReply: () => void;
   onSend: (text: string, attachment?: MessageAttachment) => void;
@@ -28,6 +29,7 @@ export function MessageComposer({
   threadId,
   resetVersion = 0,
   networkState,
+  dataSaverMode = false,
   replyTo,
   onCancelReply,
   onSend,
@@ -74,7 +76,7 @@ export function MessageComposer({
     setAttachmentError(null);
     setIsProcessingImage(true);
     try {
-      const prepared = await prepareImageAttachment(file);
+      const prepared = await prepareImageAttachment(file, { dataSaverMode });
       setPendingAttachment(prepared);
       textareaRef.current?.focus();
     } catch (err) {

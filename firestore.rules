@@ -78,6 +78,16 @@ service cloud.firestore {
         request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
     }
 
+    function isCallParticipant(callId) {
+      return isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        exists(/databases/$(database)/documents/calls/$(callId)) &&
+        (
+          get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid ||
+          get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid
+        );
+    }
+
     function isValidUser(data, userId) {
       return data.keys().hasAll([
         'uid',
@@ -212,6 +222,66 @@ service cloud.firestore {
       (!('attachment' in data) || isValidAttachment(data.attachment)) &&
       (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 12)) &&
       data.createdAt is timestamp;
+    }
+
+    function isValidSdpPayload(sdpObj, expectedType) {
+      return sdpObj is map &&
+        sdpObj.keys().hasAll(['type', 'sdp']) &&
+        sdpObj.keys().hasOnly(['type', 'sdp']) &&
+        sdpObj.type == expectedType &&
+        sdpObj.sdp is string &&
+        sdpObj.sdp.size() >= 10 &&
+        sdpObj.sdp.size() <= 32000;
+    }
+
+    function isValidCall(data) {
+      return data.keys().hasAll([
+        'callerId',
+        'callerName',
+        'calleeId',
+        'calleeName',
+        'callType',
+        'status',
+        'offer',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'callerId',
+        'callerName',
+        'callerPhotoURL',
+        'calleeId',
+        'calleeName',
+        'callType',
+        'status',
+        'offer',
+        'answer',
+        'createdAt',
+        'updatedAt',
+        'endedAt'
+      ]) &&
+      data.callerId is string && data.callerId.size() >= 1 && data.callerId.size() <= 128 &&
+      data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 80 &&
+      (!('callerPhotoURL' in data) || data.callerPhotoURL == null || (data.callerPhotoURL is string && data.callerPhotoURL.size() <= 500)) &&
+      data.calleeId is string && data.calleeId.size() >= 1 && data.calleeId.size() <= 128 &&
+      data.calleeName is string && data.calleeName.size() >= 1 && data.calleeName.size() <= 80 &&
+      data.callType in ['audio', 'video'] &&
+      data.status in ['ringing', 'accepted', 'rejected', 'ended', 'missed'] &&
+      isValidSdpPayload(data.offer, 'offer') &&
+      (!('answer' in data) || data.answer == null || isValidSdpPayload(data.answer, 'answer')) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      (!('endedAt' in data) || data.endedAt == null || data.endedAt is timestamp);
+    }
+
+    function isValidIceCandidate(data) {
+      return data.keys().hasAll(['candidate', 'senderId', 'createdAt']) &&
+        data.keys().hasOnly(['candidate', 'sdpMid', 'sdpMLineIndex', 'senderId', 'createdAt']) &&
+        data.candidate is string && data.candidate.size() >= 1 && data.candidate.size() <= 2000 &&
+        (!('sdpMid' in data) || data.sdpMid == null || (data.sdpMid is string && data.sdpMid.size() <= 64)) &&
+        (!('sdpMLineIndex' in data) || data.sdpMLineIndex == null || (data.sdpMLineIndex is number && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 32)) &&
+        data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+        data.createdAt is timestamp;
     }
 
     // Pengaturan global aplikasi (hanya flag non-PII allowRegistration & maintenanceMode)
@@ -378,6 +448,90 @@ service cloud.firestore {
           incoming().isTyping is bool &&
           incoming().updatedAt is timestamp;
         allow delete: if isOwner(userId) && isValidId(chatId) && isValidId(userId) && isChatMember(chatId);
+      }
+    }
+
+    // Koleksi persinyalan panggilan suara & video WebRTC (hanya peserta aktif panggilan)
+    match /calls/{callId} {
+      allow get: if isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        isValidId(callId) &&
+        (resource == null || existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid);
+      allow list: if isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        (existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(callId) &&
+        isValidCall(incoming()) &&
+        isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        incoming().callerId == request.auth.uid &&
+        incoming().calleeId != request.auth.uid &&
+        hasUserDoc(incoming().calleeId) &&
+        userDoc(incoming().calleeId).status == 'active' &&
+        incoming().status == 'ringing' &&
+        (!('answer' in incoming()) || incoming().answer == null) &&
+        (!('endedAt' in incoming()) || incoming().endedAt == null) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(callId) &&
+        isValidCall(incoming()) &&
+        isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        (existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid) &&
+        !(existing().status in ['rejected', 'ended', 'missed']) &&
+        incoming().callerId == existing().callerId &&
+        incoming().callerName == existing().callerName &&
+        incoming().calleeId == existing().calleeId &&
+        incoming().calleeName == existing().calleeName &&
+        incoming().callType == existing().callType &&
+        incoming().offer == existing().offer &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().status == 'ringing' &&
+            request.auth.uid == existing().calleeId &&
+            incoming().status == 'accepted' &&
+            incoming().answer != null &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'answer', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'ringing' &&
+            request.auth.uid == existing().calleeId &&
+            incoming().status == 'rejected' &&
+            incoming().endedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedAt', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'ringing' &&
+            request.auth.uid == existing().callerId &&
+            incoming().status in ['ended', 'missed'] &&
+            incoming().endedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedAt', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'accepted' &&
+            incoming().status == 'ended' &&
+            incoming().endedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedAt', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // Subkoleksi pertukaran kandidat ICE WebRTC
+      match /candidates/{candidateId} {
+        allow get: if isValidId(callId) && isValidId(candidateId) && isCallParticipant(callId);
+        allow list: if isValidId(callId) && isCallParticipant(callId);
+        allow create: if isSignedIn() &&
+          isValidId(callId) &&
+          isValidId(candidateId) &&
+          isValidIceCandidate(incoming()) &&
+          isCallParticipant(callId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
       }
     }
   }

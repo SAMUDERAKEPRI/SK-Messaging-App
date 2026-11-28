@@ -33,7 +33,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
             <BrandWordmark size="xl" />
           </h1>
           <p className="mt-2 text-sm font-medium text-slate-500">
-            Komunikasi Real-Time Maritim
+            Aplikasi komunikasi real-time
           </p>
 
           <button
@@ -49,6 +49,9 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       <footer className="sk-splash-wordmark text-center">
         <p className="text-xs font-medium text-slate-500">
           Oleh PT Media Samudera Kepri
+        </p>
+        <p className="mt-0.5 text-[11px] text-slate-400">
+          Aplikasi komunikasi real-time
         </p>
       </footer>
     </div>

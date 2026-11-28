@@ -19,6 +19,7 @@ export const SK_APP_FILES: RepoFileItem[] = [
   { path: 'src/services/authService.ts', purpose: 'Autentikasi Firebase Email/Kata Sandi, pendaftaran Nomor Telepon (role: member, status: pending), & sinkronisasi users' },
   { path: 'src/services/adminService.ts', purpose: 'Manajemen persetujuan anggota (pending/active/suspended), perubahan role, & pengaturan settings/app_config' },
   { path: 'src/services/firestoreChatService.ts', purpose: 'Query & listener real-time Cloud Firestore (onSnapshot, addDoc, orderBy, serverTimestamp) pada koleksi chats & subkoleksi messages' },
+  { path: 'src/services/callService.ts', purpose: 'Persinyalan panggilan suara & video WebRTC real-time pada koleksi calls dan subkoleksi candidates' },
   { path: 'src/services/messageTransport.ts', purpose: 'FirestoreTransport real-time & LocalSimulatedTransport untuk pratinjau lokal' },
   { path: 'src/App.tsx', purpose: 'Orkestrasi sesi Firebase Auth, alur tunggu persetujuan Admin, listener percakapan real-time, antrean offline, dan UI responsif' },
   { path: 'src/storage/chatRepository.ts', purpose: 'Cache lokal (sk_chat_v3) dengan sanitasi dan fallback aman' },
@@ -60,6 +61,16 @@ export const FIRESTORE_COLLECTIONS: ApiContractItem[] = [
     methodOrEvent: 'SUBCOL',
     target: '/chats/{chatId}/typing/{uid}',
     summary: 'Status indikator sedang mengetik milik anggota ruang obrolan.',
+  },
+  {
+    methodOrEvent: 'COLLECTION',
+    target: '/calls/{callId}',
+    summary: 'Persinyalan panggilan suara & video WebRTC (callerId, calleeId, callType, status, offer, answer).',
+  },
+  {
+    methodOrEvent: 'SUBCOL',
+    target: '/calls/{callId}/candidates/{candidateId}',
+    summary: 'Pertukaran ICE candidate WebRTC antara pemanggil dan penerima.',
   },
 ];
 
