@@ -74,3 +74,21 @@ git push -u origin main
    - **Google Cloud Run**: Bangun dari `server/Dockerfile`, lalu atur variabel lingkungan produksi (`NODE_ENV=production`, `DATABASE_URL`, `PGSSL=true`, `JWT_SECRET` minimal 32 karakter, `OTP_PROVIDER=sms_gateway`, `OTP_PROVIDER_URL`, `OTP_PROVIDER_API_KEY`, `OTP_COOLDOWN_SECONDS=60`, `OTP_MAX_PER_HOUR=5`, `EXPOSE_DEV_OTP=false`, `CORS_ORIGIN=https://app.domain-anda.co.id`).
    - **VPS (Ubuntu + PM2/Systemd + Nginx)**: Jalankan `npm install --omit=dev` di folder `server/`, aktifkan reverse proxy Nginx untuk HTTP dan upgrade WebSocket pada `/v1/realtime`, serta verifikasi `GET /health`.
 3. **Deploy Frontend**: Jalankan `npm run build` di root dengan `VITE_API_BASE_URL`, `VITE_WS_BASE_URL`, dan `VITE_CONNECTION_MODE=server_nyata` mengarah ke domain produksi `https://` dan `wss://`.
+
+## 5. Build Aplikasi Android (Capacitor & Android Studio)
+
+- **Identitas Proyek Android**: `appId` `com.samuderakepri.messaging`, `appName` `SK Messaging`, terhubung ke `https://com-samuderakepri.web.app` (HTTPS penuh, *cleartext* nonaktif).
+- **Sinkronisasi proyek setelah perubahan konfigurasi atau web**:
+  ```bash
+  npm run cap:sync
+  ```
+- **Buka proyek di Android Studio**:
+  ```bash
+  npm run cap:open
+  ```
+  *(Atau buka langsung folder `android/` lewat menu **File > Open** di Android Studio).*
+- **Build APK / AAB**:
+  1. Tunggu **Gradle Sync** selesai di Android Studio.
+  2. Untuk uji coba cepat: **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
+  3. Untuk rilis Google Play Store: **Build > Generate Signed Bundle / APK > Android App Bundle (AAB)** menggunakan keystore rilis resmi.
+
