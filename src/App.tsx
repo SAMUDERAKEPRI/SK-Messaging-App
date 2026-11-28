@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AdminPanel } from './components/AdminPanel';
 import { AuthGateScreen } from './components/AuthGateScreen';
 import { ChatRoomView } from './components/ChatRoomView';
 import { ChatSidebar } from './components/ChatSidebar';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { NetworkStatusBar } from './components/NetworkStatusBar';
 import { NewDirectChatModal } from './components/NewDirectChatModal';
+import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { ProfileSettingsDrawer } from './components/ProfileSettingsDrawer';
 import { ServerRoadmapModal } from './components/ServerRoadmapModal';
 import { SplashScreen } from './components/SplashScreen';
 import { auth, isFirebaseConfigured, testFirestoreConnection } from './lib/firebase';
+import {
+  DEFAULT_APP_CONFIG,
+  subscribeAllUsersForAdmin,
+  subscribeAppConfig,
+  type AdminUserRecord,
+} from './services/adminService';
 import { authService } from './services/authService';
 import {
   createGroupFirestoreThread,
@@ -22,6 +30,7 @@ import {
 } from './services/messageTransport';
 import { chatRepository } from './storage/chatRepository';
 import type {
+  AppGlobalConfig,
   AuthSession,
   ChatMessage,
   ChatThread,
@@ -31,7 +40,9 @@ import type {
   PersistedMessagingState,
   ServerConfig,
   ThreadFilter,
+  UserAccountStatus,
   UserProfile,
+  UserRole,
 } from './types/messaging';
 import {
   canAdvanceMessageStatus,
@@ -79,10 +90,13 @@ function createInitialState(): PersistedMessagingState {
           displayName: 'Ardiansyah Putra',
           bio: 'Koordinator Produk · PT Media Samudera Kepri',
           email: 'ardiansyah@samuderakepri.co.id',
+          phoneNumber: '+6281270001000',
           avatarColor: 'bg-[#0B4F8A] text-white',
+          role: 'admin',
+          status: 'active',
           isOnline: true,
           lastSeenAt: new Date().toISOString(),
-          authProvider: 'anonymous',
+          authProvider: 'email',
           createdAt: new Date().toISOString(),
         },
         serverConfig: { ...loaded.serverConfig, mode: 'simulasi_lokal' },
@@ -115,6 +129,42 @@ function createInitialState(): PersistedMessagingState {
   return loaded;
 }
 
+const INITIAL_DEMO_ADMIN_USERS: AdminUserRecord[] = [
+  {
+    uid: 'usr_demo_sk',
+    displayName: 'Ardiansyah Putra',
+    email: 'ardiansyah@samuderakepri.co.id',
+    phoneNumber: '+6281270001000',
+    bio: 'Koordinator Produk · PT Media Samudera Kepri',
+    avatarColor: 'bg-[#0B4F8A] text-white',
+    role: 'admin',
+    status: 'active',
+    isOnline: true,
+  },
+  {
+    uid: 'usr_pending_1',
+    displayName: 'Budi Santoso',
+    email: 'budi.santoso@samuderakepri.co.id',
+    phoneNumber: '+6281365442211',
+    bio: 'Jurnalis Liputan Tanjungpinang',
+    avatarColor: 'bg-sky-700 text-white',
+    role: 'member',
+    status: 'pending',
+    isOnline: false,
+  },
+  {
+    uid: 'usr_active_1',
+    displayName: 'Nadia Kusuma',
+    email: 'nadia@samuderakepri.co.id',
+    phoneNumber: '+6281177008899',
+    bio: 'Product Lead · Batam',
+    avatarColor: 'bg-emerald-700 text-white',
+    role: 'member',
+    status: 'active',
+    isOnline: true,
+  },
+];
+
 export default function App() {
   const [state, setState] = useState<PersistedMessagingState>(() => createInitialState());
   const [showSplash, setShowSplash] = useState<boolean>(() => !isAutostartEnabled());
@@ -128,10 +178,16 @@ export default function App() {
   const [filter, setFilter] = useState<ThreadFilter>('all');
   const [mobileView, setMobileView] = useState<MobileView>('list');
   const [directoryUsers, setDirectoryUsers] = useState<FirestoreUserDirectoryEntry[]>([]);
+  const [appConfig, setAppConfig] = useState<AppGlobalConfig>(DEFAULT_APP_CONFIG);
+  const [demoAdminUsers, setDemoAdminUsers] = useState<AdminUserRecord[]>(
+    INITIAL_DEMO_ADMIN_USERS
+  );
+  const [adminPendingCount, setAdminPendingCount] = useState<number>(0);
 
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [newChatOpen, setNewChatOpen] = useState<boolean>(false);
   const [roadmapOpen, setRoadmapOpen] = useState<boolean>(false);
+  const [adminOpen, setAdminOpen] = useState<boolean>(false);
   const [confirmAction, setConfirmAction] = useState<'reset' | 'logout' | null>(null);
   const [networkNotice, setNetworkNotice] = useState<string | null>(null);
   const [resetNonce, setResetNonce] = useState<number>(0);
@@ -160,6 +216,14 @@ export default function App() {
     }
   }, [firebaseUid]);
 
+  // Berlangganan konfigurasi global (allowRegistration & maintenanceMode) dari settings/app_config.
+  useEffect(() => {
+    if (!isFirebaseConfigured || isAutostartEnabled()) return;
+    return subscribeAppConfig((config) => {
+      setAppConfig(config);
+    });
+  }, []);
+
   // Sinkronkan status sesi Firebase Auth secara real-time (onAuthStateChanged).
   useEffect(() => {
     if (!isFirebaseConfigured || isAutostartEnabled()) return;
@@ -167,6 +231,7 @@ export default function App() {
       setAuthReady(true);
       if (!authResult) {
         setFirebaseUid(null);
+        setAdminOpen(false);
         setState((prev) => {
           if (prev.session?.mode === 'firebase') {
             return {
@@ -200,6 +265,56 @@ export default function App() {
       });
     });
   }, []);
+
+  // Berlangganan perubahan role & status profil milik sendiri secara real-time.
+  useEffect(() => {
+    if (
+      !isFirebaseConfigured ||
+      isAutostartEnabled() ||
+      !firebaseUid ||
+      state.session?.mode !== 'firebase'
+    ) {
+      return;
+    }
+    return authService.subscribeOwnUserProfile(firebaseUid, (latestProfile) => {
+      setState((prev) => {
+        if (!prev.session || prev.session.userId !== latestProfile.id) return prev;
+        return {
+          ...prev,
+          profile: latestProfile,
+        };
+      });
+      if (latestProfile.role !== 'admin') {
+        setAdminOpen(false);
+      }
+    });
+  }, [firebaseUid, state.session?.mode]);
+
+  // Hitung jumlah pendaftar pending untuk lencana tombol Admin.
+  useEffect(() => {
+    if (state.serverConfig.mode !== 'firebase') {
+      setAdminPendingCount(demoAdminUsers.filter((u) => u.status === 'pending').length);
+      return;
+    }
+    if (
+      !isFirebaseConfigured ||
+      !firebaseUid ||
+      state.profile?.role !== 'admin' ||
+      state.profile?.status !== 'active'
+    ) {
+      setAdminPendingCount(0);
+      return;
+    }
+    return subscribeAllUsersForAdmin((list) => {
+      setAdminPendingCount(list.filter((u) => u.status === 'pending').length);
+    });
+  }, [
+    state.serverConfig.mode,
+    state.profile?.role,
+    state.profile?.status,
+    firebaseUid,
+    demoAdminUsers,
+  ]);
 
   // Perbarui status kehadiran online/offline pengguna Firebase saat tab ditutup atau berpindah fokus.
   useEffect(() => {
@@ -353,7 +468,15 @@ export default function App() {
     transportRef.current?.disconnect();
     transportRef.current = null;
 
-    if (!state.session) {
+    if (!state.session || !state.profile) {
+      return;
+    }
+
+    if (state.profile.status !== 'active') {
+      return;
+    }
+
+    if (appConfig.maintenanceMode && state.profile.role !== 'admin') {
       return;
     }
 
@@ -429,7 +552,10 @@ export default function App() {
   }, [
     state.session?.userId,
     state.session?.token,
+    state.profile?.status,
+    state.profile?.role,
     state.serverConfig.mode,
+    appConfig.maintenanceMode,
     firebaseUid,
     resetNonce,
     handleMessageStatusChange,
@@ -877,12 +1003,59 @@ export default function App() {
     [state.messages, state.session]
   );
 
+  const handleRefreshOwnStatus = async () => {
+    if (!state.session || state.session.mode !== 'firebase') return;
+    const latest = await authService.refreshOwnUserProfile(state.session.userId);
+    if (latest) {
+      setState((prev) => ({
+        ...prev,
+        profile: latest,
+      }));
+    }
+  };
+
+  const handleDemoUpdateUser = (
+    uid: string,
+    updates: { role: UserRole; status: UserAccountStatus }
+  ) => {
+    setDemoAdminUsers((prev) =>
+      prev.map((u) => (u.uid === uid ? { ...u, ...updates } : u))
+    );
+  };
+
   if (showSplash || !authReady) {
     return <SplashScreen onComplete={() => setShowSplash(false)} />;
   }
 
   if (!state.session || !state.profile) {
-    return <AuthGateScreen onAuthenticated={handleAuthenticated} />;
+    return (
+      <AuthGateScreen
+        appConfig={appConfig}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
+
+  if (state.profile.status !== 'active') {
+    return (
+      <PendingApprovalScreen
+        profile={state.profile}
+        reason={state.profile.status === 'suspended' ? 'suspended' : 'pending'}
+        onRefreshStatus={handleRefreshOwnStatus}
+        onLogout={handleConfirmLogout}
+      />
+    );
+  }
+
+  if (appConfig.maintenanceMode && state.profile.role !== 'admin') {
+    return (
+      <PendingApprovalScreen
+        profile={state.profile}
+        reason="maintenance"
+        onRefreshStatus={handleRefreshOwnStatus}
+        onLogout={handleConfirmLogout}
+      />
+    );
   }
 
   return (
@@ -909,12 +1082,16 @@ export default function App() {
             activeThreadId={state.activeThreadId}
             searchQuery={searchQuery}
             filter={filter}
+            pendingCount={adminPendingCount}
             onSelectThread={handleSelectThread}
             onChangeSearch={setSearchQuery}
             onChangeFilter={setFilter}
             onOpenNewChat={() => setNewChatOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenRoadmap={() => setRoadmapOpen(true)}
+            onOpenAdmin={
+              state.profile.role === 'admin' ? () => setAdminOpen(true) : undefined
+            }
           />
         </div>
 
@@ -963,8 +1140,27 @@ export default function App() {
           setSettingsOpen(false);
           setRoadmapOpen(true);
         }}
+        onOpenAdmin={
+          state.profile.role === 'admin'
+            ? () => {
+                setSettingsOpen(false);
+                setAdminOpen(true);
+              }
+            : undefined
+        }
         onRequestResetData={() => setConfirmAction('reset')}
         onRequestLogout={() => setConfirmAction('logout')}
+      />
+
+      <AdminPanel
+        open={adminOpen && state.profile.role === 'admin'}
+        profile={state.profile}
+        connectionMode={state.serverConfig.mode}
+        appConfig={appConfig}
+        demoUsers={demoAdminUsers}
+        onDemoUpdateUser={handleDemoUpdateUser}
+        onDemoUpdateConfig={setAppConfig}
+        onClose={() => setAdminOpen(false)}
       />
 
       <ServerRoadmapModal

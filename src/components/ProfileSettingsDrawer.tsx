@@ -7,6 +7,7 @@ import {
   Map,
   RotateCcw,
   Save,
+  ShieldCheck,
   User,
   Wifi,
   X,
@@ -33,6 +34,7 @@ interface ProfileSettingsDrawerProps {
   onUpdateServerConfig: (next: ServerConfig) => void;
   onChangeNetworkState: (next: NetworkState) => void;
   onOpenRoadmap: () => void;
+  onOpenAdmin?: () => void;
   onRequestResetData: () => void;
   onRequestLogout: () => void;
 }
@@ -47,6 +49,7 @@ export function ProfileSettingsDrawer({
   onUpdateServerConfig,
   onChangeNetworkState,
   onOpenRoadmap,
+  onOpenAdmin,
   onRequestResetData,
   onRequestLogout,
 }: ProfileSettingsDrawerProps) {
@@ -110,7 +113,7 @@ export function ProfileSettingsDrawer({
     }
     if (nextMode === 'firebase' && !auth?.currentUser) {
       setConfigNotice(
-        'Anda sedang berada di sesi Pratinjau Lokal tanpa token Firebase Auth. Klik "Keluar Akun" di bawah lalu masuk menggunakan Google, Email, atau Tamu Firebase.'
+        'Anda sedang berada di sesi Pratinjau Lokal tanpa token Firebase Auth. Klik "Keluar Akun" di bawah lalu masuk menggunakan Email dan Kata Sandi.'
       );
       return;
     }
@@ -339,6 +342,26 @@ export function ProfileSettingsDrawer({
           </section>
 
           <section className="divide-y divide-slate-100">
+            {profile.role === 'admin' && onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="flex min-h-[56px] w-full items-center justify-between px-5 py-3 text-left transition-colors hover:bg-sky-50/60 sm:px-6"
+              >
+                <span className="flex items-center gap-3.5">
+                  <ShieldCheck className="h-4.5 w-4.5 text-[#083B6B]" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-[#083B6B]">
+                      Panel Admin Redaksi
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Persetujuan anggota baru, kelola role, & pengaturan lanjutan
+                    </p>
+                  </div>
+                </span>
+                <ChevronRight className="h-4 w-4 text-[#083B6B]" aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenRoadmap}

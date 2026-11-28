@@ -27,38 +27,105 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isChatMember(chatId) {
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc(uid) {
+      return exists(userDocPath(uid));
+    }
+
+    function userDoc(uid) {
+      return get(userDocPath(uid)).data;
+    }
+
+    function isActiveUser() {
       return isSignedIn() &&
+        hasUserDoc(request.auth.uid) &&
+        userDoc(request.auth.uid).status == 'active';
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'ronnypaslan@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (hasUserDoc(request.auth.uid) &&
+          userDoc(request.auth.uid).role == 'admin' &&
+          userDoc(request.auth.uid).status == 'active') ||
+        isBootstrappedAdmin()
+      );
+    }
+
+    function isRegistrationOpen() {
+      return !exists(/databases/$(database)/documents/settings/app_config) ||
+        get(/databases/$(database)/documents/settings/app_config).data.allowRegistration == true;
+    }
+
+    function isNotInMaintenanceOrAdmin() {
+      return isAdmin() ||
+        !exists(/databases/$(database)/documents/settings/app_config) ||
+        get(/databases/$(database)/documents/settings/app_config).data.maintenanceMode != true;
+    }
+
+    function isChatMember(chatId) {
+      return isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
         exists(/databases/$(database)/documents/chats/$(chatId)) &&
         request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
     }
 
     function isValidUser(data, userId) {
-      return data.keys().hasAll(['uid', 'displayName', 'online', 'lastSeen']) &&
-        data.keys().hasOnly([
-          'uid',
-          'displayName',
-          'email',
-          'photoURL',
-          'bio',
-          'avatarColor',
-          'authProvider',
-          'online',
-          'lastSeen',
-          'createdAt',
-          'updatedAt'
-        ]) &&
-        data.uid is string && data.uid == userId && data.uid == request.auth.uid &&
-        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
-        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
-        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
-        (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
-        (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 64)) &&
-        (!('authProvider' in data) || data.authProvider in ['google', 'email', 'anonymous']) &&
-        data.online is bool &&
-        data.lastSeen is timestamp &&
-        (!('createdAt' in data) || data.createdAt is timestamp) &&
-        (!('updatedAt' in data) || data.updatedAt is timestamp);
+      return data.keys().hasAll([
+        'uid',
+        'displayName',
+        'email',
+        'role',
+        'status',
+        'online',
+        'lastSeen'
+      ]) &&
+      data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'email',
+        'phoneNumber',
+        'photoURL',
+        'bio',
+        'avatarColor',
+        'authProvider',
+        'role',
+        'status',
+        'online',
+        'lastSeen',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId &&
+      data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24)) &&
+      data.role in ['admin', 'member'] &&
+      data.status in ['pending', 'active', 'suspended'] &&
+      (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+      (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
+      (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 64)) &&
+      (!('authProvider' in data) || data.authProvider in ['email', 'google', 'anonymous']) &&
+      data.online is bool &&
+      data.lastSeen is timestamp &&
+      (!('createdAt' in data) || data.createdAt is timestamp) &&
+      (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['allowRegistration', 'maintenanceMode', 'updatedAt']) &&
+        data.keys().hasOnly(['allowRegistration', 'maintenanceMode', 'updatedAt']) &&
+        data.allowRegistration is bool &&
+        data.maintenanceMode is bool &&
+        data.updatedAt is timestamp;
     }
 
     function isValidChat(data) {
@@ -147,45 +214,100 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
-    // Koleksi profil pengguna terautentikasi
-    match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId);
-      allow list: if isSignedIn();
-      allow create: if isOwner(userId) &&
-        isValidId(userId) &&
-        isValidUser(incoming(), userId) &&
-        incoming().lastSeen == request.time;
-      allow update: if isOwner(userId) &&
-        isValidId(userId) &&
-        isValidUser(incoming(), userId) &&
-        incoming().uid == existing().uid &&
-        incoming().lastSeen == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'uid',
-          'displayName',
-          'email',
-          'photoURL',
-          'bio',
-          'avatarColor',
-          'authProvider',
-          'online',
-          'lastSeen',
-          'updatedAt'
-        ]);
+    // Pengaturan global aplikasi (hanya flag non-PII allowRegistration & maintenanceMode)
+    match /settings/app_config {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        isValidAppConfig(incoming()) &&
+        incoming().updatedAt == request.time;
       allow delete: if false;
     }
 
-    // Koleksi ruang obrolan privat & grup
+    // Koleksi profil pengguna dengan persetujuan Admin (role: admin/member, status: pending/active/suspended)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        isOwner(userId) ||
+        isAdmin() ||
+        (resource != null && isActiveUser() && isNotInMaintenanceOrAdmin() && existing().status == 'active')
+      );
+      allow list: if isAdmin() ||
+        (isActiveUser() && isNotInMaintenanceOrAdmin() && existing().status == 'active');
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        isRegistrationOpen() &&
+        'phoneNumber' in incoming() &&
+        incoming().phoneNumber is string &&
+        incoming().phoneNumber.size() >= 8 &&
+        incoming().phoneNumber.size() <= 24 &&
+        incoming().role == 'member' &&
+        incoming().status == 'pending' &&
+        incoming().lastSeen == request.time &&
+        (!('createdAt' in incoming()) || incoming().createdAt == request.time) &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+        (
+          (
+            isAdmin() &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId) &&
+            isActiveUser() &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().lastSeen == request.time &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'email',
+              'phoneNumber',
+              'photoURL',
+              'bio',
+              'avatarColor',
+              'authProvider',
+              'online',
+              'lastSeen',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            isOwner(userId) &&
+            existing().status != 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().lastSeen == request.time &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['online', 'lastSeen', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Koleksi ruang obrolan privat & grup (hanya untuk pengguna aktif)
     match /chats/{chatId} {
-      allow get: if isSignedIn() && isValidId(chatId) && (resource == null || request.auth.uid in existing().participantIds);
-      allow list: if isSignedIn() && request.auth.uid in existing().participantIds;
-      allow create: if isSignedIn() &&
+      allow get: if isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        isValidId(chatId) &&
+        (resource == null || request.auth.uid in existing().participantIds);
+      allow list: if isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        request.auth.uid in existing().participantIds;
+      allow create: if isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
         isValidId(chatId) &&
         isValidChat(incoming()) &&
         request.auth.uid in incoming().participantIds &&
         incoming().createdBy == request.auth.uid &&
         incoming().lastMessageAt == request.time;
-      allow update: if isSignedIn() &&
+      allow update: if isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
         isValidId(chatId) &&
         isValidChat(incoming()) &&
         request.auth.uid in existing().participantIds &&

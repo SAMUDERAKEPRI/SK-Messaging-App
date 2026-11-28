@@ -2,22 +2,36 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "Profil pengguna Firebase Auth dan status online SK Messaging.",
+      "description": "Profil pengguna Firebase Auth dengan nomor telepon, peran (admin/member), dan status persetujuan (pending/active/suspended).",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "email": { "type": "string", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phoneNumber": { "type": "string", "minLength": 8, "maxLength": 24 },
         "photoURL": { "type": "string", "maxLength": 500 },
         "bio": { "type": "string", "maxLength": 160 },
         "avatarColor": { "type": "string", "maxLength": 64 },
-        "authProvider": { "type": "string", "enum": ["google", "email", "anonymous"] },
+        "authProvider": { "type": "string", "enum": ["email", "google", "anonymous"] },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
         "online": { "type": "boolean" },
         "lastSeen": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "displayName", "online", "lastSeen"]
+      "required": ["uid", "displayName", "email", "phoneNumber", "role", "status", "online", "lastSeen"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Pengaturan global aplikasi untuk membuka/menutup pendaftaran baru dan mode pemeliharaan.",
+      "type": "object",
+      "properties": {
+        "allowRegistration": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["allowRegistration", "maintenanceMode", "updatedAt"]
     },
     "Chat": {
       "title": "Chat",
@@ -73,7 +87,11 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
-      "description": "Profil pengguna & status kehadiran online"
+      "description": "Profil pengguna, nomor telepon, role (admin/member), dan status persetujuan (pending/active/suspended)"
+    },
+    "/settings/app_config": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Pengaturan global pendaftaran baru dan mode pemeliharaan"
     },
     "/chats/{chatId}": {
       "schema": { "$ref": "#/entities/Chat" },

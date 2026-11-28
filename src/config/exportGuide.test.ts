@@ -30,6 +30,7 @@ test('koleksi Firestore dan langkah deploy memuat seluruh target wajib', () => {
   const targets = FIRESTORE_COLLECTIONS.map((item) => item.target);
   assert.deepEqual(targets, [
     '/users/{uid}',
+    '/settings/app_config',
     '/chats/{chatId}',
     '/chats/{chatId}/messages/{messageId}',
     '/chats/{chatId}/typing/{uid}',

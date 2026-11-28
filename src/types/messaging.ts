@@ -3,7 +3,7 @@
  * Diselaraskan langsung dengan Firebase Authentication & Cloud Firestore.
  */
 
-export type IdentityMethod = 'google' | 'email' | 'anonymous' | 'phone';
+export type IdentityMethod = 'email' | 'phone' | 'anonymous';
 
 export type ConnectionMode = 'firebase' | 'simulasi_lokal';
 
@@ -14,6 +14,16 @@ export type MessageStatus = 'queued' | 'sending' | 'sent' | 'delivered' | 'read'
 export type ThreadType = 'private' | 'group';
 
 export type ThreadFilter = 'all' | 'unread' | 'group';
+
+export type UserRole = 'admin' | 'member';
+
+export type UserAccountStatus = 'pending' | 'active' | 'suspended';
+
+export interface AppGlobalConfig {
+  allowRegistration: boolean;
+  maintenanceMode: boolean;
+  updatedAt?: string;
+}
 
 export const QUICK_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '🙏', '👏'] as const;
 
@@ -44,9 +54,11 @@ export interface UserProfile {
   email?: string;
   photoURL?: string;
   avatarColor: string;
+  role: UserRole;
+  status: UserAccountStatus;
   isOnline?: boolean;
   lastSeenAt?: string;
-  authProvider?: 'google' | 'email' | 'anonymous';
+  authProvider?: 'email' | 'google' | 'anonymous';
   createdAt: string;
 }
 

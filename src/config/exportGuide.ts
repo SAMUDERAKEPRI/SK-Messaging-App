@@ -16,10 +16,11 @@ export interface ApiContractItem {
 
 export const SK_APP_FILES: RepoFileItem[] = [
   { path: 'src/lib/firebase.ts', purpose: 'Inisialisasi modular Firebase App, getAuth(app), dan getFirestore(app) dari import.meta.env.VITE_FIREBASE_*' },
-  { path: 'src/services/authService.ts', purpose: 'Autentikasi Firebase Auth (Google Sign-In, Email/Kata Sandi, Anonim) & sinkronisasi users (uid, displayName, email, photoURL, online, lastSeen)' },
+  { path: 'src/services/authService.ts', purpose: 'Autentikasi Firebase Email/Kata Sandi, pendaftaran Nomor Telepon (role: member, status: pending), & sinkronisasi users' },
+  { path: 'src/services/adminService.ts', purpose: 'Manajemen persetujuan anggota (pending/active/suspended), perubahan role, & pengaturan settings/app_config' },
   { path: 'src/services/firestoreChatService.ts', purpose: 'Query & listener real-time Cloud Firestore (onSnapshot, addDoc, orderBy, serverTimestamp) pada koleksi chats & subkoleksi messages' },
   { path: 'src/services/messageTransport.ts', purpose: 'FirestoreTransport real-time & LocalSimulatedTransport untuk pratinjau lokal' },
-  { path: 'src/App.tsx', purpose: 'Orkestrasi sesi Firebase Auth, listener percakapan real-time, antrean offline, dan UI responsif' },
+  { path: 'src/App.tsx', purpose: 'Orkestrasi sesi Firebase Auth, alur tunggu persetujuan Admin, listener percakapan real-time, antrean offline, dan UI responsif' },
   { path: 'src/storage/chatRepository.ts', purpose: 'Cache lokal (sk_chat_v3) dengan sanitasi dan fallback aman' },
   { path: 'src/utils/imageAttachment.ts', purpose: 'Validasi & kompresi lampiran gambar client-side (<= 480 KB)' },
   { path: 'src/hooks/usePWAInstall.ts', purpose: 'Deteksi installability PWA (beforeinstallprompt, standalone, iOS/Android)' },
@@ -28,9 +29,9 @@ export const SK_APP_FILES: RepoFileItem[] = [
 export const SK_FIREBASE_FILES: RepoFileItem[] = [
   { path: 'firebase.json', purpose: 'Konfigurasi Firebase Hosting (public: dist, SPA rewrite -> /index.html) & Firestore rules/indexes' },
   { path: '.firebaserc', purpose: 'Pemetaan project default Firebase ("default": "com-samuderakepri")' },
-  { path: 'firestore.rules', purpose: 'Aturan keamanan Cloud Firestore: baca/tulis hanya untuk pengguna terautentikasi (request.auth != null)' },
+  { path: 'firestore.rules', purpose: 'Aturan keamanan Cloud Firestore: akses obrolan khusus status active & pengelolaan role/config khusus admin' },
   { path: 'firestore.indexes.json', purpose: 'Indeks komposit Firestore untuk query chats (participantIds + lastMessageAt DESC)' },
-  { path: 'firebase-blueprint.json', purpose: 'Cetak biru skema entitas User, Chat, ChatMessage, dan TypingStatus' },
+  { path: 'firebase-blueprint.json', purpose: 'Cetak biru skema entitas User, AppConfig, Chat, ChatMessage, dan TypingStatus' },
   { path: '.env.example', purpose: 'Daftar variabel lingkungan VITE_FIREBASE_* untuk proyek com-samuderakepri' },
 ];
 
@@ -38,7 +39,12 @@ export const FIRESTORE_COLLECTIONS: ApiContractItem[] = [
   {
     methodOrEvent: 'COLLECTION',
     target: '/users/{uid}',
-    summary: 'Profil pengguna terautentikasi (uid, displayName, email, photoURL, online, lastSeen).',
+    summary: 'Profil anggota (uid, displayName, email, phoneNumber, role, status, online, lastSeen).',
+  },
+  {
+    methodOrEvent: 'DOCUMENT',
+    target: '/settings/app_config',
+    summary: 'Pengaturan global Admin (allowRegistration, maintenanceMode, updatedAt).',
   },
   {
     methodOrEvent: 'COLLECTION',

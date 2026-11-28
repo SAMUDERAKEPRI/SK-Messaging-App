@@ -59,8 +59,9 @@ export function NewDirectChatModal({
   const isSubmittingRef = useRef(isSubmitting);
   isSubmittingRef.current = isSubmitting;
 
-  const peerUsers = directoryUsers.filter((u) => u.uid !== currentUserId);
-  const selfUser = directoryUsers.find((u) => u.uid === currentUserId);
+  const activeUsers = directoryUsers.filter((u) => u.status === 'active');
+  const peerUsers = activeUsers.filter((u) => u.uid !== currentUserId);
+  const selfUser = activeUsers.find((u) => u.uid === currentUserId);
 
   useEffect(() => {
     if (!open) return;

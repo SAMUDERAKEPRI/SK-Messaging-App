@@ -9,6 +9,7 @@ import {
   MessageSquarePlus,
   Search,
   Settings,
+  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -42,9 +43,11 @@ interface ChatSidebarProps {
   onSelectThread: (threadId: string) => void;
   onChangeSearch: (value: string) => void;
   onChangeFilter: (filter: ThreadFilter) => void;
+  pendingCount?: number;
   onOpenNewChat: () => void;
   onOpenSettings: () => void;
   onOpenRoadmap: () => void;
+  onOpenAdmin?: () => void;
 }
 
 function SidebarStatusIcon({ status }: { status: MessageStatus }) {
@@ -81,9 +84,11 @@ export function ChatSidebar({
   onSelectThread,
   onChangeSearch,
   onChangeFilter,
+  pendingCount = 0,
   onOpenNewChat,
   onOpenSettings,
   onOpenRoadmap,
+  onOpenAdmin,
 }: ChatSidebarProps) {
   const now = useNowTick();
   const filteredThreads = filterAndSortThreads(threads, messages, searchQuery, filter);
@@ -109,6 +114,22 @@ export function ChatSidebar({
 
         <div className="flex shrink-0 items-center gap-1">
           <PWAInstallButton variant="header" />
+          {profile.role === 'admin' && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              aria-label="Buka Panel Admin Redaksi"
+              title="Panel Admin Redaksi"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#083B6B] transition-colors hover:bg-sky-50"
+            >
+              <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+              {pendingCount > 0 && (
+                <span className="absolute top-1 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenRoadmap}

@@ -1,9 +1,7 @@
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
-  signInAnonymously,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   updateProfile,
   type Unsubscribe,
@@ -12,8 +10,10 @@ import {
 import {
   doc,
   getDoc,
+  onSnapshot,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
 } from 'firebase/firestore';
 import {
@@ -24,59 +24,87 @@ import {
   OperationType,
   requireFirebaseServices,
 } from '../lib/firebase';
-import type { AuthSession, IdentityMethod, UserProfile } from '../types/messaging';
+import type {
+  AuthSession,
+  UserAccountStatus,
+  UserProfile,
+  UserRole,
+} from '../types/messaging';
 import { deriveDisplayNameFromIdentity, pickAvatarColor } from '../utils/validation';
+import { getAppConfigOnce } from './adminService';
 
 export interface AuthResult {
   session: AuthSession;
   profile: UserProfile;
 }
 
-export function resolveFirebaseAuthProvider(user: User): 'google' | 'email' | 'anonymous' {
-  if (user.isAnonymous) return 'anonymous';
-  const hasGoogle = user.providerData.some((p) => p.providerId === 'google.com');
-  return hasGoogle ? 'google' : 'email';
+export interface RegisterEmailPayload {
+  displayName: string;
+  email: string;
+  phoneNumber: string;
+  password: string;
+}
+
+function normalizeRole(value: unknown): UserRole {
+  return value === 'admin' ? 'admin' : 'member';
+}
+
+function normalizeStatus(value: unknown): UserAccountStatus {
+  if (value === 'active' || value === 'suspended') return value;
+  return 'pending';
+}
+
+function toIsoString(value: unknown): string | undefined {
+  if (value instanceof Timestamp) {
+    return value.toDate().toISOString();
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+  return undefined;
 }
 
 export function deriveProfileFromFirebaseUser(
   user: User,
-  overrides?: Partial<Pick<UserProfile, 'displayName' | 'bio' | 'avatarColor' | 'photoURL'>>
+  overrides?: Partial<
+    Pick<
+      UserProfile,
+      'displayName' | 'bio' | 'avatarColor' | 'photoURL' | 'phoneNumber' | 'role' | 'status'
+    >
+  >
 ): AuthResult {
-  const provider = resolveFirebaseAuthProvider(user);
-  const identityMethod: IdentityMethod =
-    provider === 'google' ? 'google' : provider === 'anonymous' ? 'anonymous' : 'email';
-
   const fallbackName =
     user.displayName?.trim() ||
     (user.email ? deriveDisplayNameFromIdentity('email', user.email) : '') ||
-    (user.isAnonymous ? 'Tamu SK' : 'Pengguna SK');
+    'Anggota SK';
 
   const displayName = (overrides?.displayName?.trim() || fallbackName).slice(0, 80);
   const bio =
     overrides?.bio !== undefined
       ? overrides.bio.slice(0, 160)
-      : provider === 'anonymous'
-        ? 'Sesi Tamu · SK Messaging'
-        : 'Aktif di SK Messaging · PT Media Samudera Kepri';
+      : 'Anggota Redaksi · PT Media Samudera Kepri';
 
   const profile: UserProfile = {
     id: user.uid,
     displayName,
     bio,
+    phoneNumber: overrides?.phoneNumber,
     email: user.email ?? undefined,
     photoURL: overrides?.photoURL ?? user.photoURL ?? undefined,
     avatarColor: overrides?.avatarColor ?? pickAvatarColor(user.uid),
+    role: overrides?.role ?? 'member',
+    status: overrides?.status ?? 'pending',
     isOnline: true,
     lastSeenAt: new Date().toISOString(),
-    authProvider: provider,
+    authProvider: 'email',
     createdAt: user.metadata?.creationTime ?? new Date().toISOString(),
   };
 
   const session: AuthSession = {
     token: `fb_${user.uid}`,
     userId: user.uid,
-    identityMethod,
-    identityValue: user.email || (user.isAnonymous ? 'Sesi Tamu' : user.uid),
+    identityMethod: 'email',
+    identityValue: user.email || user.uid,
     issuedAt: Date.now(),
     expiresAt: Date.now() + 7 * 86_400_000,
     mode: 'firebase',
@@ -92,22 +120,20 @@ export function mapFirebaseAuthError(error: unknown): string {
       : '';
 
   switch (code) {
-    case 'auth/popup-closed-by-user':
-      return 'Jendela login Google ditutup sebelum proses selesai.';
-    case 'auth/popup-blocked':
-      return 'Pop-up login diblokir peramban. Izinkan pop-up untuk melanjutkan masuk dengan Google.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
       return 'Email atau kata sandi tidak cocok. Periksa kembali kredensial Anda.';
     case 'auth/email-already-in-use':
-      return 'Alamat email ini sudah terdaftar. Silakan masuk menggunakan email dan kata sandi.';
+      return 'Alamat email ini sudah terdaftar. Silakan masuk melalui tab Masuk.';
     case 'auth/weak-password':
       return 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter.';
     case 'auth/invalid-email':
       return 'Format alamat email tidak valid.';
+    case 'auth/too-many-requests':
+      return 'Terlalu banyak percobaan login. Silakan tunggu beberapa saat sebelum mencoba lagi.';
     case 'auth/operation-not-allowed':
-      return 'Metode login ini belum diaktifkan di Firebase Console (Authentication -> Sign-in method).';
+      return 'Metode Email/Kata Sandi belum diaktifkan di Firebase Console (Authentication -> Sign-in method).';
     case 'auth/network-request-failed':
       return 'Gagal menghubungi layanan autentikasi Firebase. Periksa koneksi internet Anda.';
     default:
@@ -117,89 +143,159 @@ export function mapFirebaseAuthError(error: unknown): string {
   }
 }
 
+function mapSnapshotToUserProfile(
+  uid: string,
+  data: Record<string, unknown>,
+  fallbackUser?: User | null
+): UserProfile {
+  return {
+    id: uid,
+    displayName:
+      typeof data.displayName === 'string' && data.displayName.trim()
+        ? data.displayName.trim().slice(0, 80)
+        : fallbackUser?.displayName?.trim() || 'Anggota SK',
+    bio:
+      typeof data.bio === 'string'
+        ? data.bio.slice(0, 160)
+        : 'Anggota Redaksi · PT Media Samudera Kepri',
+    phoneNumber:
+      typeof data.phoneNumber === 'string' && data.phoneNumber.trim()
+        ? data.phoneNumber.trim()
+        : undefined,
+    email:
+      typeof data.email === 'string' && data.email.trim()
+        ? data.email.trim()
+        : fallbackUser?.email ?? undefined,
+    photoURL:
+      typeof data.photoURL === 'string' && data.photoURL.trim()
+        ? data.photoURL.trim()
+        : fallbackUser?.photoURL ?? undefined,
+    avatarColor:
+      typeof data.avatarColor === 'string' && data.avatarColor.trim()
+        ? data.avatarColor
+        : pickAvatarColor(uid),
+    role: normalizeRole(data.role),
+    status: normalizeStatus(data.status),
+    isOnline: Boolean(data.online ?? true),
+    lastSeenAt: toIsoString(data.lastSeen) ?? new Date().toISOString(),
+    authProvider: 'email',
+    createdAt:
+      toIsoString(data.createdAt) ??
+      fallbackUser?.metadata?.creationTime ??
+      new Date().toISOString(),
+  };
+}
+
 async function syncUserDocumentToFirestore(
   user: User,
-  preferredDisplayName?: string
+  registrationData?: { displayName?: string; phoneNumber?: string }
 ): Promise<UserProfile> {
   const base = deriveProfileFromFirebaseUser(user, {
-    displayName: preferredDisplayName,
+    displayName: registrationData?.displayName,
+    phoneNumber: registrationData?.phoneNumber,
   });
 
   if (!db) return base.profile;
 
   const userRef = doc(db, 'users', user.uid);
   const userPath = `users/${user.uid}`;
-  const provider = resolveFirebaseAuthProvider(user);
-
-  let resolvedName = base.profile.displayName;
-  let resolvedBio = base.profile.bio;
-  let resolvedColor = base.profile.avatarColor;
-  let resolvedPhotoUrl = (user.photoURL ?? base.profile.photoURL ?? '').slice(0, 500);
-  const resolvedEmail = (user.email ?? '').slice(0, 160);
+  const resolvedEmail = (user.email ?? '').trim().toLowerCase().slice(0, 160);
 
   try {
     const snap = await getDoc(userRef);
     if (snap.exists()) {
-      const existing = snap.data();
-      if (
-        typeof existing.displayName === 'string' &&
-        existing.displayName.trim() &&
-        !preferredDisplayName
-      ) {
-        resolvedName = existing.displayName.trim().slice(0, 80);
-      }
-      if (typeof existing.bio === 'string') {
-        resolvedBio = existing.bio.slice(0, 160);
-      }
-      if (typeof existing.avatarColor === 'string' && existing.avatarColor.trim()) {
-        resolvedColor = existing.avatarColor;
-      }
-      if (!resolvedPhotoUrl && typeof existing.photoURL === 'string' && existing.photoURL.trim()) {
-        resolvedPhotoUrl = existing.photoURL.slice(0, 500);
+      const existing = snap.data() as Record<string, unknown>;
+      const role = normalizeRole(existing.role);
+      const status = normalizeStatus(existing.status);
+      const existingPhone =
+        typeof existing.phoneNumber === 'string' && existing.phoneNumber.trim()
+          ? existing.phoneNumber.trim()
+          : registrationData?.phoneNumber ?? '';
+
+      if (status !== 'active') {
+        await updateDoc(userRef, {
+          online: true,
+          lastSeen: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return mapSnapshotToUserProfile(user.uid, existing, user);
       }
 
+      const resolvedName =
+        typeof existing.displayName === 'string' && existing.displayName.trim()
+          ? existing.displayName.trim().slice(0, 80)
+          : base.profile.displayName;
+      const resolvedBio =
+        typeof existing.bio === 'string' ? existing.bio.slice(0, 160) : base.profile.bio;
+      const resolvedColor =
+        typeof existing.avatarColor === 'string' && existing.avatarColor.trim()
+          ? existing.avatarColor
+          : base.profile.avatarColor;
+      const resolvedPhotoUrl = (
+        user.photoURL ??
+        (typeof existing.photoURL === 'string' ? existing.photoURL : '')
+      ).slice(0, 500);
+
       await updateDoc(userRef, {
-        uid: user.uid,
         displayName: resolvedName,
-        email: resolvedEmail,
+        email: resolvedEmail || (typeof existing.email === 'string' ? existing.email : ''),
+        ...(existingPhone ? { phoneNumber: existingPhone.slice(0, 24) } : {}),
         photoURL: resolvedPhotoUrl,
         bio: resolvedBio,
         avatarColor: resolvedColor,
-        authProvider: provider,
+        authProvider: 'email',
         online: true,
         lastSeen: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-    } else {
-      await setDoc(userRef, {
-        uid: user.uid,
+
+      return {
+        ...base.profile,
         displayName: resolvedName,
-        email: resolvedEmail,
-        photoURL: resolvedPhotoUrl,
         bio: resolvedBio,
+        phoneNumber: existingPhone || undefined,
+        email: resolvedEmail || undefined,
+        photoURL: resolvedPhotoUrl || undefined,
         avatarColor: resolvedColor,
-        authProvider: provider,
-        online: true,
-        lastSeen: serverTimestamp(),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+        role,
+        status,
+        createdAt: toIsoString(existing.createdAt) ?? base.profile.createdAt,
+      };
     }
+
+    const phoneToSave = (registrationData?.phoneNumber?.trim() || '+6200000000').slice(0, 24);
+    await setDoc(userRef, {
+      uid: user.uid,
+      displayName: base.profile.displayName,
+      email: resolvedEmail,
+      phoneNumber: phoneToSave,
+      photoURL: (user.photoURL ?? '').slice(0, 500),
+      bio: base.profile.bio,
+      avatarColor: base.profile.avatarColor,
+      authProvider: 'email',
+      role: 'member',
+      status: 'pending',
+      online: true,
+      lastSeen: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      ...base.profile,
+      phoneNumber: phoneToSave,
+      email: resolvedEmail || undefined,
+      role: 'member',
+      status: 'pending',
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userPath);
   }
-
-  return {
-    ...base.profile,
-    displayName: resolvedName,
-    bio: resolvedBio,
-    email: resolvedEmail || undefined,
-    photoURL: resolvedPhotoUrl || undefined,
-    avatarColor: resolvedColor,
-  };
 }
 
 export class AuthService {
+  private activeRegistrationPromise: Promise<AuthResult> | null = null;
+
   subscribeFirebaseAuth(
     onChange: (result: AuthResult | null) => void
   ): Unsubscribe {
@@ -213,9 +309,18 @@ export class AuthService {
         return;
       }
 
-      const initial = deriveProfileFromFirebaseUser(user);
-      onChange(initial);
+      if (this.activeRegistrationPromise) {
+        void this.activeRegistrationPromise
+          .then((result) => {
+            onChange(result);
+          })
+          .catch(() => {
+            // Error registrasi ditangani di layar pendaftaran.
+          });
+        return;
+      }
 
+      const initial = deriveProfileFromFirebaseUser(user);
       void syncUserDocumentToFirestore(user)
         .then((syncedProfile) => {
           onChange({
@@ -224,20 +329,55 @@ export class AuthService {
           });
         })
         .catch(() => {
-          // Fallback tetap menggunakan profil dari Firebase Auth user
+          onChange(initial);
         });
     });
   }
 
-  async signInWithGoogle(): Promise<AuthResult> {
-    const { auth: fbAuth, googleProvider } = requireFirebaseServices();
+  subscribeOwnUserProfile(
+    uid: string,
+    onProfile: (profile: UserProfile) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe {
+    if (!isFirebaseConfigured || !db) {
+      return () => {};
+    }
+    const path = `users/${uid}`;
+    return onSnapshot(
+      doc(db, 'users', uid),
+      (snap) => {
+        if (!snap.exists()) return;
+        onProfile(
+          mapSnapshotToUserProfile(
+            uid,
+            snap.data() as Record<string, unknown>,
+            auth?.currentUser ?? null
+          )
+        );
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.GET, path);
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+  }
+
+  async refreshOwnUserProfile(uid: string): Promise<UserProfile | null> {
+    if (!isFirebaseConfigured || !db) return null;
+    const path = `users/${uid}`;
     try {
-      const cred = await signInWithPopup(fbAuth, googleProvider);
-      const profile = await syncUserDocumentToFirestore(cred.user);
-      const base = deriveProfileFromFirebaseUser(cred.user, profile);
-      return { session: base.session, profile };
+      const snap = await getDoc(doc(db, 'users', uid));
+      if (!snap.exists()) return null;
+      return mapSnapshotToUserProfile(
+        uid,
+        snap.data() as Record<string, unknown>,
+        auth?.currentUser ?? null
+      );
     } catch (error) {
-      throw new Error(mapFirebaseAuthError(error));
+      handleFirestoreError(error, OperationType.GET, path);
     }
   }
 
@@ -253,51 +393,69 @@ export class AuthService {
     }
   }
 
-  async registerWithEmail(
-    displayName: string,
-    email: string,
-    password: string
-  ): Promise<AuthResult> {
+  async registerWithEmail(payload: RegisterEmailPayload): Promise<AuthResult> {
     const { auth: fbAuth } = requireFirebaseServices();
-    const cleanedName = displayName.trim().slice(0, 80);
+    const cleanedName = payload.displayName.trim().slice(0, 80);
+    const cleanedEmail = payload.email.trim().toLowerCase();
+    const cleanedPhone = payload.phoneNumber.trim().slice(0, 24);
+
     if (cleanedName.length < 2) {
-      throw new Error('Nama tampilan minimal 2 karakter.');
+      throw new Error('Nama lengkap minimal 2 karakter.');
     }
+    if (cleanedPhone.length < 8) {
+      throw new Error('Nomor telepon / WhatsApp wajib diisi dengan format yang valid.');
+    }
+
+    const appConfig = await getAppConfigOnce();
+    if (!appConfig.allowRegistration) {
+      throw new Error(
+        'Pendaftaran anggota baru sedang ditutup sementara oleh Admin redaksi.'
+      );
+    }
+
+    const task = (async (): Promise<AuthResult> => {
+      try {
+        const cred = await createUserWithEmailAndPassword(
+          fbAuth,
+          cleanedEmail,
+          payload.password
+        );
+        await updateProfile(cred.user, { displayName: cleanedName });
+        const profile = await syncUserDocumentToFirestore(cred.user, {
+          displayName: cleanedName,
+          phoneNumber: cleanedPhone,
+        });
+        const base = deriveProfileFromFirebaseUser(cred.user, profile);
+        return { session: base.session, profile };
+      } catch (error) {
+        throw new Error(mapFirebaseAuthError(error));
+      }
+    })();
+
+    this.activeRegistrationPromise = task;
     try {
-      const cred = await createUserWithEmailAndPassword(fbAuth, email.trim(), password);
-      await updateProfile(cred.user, { displayName: cleanedName });
-      const profile = await syncUserDocumentToFirestore(cred.user, cleanedName);
-      const base = deriveProfileFromFirebaseUser(cred.user, profile);
-      return { session: base.session, profile };
-    } catch (error) {
-      throw new Error(mapFirebaseAuthError(error));
+      return await task;
+    } finally {
+      if (this.activeRegistrationPromise === task) {
+        this.activeRegistrationPromise = null;
+      }
     }
   }
 
-  async signInAnonymouslyWithName(displayName: string): Promise<AuthResult> {
-    const { auth: fbAuth } = requireFirebaseServices();
-    const cleanedName = displayName.trim().slice(0, 80) || 'Tamu SK';
-    try {
-      const cred = await signInAnonymously(fbAuth);
-      await updateProfile(cred.user, { displayName: cleanedName });
-      const profile = await syncUserDocumentToFirestore(cred.user, cleanedName);
-      const base = deriveProfileFromFirebaseUser(cred.user, profile);
-      return { session: base.session, profile };
-    } catch (error) {
-      throw new Error(mapFirebaseAuthError(error));
-    }
-  }
-
-  signInLocalPreview(displayName: string, identityLabel?: string): AuthResult {
+  signInLocalPreview(
+    displayName: string,
+    identityLabel?: string,
+    overrides?: { role?: UserRole; status?: UserAccountStatus; phoneNumber?: string }
+  ): AuthResult {
     const cleanedName = displayName.trim().slice(0, 80) || 'Ardiansyah Putra';
     const uid = `usr_local_${cleanedName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'sk'}`;
-    const value = identityLabel?.trim() || `${uid}@samuderakepri.local`;
+    const value = identityLabel?.trim() || `${uid}@samuderakepri.co.id`;
 
     return {
       session: {
         token: `sk_sim_${Date.now()}`,
         userId: uid,
-        identityMethod: 'anonymous',
+        identityMethod: 'email',
         identityValue: value,
         issuedAt: Date.now(),
         expiresAt: Date.now() + 7 * 86_400_000,
@@ -306,12 +464,15 @@ export class AuthService {
       profile: {
         id: uid,
         displayName: cleanedName,
-        bio: 'Mode Pratinjau Lokal · SK Messaging',
+        bio: 'Koordinator Produk · PT Media Samudera Kepri',
         email: value.includes('@') ? value : undefined,
+        phoneNumber: overrides?.phoneNumber ?? '+6281270001000',
         avatarColor: pickAvatarColor(uid),
+        role: overrides?.role ?? 'admin',
+        status: overrides?.status ?? 'active',
         isOnline: true,
         lastSeenAt: new Date().toISOString(),
-        authProvider: 'anonymous',
+        authProvider: 'email',
         createdAt: new Date().toISOString(),
       },
     };

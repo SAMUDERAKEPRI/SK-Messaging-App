@@ -50,7 +50,7 @@ function sanitizeSession(raw: unknown): AuthSession | null {
   return {
     token: raw.token,
     userId: raw.userId,
-    identityMethod: raw.identityMethod,
+    identityMethod: raw.identityMethod === 'google' ? 'email' : raw.identityMethod,
     identityValue: raw.identityValue,
     issuedAt: typeof raw.issuedAt === 'number' ? raw.issuedAt : Date.now(),
     expiresAt: typeof raw.expiresAt === 'number' ? raw.expiresAt : Date.now() + 86_400_000,
@@ -63,13 +63,18 @@ function sanitizeProfile(raw: unknown): UserProfile | null {
   if (typeof raw.id !== 'string' || typeof raw.displayName !== 'string') {
     return null;
   }
+  const role = raw.role === 'admin' ? 'admin' : 'member';
+  const status =
+    raw.status === 'active' || raw.status === 'suspended' ? raw.status : 'pending';
   return {
     id: raw.id,
-    displayName: raw.displayName.slice(0, 60) || 'Pengguna SK',
+    displayName: raw.displayName.slice(0, 80) || 'Pengguna SK',
     bio: typeof raw.bio === 'string' ? raw.bio.slice(0, 160) : '',
     phoneNumber: typeof raw.phoneNumber === 'string' ? raw.phoneNumber : undefined,
     email: typeof raw.email === 'string' ? raw.email : undefined,
     avatarColor: typeof raw.avatarColor === 'string' ? raw.avatarColor : 'bg-[#0B4F8A] text-white',
+    role,
+    status,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
   };
 }

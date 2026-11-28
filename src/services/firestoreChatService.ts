@@ -35,9 +35,12 @@ export interface FirestoreUserDirectoryEntry {
   uid: string;
   displayName: string;
   email?: string;
+  phoneNumber?: string;
   photoURL?: string;
   bio: string;
   avatarColor: string;
+  role: 'admin' | 'member';
+  status: 'pending' | 'active' | 'suspended';
   isOnline: boolean;
   lastSeenAt?: string;
 }
@@ -196,27 +199,37 @@ export function subscribeDirectoryUsers(
 ): Unsubscribe {
   const { db } = requireFirebaseServices();
   const path = 'users';
-  const q = query(collection(db, path), orderBy('displayName', 'asc'));
+  const q = query(collection(db, path), where('status', '==', 'active'));
 
   return onSnapshot(
     q,
     (snapshot) => {
-      const users: FirestoreUserDirectoryEntry[] = snapshot.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          uid: docSnap.id,
-          displayName: typeof d.displayName === 'string' ? d.displayName : 'Pengguna SK',
-          email: typeof d.email === 'string' && d.email ? d.email : undefined,
-          photoURL: typeof d.photoURL === 'string' && d.photoURL ? d.photoURL : undefined,
-          bio: typeof d.bio === 'string' ? d.bio : '',
-          avatarColor:
-            typeof d.avatarColor === 'string' && d.avatarColor
-              ? d.avatarColor
-              : pickAvatarColor(docSnap.id),
-          isOnline: Boolean(d.online ?? d.isOnline),
-          lastSeenAt: toIsoString(d.lastSeen ?? d.lastSeenAt),
-        };
-      });
+      const users: FirestoreUserDirectoryEntry[] = snapshot.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          const role = d.role === 'admin' ? 'admin' : 'member';
+          const status =
+            d.status === 'active' || d.status === 'suspended' ? d.status : 'pending';
+          return {
+            uid: docSnap.id,
+            displayName: typeof d.displayName === 'string' ? d.displayName : 'Pengguna SK',
+            email: typeof d.email === 'string' && d.email ? d.email : undefined,
+            phoneNumber:
+              typeof d.phoneNumber === 'string' && d.phoneNumber ? d.phoneNumber : undefined,
+            photoURL: typeof d.photoURL === 'string' && d.photoURL ? d.photoURL : undefined,
+            bio: typeof d.bio === 'string' ? d.bio : '',
+            avatarColor:
+              typeof d.avatarColor === 'string' && d.avatarColor
+                ? d.avatarColor
+                : pickAvatarColor(docSnap.id),
+            role,
+            status,
+            isOnline: Boolean(d.online ?? d.isOnline),
+            lastSeenAt: toIsoString(d.lastSeen ?? d.lastSeenAt),
+          } satisfies FirestoreUserDirectoryEntry;
+        })
+        .filter((u) => u.status === 'active')
+        .sort((a, b) => a.displayName.localeCompare(b.displayName, 'id-ID'));
       onUsers(users);
     },
     (error) => {

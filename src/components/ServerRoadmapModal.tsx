@@ -30,14 +30,14 @@ type ModalTab = 'export' | 'roadmap';
 const FIREBASE_ARCH_HIGHLIGHTS = [
   {
     number: '01.',
-    title: 'Firebase Authentication (Identitas & Status Online)',
-    horizon: 'Google Sign-In · Email · Anonim',
+    title: 'Firebase Authentication & Persetujuan Admin',
+    horizon: 'Email · Sandi · Telepon',
     icon: ShieldCheck,
     summary:
-      'Setiap pengirim memiliki uid resmi dari Firebase Auth serta sinkronisasi profil (uid, displayName, email, photoURL, online, lastSeen) di koleksi users.',
+      'Setiap pengirim mendaftar dengan Email, Kata Sandi, dan Nomor Telepon / WhatsApp, lalu tersimpan di koleksi users dengan role member dan status pending hingga disetujui Admin.',
     deliverables: [
-      'Mendukung Masuk dengan Google (signInWithPopup), Email/Kata Sandi, dan Sesi Tamu Anonim.',
-      'Profil pengguna tersimpan otomatis di koleksi /users/{uid}.',
+      'Login dengan Email & Kata Sandi serta pendaftaran anggota baru dengan Nomor Telepon wajib.',
+      'Status persetujuan (pending, active, suspended) dan role (admin, member) dikelola lewat Panel Admin.',
       'Status online dan lastSeen otomatis diperbarui saat sesi aktif maupun saat tab ditutup.',
     ],
   },

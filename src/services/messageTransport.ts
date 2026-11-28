@@ -282,16 +282,17 @@ export class FirestoreTransport implements MessageTransport {
     if (!auth?.currentUser || auth.currentUser.uid !== session.userId) {
       return;
     }
+    if (!profile || profile.status !== 'active') {
+      return;
+    }
 
     this.session = session;
-    this.profile = profile ?? null;
+    this.profile = profile;
     this.hasSyncedThreads = false;
 
-    if (profile) {
-      void ensureStarterFirestoreThread(profile).catch(() => {
-        // Ditangani oleh error callback listener jika aturan menolak.
-      });
-    }
+    void ensureStarterFirestoreThread(profile).catch(() => {
+      // Ditangani oleh error callback listener jika aturan menolak.
+    });
 
     this.unsubUsers = subscribeDirectoryUsers(
       (users) => {
