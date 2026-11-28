@@ -20,6 +20,11 @@ import {
   subscribeAppConfig,
   type AdminUserRecord,
 } from './services/adminService';
+import {
+  configureCallAudioRouting,
+  resetCallAudioRouting,
+  setCallSpeakerEnabled,
+} from './services/androidAudioBridge';
 import { authService } from './services/authService';
 import {
   createNewCallId,
@@ -27,6 +32,12 @@ import {
   subscribeIncomingCalls,
   WebRTCCallSession,
 } from './services/callService';
+import {
+  cancelCallNotification,
+  initMessagingNotifications,
+  notifyIncomingCall,
+  notifyIncomingMessage,
+} from './services/notificationService';
 import {
   createGroupFirestoreThread,
   createOrOpenDirectFirestoreThread,
@@ -232,7 +243,17 @@ export default function App() {
   const activeCallRef = useRef(activeCall);
   activeCallRef.current = activeCall;
 
+  const directoryUsersRef = useRef(directoryUsers);
+  directoryUsersRef.current = directoryUsers;
+
   const browserOfflineRef = useRef<boolean>(false);
+  const sessionConnectedAtRef = useRef<number>(Date.now());
+  const hasInitialThreadsSyncedRef = useRef<boolean>(false);
+  const previousThreadTimestampsRef = useRef<Map<string, number>>(new Map());
+  const notifiedMessageIdsRef = useRef<Set<string>>(new Set());
+  const notifiedCallIdsRef = useRef<Set<string>>(new Set());
+  const activeIncomingCallIdRef = useRef<string | null>(null);
+  const handleSelectThreadRef = useRef<(threadId: string) => void>(() => {});
 
   const flushQueuedOutbox = useCallback(() => {
     const transport = transportRef.current;
@@ -391,6 +412,21 @@ export default function App() {
     };
   }, [state.session?.userId, state.session?.mode, state.preferences?.showOnlineStatus]);
 
+  // Inisialisasi channel & izin notifikasi Android/Web saat pengguna aktif login.
+  useEffect(() => {
+    if (!state.session?.userId || state.profile?.status !== 'active') return;
+    void initMessagingNotifications({
+      requestPermission: state.preferences?.notificationsAndSound ?? true,
+      onOpenThread: (threadId) => {
+        handleSelectThreadRef.current(threadId);
+      },
+    });
+  }, [
+    state.session?.userId,
+    state.profile?.status,
+    state.preferences?.notificationsAndSound,
+  ]);
+
   // Berlangganan sinyal panggilan WebRTC masuk secara real-time saat akun aktif di mode Firebase.
   useEffect(() => {
     if (
@@ -401,13 +437,35 @@ export default function App() {
       state.profile?.status !== 'active' ||
       (appConfig.maintenanceMode && state.profile?.role !== 'admin')
     ) {
+      if (activeIncomingCallIdRef.current) {
+        void cancelCallNotification(activeIncomingCallIdRef.current);
+        activeIncomingCallIdRef.current = null;
+      }
       setIncomingCallRecord(null);
       return;
     }
 
     return subscribeIncomingCalls(firebaseUid, (calls) => {
       if (activeCallRef.current) return;
-      setIncomingCallRecord(calls[0] ?? null);
+      const incoming = calls[0] ?? null;
+      setIncomingCallRecord(incoming);
+
+      if (incoming) {
+        activeIncomingCallIdRef.current = incoming.id;
+        const notificationsEnabled =
+          stateRef.current.preferences?.notificationsAndSound ?? true;
+        if (notificationsEnabled && !notifiedCallIdsRef.current.has(incoming.id)) {
+          notifiedCallIdsRef.current.add(incoming.id);
+          void notifyIncomingCall({
+            callId: incoming.id,
+            callerName: incoming.callerName,
+            callType: incoming.callType,
+          });
+        }
+      } else if (activeIncomingCallIdRef.current) {
+        void cancelCallNotification(activeIncomingCallIdRef.current);
+        activeIncomingCallIdRef.current = null;
+      }
     });
   }, [
     state.serverConfig.mode,
@@ -425,12 +483,13 @@ export default function App() {
     localDemoCallTimersRef.current = [];
   }, []);
 
-  // Bersihkan sesi panggilan WebRTC saat komponen dilepas.
+  // Bersihkan sesi panggilan WebRTC & rute audio Android saat komponen dilepas.
   useEffect(() => {
     return () => {
       clearLocalDemoCallTimers();
       callSessionRef.current?.dispose();
       callSessionRef.current = null;
+      resetCallAudioRouting();
     };
   }, [clearLocalDemoCallTimers]);
 
@@ -471,32 +530,88 @@ export default function App() {
   const mobileViewRef = useRef(mobileView);
   mobileViewRef.current = mobileView;
 
-  const handleIncomingMessage = useCallback((incoming: ChatMessage) => {
-    setState((prev) => {
-      const nextMessages = upsertMessageSafely(prev.messages, incoming);
-      const isDesktop = window.innerWidth >= 768;
-      const isViewingThread =
-        prev.activeThreadId === incoming.threadId &&
-        (isDesktop || mobileViewRef.current === 'chat');
+  const maybeNotifyIncomingMessage = useCallback(
+    (params: {
+      messageId: string;
+      threadId: string;
+      senderId: string;
+      senderName: string;
+      text: string;
+      hasAttachment?: boolean;
+      timestamp: number;
+    }) => {
+      const current = stateRef.current;
+      const currentUid = current.session?.userId;
+      if (!currentUid || params.senderId === currentUid) return;
+      if (!(current.preferences?.notificationsAndSound ?? true)) return;
+      if (notifiedMessageIdsRef.current.has(params.messageId)) return;
 
-      const nextThreads = prev.threads.map((thread) => {
-        if (thread.id !== incoming.threadId) return thread;
+      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+      const isViewingThread =
+        current.activeThreadId === params.threadId &&
+        (isDesktop || mobileViewRef.current === 'chat') &&
+        !document.hidden;
+      if (isViewingThread) return;
+
+      notifiedMessageIdsRef.current.add(params.messageId);
+      if (notifiedMessageIdsRef.current.size > 400) {
+        const first = notifiedMessageIdsRef.current.values().next().value;
+        if (first) notifiedMessageIdsRef.current.delete(first);
+      }
+
+      const thread = current.threads.find((t) => t.id === params.threadId);
+      void notifyIncomingMessage({
+        messageId: params.messageId,
+        threadId: params.threadId,
+        senderName: params.senderName,
+        text: params.text,
+        hasAttachment: params.hasAttachment,
+        threadTitle: thread?.title,
+        isGroup: thread?.type === 'group',
+      });
+    },
+    []
+  );
+
+  const handleIncomingMessage = useCallback(
+    (incoming: ChatMessage) => {
+      setState((prev) => {
+        const nextMessages = upsertMessageSafely(prev.messages, incoming);
+        const isDesktop = window.innerWidth >= 768;
+        const isViewingThread =
+          prev.activeThreadId === incoming.threadId &&
+          (isDesktop || mobileViewRef.current === 'chat');
+
+        const nextThreads = prev.threads.map((thread) => {
+          if (thread.id !== incoming.threadId) return thread;
+          return {
+            ...thread,
+            isTyping: false,
+            typingUserName: undefined,
+            lastMessageAt: Math.max(thread.lastMessageAt, incoming.timestamp),
+            unreadCount: isViewingThread ? 0 : thread.unreadCount + 1,
+          };
+        });
+
         return {
-          ...thread,
-          isTyping: false,
-          typingUserName: undefined,
-          lastMessageAt: Math.max(thread.lastMessageAt, incoming.timestamp),
-          unreadCount: isViewingThread ? 0 : thread.unreadCount + 1,
+          ...prev,
+          threads: nextThreads,
+          messages: nextMessages,
         };
       });
 
-      return {
-        ...prev,
-        threads: nextThreads,
-        messages: nextMessages,
-      };
-    });
-  }, []);
+      maybeNotifyIncomingMessage({
+        messageId: incoming.id,
+        threadId: incoming.threadId,
+        senderId: incoming.senderId,
+        senderName: incoming.senderName,
+        text: incoming.text,
+        hasAttachment: Boolean(incoming.attachment),
+        timestamp: incoming.timestamp,
+      });
+    },
+    [maybeNotifyIncomingMessage]
+  );
 
   const handleThreadMessagesSynced = useCallback(
     (threadId: string, remoteMessages: ChatMessage[]) => {
@@ -514,8 +629,22 @@ export default function App() {
           messages: [...otherMessages, ...remoteMessages, ...localPending],
         };
       });
+
+      for (const msg of remoteMessages) {
+        if (msg.timestamp >= sessionConnectedAtRef.current - 5_000) {
+          maybeNotifyIncomingMessage({
+            messageId: msg.id,
+            threadId,
+            senderId: msg.senderId,
+            senderName: msg.senderName,
+            text: msg.text,
+            hasAttachment: Boolean(msg.attachment),
+            timestamp: msg.timestamp,
+          });
+        }
+      }
     },
-    []
+    [maybeNotifyIncomingMessage]
   );
 
   const handleThreadTypingChange = useCallback(
@@ -627,6 +756,44 @@ export default function App() {
         }
       },
       onThreadsSynced: (remoteThreads: ChatThread[]) => {
+        if (!hasInitialThreadsSyncedRef.current) {
+          for (const t of remoteThreads) {
+            previousThreadTimestampsRef.current.set(t.id, t.lastMessageAt);
+          }
+          hasInitialThreadsSyncedRef.current = true;
+        } else {
+          const currentUid = stateRef.current.session?.userId;
+          const currentContacts = stateRef.current.contacts ?? {};
+          for (const t of remoteThreads) {
+            const prevTs = previousThreadTimestampsRef.current.get(t.id) ?? 0;
+            previousThreadTimestampsRef.current.set(t.id, t.lastMessageAt);
+            if (
+              t.lastMessageAt > prevTs &&
+              t.lastMessageAt >= sessionConnectedAtRef.current - 5_000 &&
+              t.lastMessageSenderId &&
+              t.lastMessageSenderId !== currentUid &&
+              t.unreadCount > 0
+            ) {
+              const contactNick = currentContacts[t.lastMessageSenderId]?.nickname?.trim();
+              const dirSender = directoryUsersRef.current.find(
+                (u) => u.uid === t.lastMessageSenderId
+              );
+              const senderName =
+                contactNick ||
+                dirSender?.displayName ||
+                (t.type === 'private' ? t.title : 'Anggota Grup');
+              maybeNotifyIncomingMessage({
+                messageId: `thread_${t.id}_${t.lastMessageAt}`,
+                threadId: t.id,
+                senderId: t.lastMessageSenderId,
+                senderName,
+                text: t.lastMessageText ?? 'Pesan baru',
+                timestamp: t.lastMessageAt,
+              });
+            }
+          }
+        }
+
         setState((prev) => ({
           ...prev,
           threads: remoteThreads,
@@ -647,6 +814,10 @@ export default function App() {
         }));
       },
     };
+
+    sessionConnectedAtRef.current = Date.now();
+    hasInitialThreadsSyncedRef.current = false;
+    previousThreadTimestampsRef.current.clear();
 
     const transport: MessageTransport = useFirestore
       ? new FirestoreTransport(callbacks)
@@ -681,6 +852,7 @@ export default function App() {
     handleThreadPresenceChange,
     handleMessageError,
     flushQueuedOutbox,
+    maybeNotifyIncomingMessage,
   ]);
 
   // Sinkronkan activeThreadId ke FirestoreTransport agar listener onSnapshot berpindah otomatis.
@@ -802,6 +974,7 @@ export default function App() {
     }
     setMobileView('chat');
   };
+  handleSelectThreadRef.current = handleSelectThread;
 
   const handleCreateDirectFirebase = async (peerUser: FirestoreUserDirectoryEntry) => {
     const currentProfile = stateRef.current.profile;
@@ -1058,6 +1231,10 @@ export default function App() {
       preferences: nextPreferences,
     }));
 
+    if (nextPreferences.notificationsAndSound) {
+      void initMessagingNotifications({ requestPermission: true });
+    }
+
     const current = stateRef.current;
     if (current.session?.mode === 'firebase' && isFirebaseConfigured) {
       void authService.setOnlinePresence(
@@ -1080,6 +1257,11 @@ export default function App() {
     clearLocalDemoCallTimers();
     callSessionRef.current?.dispose();
     callSessionRef.current = null;
+    resetCallAudioRouting();
+    if (activeIncomingCallIdRef.current) {
+      void cancelCallNotification(activeIncomingCallIdRef.current);
+      activeIncomingCallIdRef.current = null;
+    }
     setActiveCall(null);
     setIncomingCallRecord(null);
   }, [clearLocalDemoCallTimers]);
@@ -1451,6 +1633,8 @@ export default function App() {
 
     if (current.serverConfig.mode !== 'firebase') {
       const demoCallId = `demo_call_${Date.now()}`;
+      const defaultSpeaker = callType === 'video';
+      configureCallAudioRouting(callType === 'video', defaultSpeaker);
       setActiveCall({
         mode: 'active',
         callId: demoCallId,
@@ -1461,8 +1645,10 @@ export default function App() {
         phase: 'ringing',
         localStream: null,
         remoteStream: null,
+        remoteStreamRevision: 0,
         isMuted: false,
         isCameraOff: false,
+        isSpeakerOn: defaultSpeaker,
         facingMode: 'user',
       });
 
@@ -1493,6 +1679,7 @@ export default function App() {
     const peerName = activePeerUser.displayName || activeThread.title;
     const peerAvatarColor = activePeerUser.avatarColor || activeThread.avatarColor;
     const peerPhotoUrl = activePeerUser.photoURL;
+    const defaultSpeaker = callType === 'video';
 
     setActiveCall({
       mode: 'active',
@@ -1505,8 +1692,10 @@ export default function App() {
       phase: 'ringing',
       localStream: null,
       remoteStream: null,
+      remoteStreamRevision: 0,
       isMuted: false,
       isCameraOff: false,
+      isSpeakerOn: defaultSpeaker,
       facingMode: 'user',
     });
 
@@ -1527,8 +1716,10 @@ export default function App() {
           phase: snap.phase,
           localStream: snap.localStream,
           remoteStream: snap.remoteStream,
+          remoteStreamRevision: snap.remoteStreamRevision,
           isMuted: snap.isMuted,
           isCameraOff: snap.isCameraOff,
+          isSpeakerOn: snap.isSpeakerOn,
           facingMode: snap.facingMode,
           errorMessage: snap.errorMessage,
         }));
@@ -1567,12 +1758,15 @@ export default function App() {
     const current = stateRef.current;
     if (!incoming || !current.session) return;
 
+    void cancelCallNotification(incoming.id);
+    activeIncomingCallIdRef.current = null;
     setIncomingCallRecord(null);
     clearLocalDemoCallTimers();
     callSessionRef.current?.dispose();
 
     const callId = incoming.id;
     const callType = incoming.callType;
+    const defaultSpeaker = callType === 'video';
 
     setActiveCall({
       mode: 'active',
@@ -1585,8 +1779,10 @@ export default function App() {
       phase: 'connecting',
       localStream: null,
       remoteStream: null,
+      remoteStreamRevision: 0,
       isMuted: false,
       isCameraOff: false,
+      isSpeakerOn: defaultSpeaker,
       facingMode: 'user',
     });
 
@@ -1607,8 +1803,10 @@ export default function App() {
           phase: snap.phase,
           localStream: snap.localStream,
           remoteStream: snap.remoteStream,
+          remoteStreamRevision: snap.remoteStreamRevision,
           isMuted: snap.isMuted,
           isCameraOff: snap.isCameraOff,
+          isSpeakerOn: snap.isSpeakerOn,
           facingMode: snap.facingMode,
           errorMessage: snap.errorMessage,
         }));
@@ -1639,6 +1837,8 @@ export default function App() {
   const handleRejectIncomingCall = () => {
     const incoming = incomingCallRecord;
     if (!incoming) return;
+    void cancelCallNotification(incoming.id);
+    activeIncomingCallIdRef.current = null;
     setIncomingCallRecord(null);
     void rejectIncomingCall(incoming.id);
   };
@@ -1647,6 +1847,11 @@ export default function App() {
     clearLocalDemoCallTimers();
     const session = callSessionRef.current;
     callSessionRef.current = null;
+    resetCallAudioRouting();
+    if (activeIncomingCallIdRef.current) {
+      void cancelCallNotification(activeIncomingCallIdRef.current);
+      activeIncomingCallIdRef.current = null;
+    }
     setActiveCall(null);
     if (session) {
       void session.endCall().finally(() => {
@@ -1675,6 +1880,19 @@ export default function App() {
     setActiveCall((prev) =>
       prev ? { ...prev, isCameraOff: !prev.isCameraOff } : prev
     );
+  };
+
+  const handleToggleCallSpeaker = () => {
+    if (callSessionRef.current) {
+      callSessionRef.current.toggleSpeaker();
+      return;
+    }
+    setActiveCall((prev) => {
+      if (!prev) return prev;
+      const nextSpeaker = !prev.isSpeakerOn;
+      setCallSpeakerEnabled(nextSpeaker);
+      return { ...prev, isSpeakerOn: nextSpeaker };
+    });
   };
 
   const handleSwitchCallCamera = () => {
@@ -1720,6 +1938,7 @@ export default function App() {
           remoteStream: null,
           isMuted: false,
           isCameraOff: false,
+          isSpeakerOn: incomingCallRecord.callType === 'video',
           facingMode: 'user',
         }
       : null;
@@ -1797,13 +2016,20 @@ export default function App() {
         >
           <ChatSidebar
             profile={state.profile}
+            connectionMode={state.serverConfig.mode}
             threads={state.threads}
             messages={state.messages}
+            directoryUsers={directoryUsers}
+            contacts={state.contacts ?? {}}
             activeThreadId={state.activeThreadId}
             searchQuery={searchQuery}
             filter={filter}
             pendingCount={adminPendingCount}
             onSelectThread={handleSelectThread}
+            onSelectContactPeer={handleCreateDirectFirebase}
+            onSaveContactName={handleSaveContactName}
+            onResetContactName={handleResetContactName}
+            onRequestDeleteContact={handleRequestDeleteContact}
             onChangeSearch={setSearchQuery}
             onChangeFilter={setFilter}
             onOpenNewChat={() => setNewChatOpen(true)}
@@ -1938,6 +2164,7 @@ export default function App() {
         onDismissEnded={handleDismissEndedCall}
         onToggleMute={handleToggleCallMute}
         onToggleCamera={handleToggleCallCamera}
+        onToggleSpeaker={handleToggleCallSpeaker}
         onSwitchCamera={handleSwitchCallCamera}
       />
 

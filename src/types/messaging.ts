@@ -109,6 +109,8 @@ export interface ChatThread {
   lastSeenLabel: string;
   unreadCount: number;
   lastMessageAt: number;
+  lastMessageText?: string;
+  lastMessageSenderId?: string;
   members?: ThreadMember[];
   /** Petunjuk konteks untuk simulasi balasan otomatis saat mode simulasi_lokal aktif. */
   roleTag?: string;

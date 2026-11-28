@@ -5,9 +5,11 @@ import {
   PhoneCall,
   PhoneIncoming,
   PhoneOff,
+  Smartphone,
   SwitchCamera,
   Video,
   VideoOff,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -26,8 +28,10 @@ export interface ActiveCallModalView {
   phase: CallSessionPhase;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  remoteStreamRevision?: number;
   isMuted: boolean;
   isCameraOff: boolean;
+  isSpeakerOn: boolean;
   facingMode: 'user' | 'environment';
   errorMessage?: string;
 }
@@ -41,6 +45,7 @@ interface CallModalProps {
   onDismissEnded: () => void;
   onToggleMute: () => void;
   onToggleCamera: () => void;
+  onToggleSpeaker: () => void;
   onSwitchCamera: () => void;
 }
 
@@ -59,6 +64,7 @@ export function CallModal({
   onDismissEnded,
   onToggleMute,
   onToggleCamera,
+  onToggleSpeaker,
   onSwitchCamera,
 }: CallModalProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -145,34 +151,93 @@ export function CallModal({
   // Sambungkan MediaStream lokal & jarak jauh ke elemen <video> / <audio>.
   useEffect(() => {
     const localEl = localVideoRef.current;
-    if (localEl) {
-      localEl.srcObject = call?.localStream ?? null;
+    if (!localEl) return;
+    localEl.srcObject = call?.localStream ?? null;
+    if (call?.localStream) {
+      void localEl.play().catch(() => {});
     }
   }, [call?.localStream, call?.isCameraOff, call?.mode]);
 
   useEffect(() => {
     const remoteStream = call?.remoteStream ?? null;
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = remoteStream;
+    const videoEl = remoteVideoRef.current;
+    const audioEl = remoteAudioRef.current;
+
+    if (videoEl) {
+      if (videoEl.srcObject !== remoteStream) {
+        videoEl.srcObject = remoteStream;
+      }
+      if (remoteStream) {
+        void videoEl.play().catch(() => {});
+      }
     }
-    if (remoteAudioRef.current) {
-      remoteAudioRef.current.srcObject = remoteStream;
+
+    if (audioEl) {
+      if (audioEl.srcObject !== remoteStream) {
+        audioEl.srcObject = remoteStream;
+      }
+      audioEl.volume = 1.0;
+      audioEl.muted = false;
+      if (remoteStream) {
+        void audioEl.play().catch(() => {});
+      }
     }
 
     const updateRemoteVideoState = () => {
       const tracks = remoteStream?.getVideoTracks() ?? [];
-      setHasRemoteVideo(tracks.some((t) => t.readyState === 'live'));
+      const hasLiveTrack = tracks.some((t) => t.readyState === 'live' && t.enabled);
+      const hasRenderedFrames = Boolean(videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0);
+      setHasRemoteVideo(hasLiveTrack || hasRenderedFrames);
     };
 
     updateRemoteVideoState();
-    if (!remoteStream) return;
+    if (!remoteStream) {
+      setHasRemoteVideo(false);
+      return;
+    }
+
+    const videoTracks = remoteStream.getVideoTracks();
+    for (const track of videoTracks) {
+      track.addEventListener('unmute', updateRemoteVideoState);
+      track.addEventListener('mute', updateRemoteVideoState);
+      track.addEventListener('ended', updateRemoteVideoState);
+    }
+
+    const handleVideoEvent = () => {
+      updateRemoteVideoState();
+      if (videoEl) {
+        void videoEl.play().catch(() => {});
+      }
+    };
+    const handleAudioEvent = () => {
+      if (audioEl) {
+        void audioEl.play().catch(() => {});
+      }
+    };
+
     remoteStream.addEventListener('addtrack', updateRemoteVideoState);
     remoteStream.addEventListener('removetrack', updateRemoteVideoState);
+    videoEl?.addEventListener('loadedmetadata', handleVideoEvent);
+    videoEl?.addEventListener('loadeddata', handleVideoEvent);
+    videoEl?.addEventListener('playing', handleVideoEvent);
+    videoEl?.addEventListener('resize', updateRemoteVideoState);
+    audioEl?.addEventListener('loadedmetadata', handleAudioEvent);
+
     return () => {
+      for (const track of videoTracks) {
+        track.removeEventListener('unmute', updateRemoteVideoState);
+        track.removeEventListener('mute', updateRemoteVideoState);
+        track.removeEventListener('ended', updateRemoteVideoState);
+      }
       remoteStream.removeEventListener('addtrack', updateRemoteVideoState);
       remoteStream.removeEventListener('removetrack', updateRemoteVideoState);
+      videoEl?.removeEventListener('loadedmetadata', handleVideoEvent);
+      videoEl?.removeEventListener('loadeddata', handleVideoEvent);
+      videoEl?.removeEventListener('playing', handleVideoEvent);
+      videoEl?.removeEventListener('resize', updateRemoteVideoState);
+      audioEl?.removeEventListener('loadedmetadata', handleAudioEvent);
     };
-  }, [call?.remoteStream, call?.mode]);
+  }, [call?.remoteStream, call?.remoteStreamRevision, call?.mode, call?.callType, call?.phase]);
 
   if (!call) return null;
 
@@ -323,13 +388,19 @@ export function CallModal({
               ref={remoteVideoRef}
               autoPlay
               playsInline
+              muted
               className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
-                hasRemoteVideo && call.phase === 'connected' ? 'opacity-100' : 'opacity-0'
+                hasRemoteVideo &&
+                (call.phase === 'connected' || call.phase === 'connecting')
+                  ? 'opacity-100'
+                  : 'opacity-0'
               }`}
             />
           )}
 
-          {(!hasRemoteVideo || call.callType === 'audio' || call.phase !== 'connected') && (
+          {(!hasRemoteVideo ||
+            call.callType === 'audio' ||
+            (call.phase !== 'connected' && call.phase !== 'connecting')) && (
             <div className="relative z-10 flex flex-col items-center text-center">
               <div className="relative flex h-28 w-28 items-center justify-center">
                 {(call.phase === 'ringing' || call.phase === 'connecting') && (
@@ -398,6 +469,28 @@ export function CallModal({
                   <MicOff className="h-5 w-5" aria-hidden="true" />
                 ) : (
                   <Mic className="h-5 w-5" aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleSpeaker}
+                aria-label={
+                  call.isSpeakerOn
+                    ? 'Alihkan suara ke earpiece ponsel'
+                    : 'Aktifkan speaker panggilan'
+                }
+                title={call.isSpeakerOn ? 'Speaker Aktif (Ketuk untuk Earpiece)' : 'Mode Earpiece (Ketuk untuk Speaker)'}
+                className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                  call.isSpeakerOn
+                    ? 'bg-white text-slate-900'
+                    : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+              >
+                {call.isSpeakerOn ? (
+                  <Volume2 className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Smartphone className="h-5 w-5" aria-hidden="true" />
                 )}
               </button>
 

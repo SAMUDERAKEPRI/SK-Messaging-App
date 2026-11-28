@@ -17,6 +17,11 @@ import {
   OperationType,
   requireFirebaseServices,
 } from '../lib/firebase';
+import {
+  configureCallAudioRouting,
+  resetCallAudioRouting,
+  setCallSpeakerEnabled,
+} from './androidAudioBridge';
 import type {
   CallIceCandidate,
   CallRecord,
@@ -40,8 +45,10 @@ export interface CallSessionSnapshot {
   phase: CallSessionPhase;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  remoteStreamRevision: number;
   isMuted: boolean;
   isCameraOff: boolean;
+  isSpeakerOn: boolean;
   facingMode: 'user' | 'environment';
   errorMessage?: string;
 }
@@ -55,10 +62,43 @@ function readViteEnv(getter: () => unknown): string {
   }
 }
 
-export function getIceServers(): RTCIceServer[] {
+function sanitizeIceServerList(raw: unknown): RTCIceServer[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: RTCIceServer[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const urls = obj.urls;
+    const hasValidUrls =
+      (typeof urls === 'string' && urls.trim().length > 0) ||
+      (Array.isArray(urls) &&
+        urls.some((u) => typeof u === 'string' && u.trim().length > 0));
+    if (!hasValidUrls) continue;
+    valid.push({
+      urls: Array.isArray(urls)
+        ? urls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+        : (urls as string).trim(),
+      ...(typeof obj.username === 'string' && obj.username
+        ? { username: obj.username }
+        : {}),
+      ...(typeof obj.credential === 'string' && obj.credential
+        ? { credential: obj.credential }
+        : {}),
+    });
+  }
+  return valid;
+}
+
+export function getIceServers(extraServers: RTCIceServer[] = []): RTCIceServer[] {
   const servers: RTCIceServer[] = [
     {
-      urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'],
+      urls: [
+        'stun:stun.l.google.com:19302',
+        'stun:stun1.l.google.com:19302',
+        'stun:stun2.l.google.com:19302',
+        'stun:stun3.l.google.com:19302',
+        'stun:stun.cloudflare.com:3478',
+      ],
     },
   ];
 
@@ -80,7 +120,50 @@ export function getIceServers(): RTCIceServer[] {
     }
   }
 
+  const turnServersJsonRaw = readViteEnv(() => import.meta.env.VITE_TURN_SERVERS_JSON);
+  if (turnServersJsonRaw) {
+    try {
+      const parsed: unknown = JSON.parse(turnServersJsonRaw);
+      servers.push(...sanitizeIceServerList(parsed));
+    } catch {
+      // Abaikan JSON TURN yang tidak valid agar panggilan tetap berjalan dengan STUN/TURN lain.
+    }
+  }
+
+  if (extraServers.length > 0) {
+    servers.push(...sanitizeIceServerList(extraServers));
+  }
+
   return servers;
+}
+
+export async function resolveIceServers(): Promise<RTCIceServer[]> {
+  const baseServers = getIceServers();
+  const credentialUrl = readViteEnv(() => import.meta.env.VITE_TURN_CREDENTIAL_URL);
+  if (!credentialUrl || !credentialUrl.startsWith('https://')) {
+    return baseServers;
+  }
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 2500);
+  try {
+    const response = await fetch(credentialUrl, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!response.ok) return baseServers;
+    const payload: unknown = await response.json();
+    const dynamicServers = Array.isArray(payload)
+      ? sanitizeIceServerList(payload)
+      : payload && typeof payload === 'object' && 'iceServers' in payload
+        ? sanitizeIceServerList((payload as { iceServers?: unknown }).iceServers)
+        : [];
+    return dynamicServers.length > 0 ? [...baseServers, ...dynamicServers] : baseServers;
+  } catch {
+    return baseServers;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export function mapMediaPermissionError(error: unknown, callType: CallType): string {
@@ -160,16 +243,38 @@ export async function requestLocalMedia(
               height: { ideal: 720 },
             };
 
+  const preferredAudio: MediaTrackConstraints = {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    channelCount: { ideal: 1 },
+    sampleRate: { ideal: 48000 },
+  };
+
   try {
     return await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
+      audio: preferredAudio,
       video: videoConstraint,
     });
   } catch (err) {
+    const errName =
+      typeof err === 'object' && err !== null && 'name' in err
+        ? String((err as { name?: unknown }).name)
+        : '';
+    if (errName === 'OverconstrainedError') {
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: callType === 'video' ? { facingMode } : false,
+        });
+      } catch (fallbackErr) {
+        throw new Error(mapMediaPermissionError(fallbackErr, callType));
+      }
+    }
     throw new Error(mapMediaPermissionError(err, callType));
   }
 }
@@ -335,12 +440,15 @@ export class WebRTCCallSession {
 
   private isMuted = false;
   private isCameraOff = false;
+  private isSpeakerOn: boolean;
   private facingMode: 'user' | 'environment' = 'user';
   private phase: CallSessionPhase = 'ringing';
   private errorMessage: string | undefined;
   private callDocCreated = false;
   private disposed = false;
   private latestRemoteStatus: CallStatus = 'ringing';
+  private remoteStreamRevision = 0;
+  private iceRestartAttempted = false;
 
   private pendingLocalCandidates: CallIceCandidate[] = [];
   private pendingRemoteCandidates: RTCIceCandidateInit[] = [];
@@ -357,6 +465,7 @@ export class WebRTCCallSession {
     this.callType = params.callType;
     this.currentUid = params.currentUid;
     this.dataSaverMode = Boolean(params.dataSaverMode);
+    this.isSpeakerOn = params.callType === 'video';
     this.onSnapshotChange = params.onSnapshotChange;
   }
 
@@ -367,16 +476,23 @@ export class WebRTCCallSession {
       phase: this.phase,
       localStream: this.localStream,
       remoteStream: this.remoteStream,
+      remoteStreamRevision: this.remoteStreamRevision,
       isMuted: this.isMuted,
       isCameraOff: this.isCameraOff,
+      isSpeakerOn: this.isSpeakerOn,
       facingMode: this.facingMode,
       errorMessage: this.errorMessage,
     });
   }
 
-  private createPeerConnection(): RTCPeerConnection {
+  private createPeerConnection(iceServers: RTCIceServer[]): RTCPeerConnection {
     const { db } = requireFirebaseServices();
-    const pc = new RTCPeerConnection({ iceServers: getIceServers() });
+    const pc = new RTCPeerConnection({
+      iceServers,
+      iceCandidatePoolSize: 10,
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+    });
     this.remoteStream = new MediaStream();
 
     if (this.localStream) {
@@ -385,21 +501,38 @@ export class WebRTCCallSession {
       }
     }
 
+    const handleRemoteTrackLifecycle = () => {
+      if (this.disposed || !this.remoteStream) return;
+      this.remoteStream = new MediaStream(this.remoteStream.getTracks());
+      this.remoteStreamRevision += 1;
+      this.emit();
+    };
+
     pc.ontrack = (event) => {
-      if (!this.remoteStream) {
-        this.remoteStream = new MediaStream();
-      }
+      const incomingTracks: MediaStreamTrack[] = [];
       if (event.streams && event.streams[0]) {
-        for (const track of event.streams[0].getTracks()) {
-          if (!this.remoteStream.getTracks().some((t) => t.id === track.id)) {
-            this.remoteStream.addTrack(track);
-          }
-        }
+        incomingTracks.push(...event.streams[0].getTracks());
       } else if (event.track) {
-        if (!this.remoteStream.getTracks().some((t) => t.id === event.track.id)) {
-          this.remoteStream.addTrack(event.track);
-        }
+        incomingTracks.push(event.track);
       }
+
+      const existingTracks = this.remoteStream ? this.remoteStream.getTracks() : [];
+      const trackMap = new Map<string, MediaStreamTrack>();
+      for (const existing of existingTracks) {
+        trackMap.set(existing.id, existing);
+      }
+      for (const incoming of incomingTracks) {
+        if (!trackMap.has(incoming.id)) {
+          incoming.addEventListener('unmute', handleRemoteTrackLifecycle);
+          incoming.addEventListener('mute', handleRemoteTrackLifecycle);
+          incoming.addEventListener('ended', handleRemoteTrackLifecycle);
+        }
+        trackMap.set(incoming.id, incoming);
+      }
+
+      // Buat instance MediaStream baru agar React selalu mendeteksi track audio/video baru.
+      this.remoteStream = new MediaStream(Array.from(trackMap.values()));
+      this.remoteStreamRevision += 1;
       this.emit();
     };
 
@@ -421,6 +554,25 @@ export class WebRTCCallSession {
       void this.writeIceCandidate(db, payload);
     };
 
+    pc.oniceconnectionstatechange = () => {
+      if (this.disposed) return;
+      if (
+        (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') &&
+        this.phase !== 'connected'
+      ) {
+        this.clearRingTimeout();
+        this.phase = 'connected';
+        this.emit();
+      } else if (pc.iceConnectionState === 'failed' && !this.iceRestartAttempted) {
+        this.iceRestartAttempted = true;
+        try {
+          pc.restartIce();
+        } catch {
+          // Abaikan jika browser tidak mendukung restartIce.
+        }
+      }
+    };
+
     pc.onconnectionstatechange = () => {
       if (this.disposed) return;
       if (pc.connectionState === 'connected') {
@@ -428,8 +580,18 @@ export class WebRTCCallSession {
         this.phase = 'connected';
         this.emit();
       } else if (pc.connectionState === 'failed') {
+        if (!this.iceRestartAttempted) {
+          this.iceRestartAttempted = true;
+          try {
+            pc.restartIce();
+            return;
+          } catch {
+            // Lanjut ke status error bila restartIce gagal.
+          }
+        }
         this.phase = 'error';
-        this.errorMessage = 'Koneksi WebRTC gagal tersambung. Periksa jaringan Anda.';
+        this.errorMessage =
+          'Koneksi panggilan gagal tersambung lintas jaringan. Periksa koneksi internet atau konfigurasi TURN server.';
         this.emit();
       } else if (pc.connectionState === 'disconnected' && this.phase === 'connected') {
         this.phase = 'connecting';
@@ -538,15 +700,20 @@ export class WebRTCCallSession {
   }): Promise<void> {
     const { db } = requireFirebaseServices();
     this.phase = 'ringing';
+    configureCallAudioRouting(this.callType === 'video', this.isSpeakerOn);
     this.emit();
 
-    this.localStream = await requestLocalMedia(this.callType, {
-      dataSaverMode: this.dataSaverMode,
-      facingMode: this.facingMode,
-    });
+    const [localStream, iceServers] = await Promise.all([
+      requestLocalMedia(this.callType, {
+        dataSaverMode: this.dataSaverMode,
+        facingMode: this.facingMode,
+      }),
+      resolveIceServers(),
+    ]);
+    this.localStream = localStream;
     this.emit();
 
-    const pc = this.createPeerConnection();
+    const pc = this.createPeerConnection(iceServers);
     const offer = await pc.createOffer({
       offerToReceiveAudio: true,
       offerToReceiveVideo: this.callType === 'video',
@@ -646,15 +813,20 @@ export class WebRTCCallSession {
     const { db } = requireFirebaseServices();
     this.latestRemoteStatus = call.status;
     this.phase = 'connecting';
+    configureCallAudioRouting(this.callType === 'video', this.isSpeakerOn);
     this.emit();
 
-    this.localStream = await requestLocalMedia(this.callType, {
-      dataSaverMode: this.dataSaverMode,
-      facingMode: this.facingMode,
-    });
+    const [localStream, iceServers] = await Promise.all([
+      requestLocalMedia(this.callType, {
+        dataSaverMode: this.dataSaverMode,
+        facingMode: this.facingMode,
+      }),
+      resolveIceServers(),
+    ]);
+    this.localStream = localStream;
     this.emit();
 
-    const pc = this.createPeerConnection();
+    const pc = this.createPeerConnection(iceServers);
     await pc.setRemoteDescription(new RTCSessionDescription(call.offer));
     await this.flushRemoteCandidates();
 
@@ -730,6 +902,13 @@ export class WebRTCCallSession {
     }
     this.emit();
     return this.isCameraOff;
+  }
+
+  toggleSpeaker(): boolean {
+    this.isSpeakerOn = !this.isSpeakerOn;
+    setCallSpeakerEnabled(this.isSpeakerOn);
+    this.emit();
+    return this.isSpeakerOn;
   }
 
   async switchCamera(): Promise<void> {
@@ -835,10 +1014,12 @@ export class WebRTCCallSession {
     if (this.pc) {
       this.pc.ontrack = null;
       this.pc.onicecandidate = null;
+      this.pc.oniceconnectionstatechange = null;
       this.pc.onconnectionstatechange = null;
       this.pc.close();
       this.pc = null;
     }
+    resetCallAudioRouting();
   }
 
   dispose(): void {

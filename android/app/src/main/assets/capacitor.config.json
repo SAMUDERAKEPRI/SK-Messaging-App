@@ -20,5 +20,10 @@
 		"allowMixedContent": false,
 		"captureInput": true,
 		"webContentsDebuggingEnabled": false
+	},
+	"plugins": {
+		"LocalNotifications": {
+			"iconColor": "#083B6B"
+		}
 	}
 }

@@ -23,6 +23,11 @@ const config: CapacitorConfig = {
     captureInput: true,
     webContentsDebuggingEnabled: false,
   },
+  plugins: {
+    LocalNotifications: {
+      iconColor: '#083B6B',
+    },
+  },
 };
 
 export default config;

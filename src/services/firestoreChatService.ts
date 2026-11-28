@@ -152,6 +152,14 @@ function mapChatDoc(
     lastSeenLabel,
     unreadCount: 0,
     lastMessageAt: toMillis(data.lastMessageAt ?? data.updatedAt ?? data.createdAt),
+    lastMessageText:
+      typeof data.lastMessageText === 'string' && data.lastMessageText
+        ? data.lastMessageText
+        : undefined,
+    lastMessageSenderId:
+      typeof data.lastMessageSenderId === 'string' && data.lastMessageSenderId
+        ? data.lastMessageSenderId
+        : undefined,
     members: participantIds.map((uid) => {
       const u = usersById.get(uid);
       return {
