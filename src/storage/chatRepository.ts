@@ -4,6 +4,7 @@ import type {
   AuthSession,
   ChatMessage,
   ChatThread,
+  ContactEntry,
   MessageAttachment,
   MessageReactions,
   NetworkState,
@@ -125,8 +126,36 @@ function sanitizeReactions(raw: unknown): MessageReactions | undefined {
   return Object.keys(cleaned).length > 0 ? cleaned : undefined;
 }
 
+function sanitizeContacts(raw: unknown): Record<string, ContactEntry> {
+  if (!isRecord(raw)) return {};
+  const cleaned: Record<string, ContactEntry> = {};
+  for (const [key, item] of Object.entries(raw)) {
+    if (!key.trim() || !isRecord(item)) continue;
+    if (typeof item.nickname !== 'string' || !item.nickname.trim()) continue;
+    const contactUid =
+      typeof item.contactUid === 'string' && item.contactUid.trim()
+        ? item.contactUid.trim()
+        : key;
+    cleaned[key] = {
+      contactUid,
+      nickname: item.nickname.trim().slice(0, 80),
+      originalName:
+        typeof item.originalName === 'string' && item.originalName.trim()
+          ? item.originalName.trim().slice(0, 80)
+          : undefined,
+      phoneNumber:
+        typeof item.phoneNumber === 'string' && item.phoneNumber.trim()
+          ? item.phoneNumber.trim().slice(0, 24)
+          : undefined,
+      updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : undefined,
+    };
+  }
+  return cleaned;
+}
+
 function sanitizeThreads(raw: unknown, fallback: ChatThread[]): ChatThread[] {
-  if (!Array.isArray(raw) || raw.length === 0) return fallback;
+  if (!Array.isArray(raw)) return fallback;
+  if (raw.length === 0) return [];
   const valid: ChatThread[] = [];
   for (const item of raw) {
     if (!isRecord(item)) continue;
@@ -135,9 +164,17 @@ function sanitizeThreads(raw: unknown, fallback: ChatThread[]): ChatThread[] {
       id: item.id,
       type: item.type === 'group' ? 'group' : 'private',
       title: item.title,
+      originalTitle:
+        typeof item.originalTitle === 'string' ? item.originalTitle : undefined,
       subtitle: typeof item.subtitle === 'string' ? item.subtitle : undefined,
       participantCount:
         typeof item.participantCount === 'number' ? item.participantCount : undefined,
+      participantIds: Array.isArray(item.participantIds)
+        ? item.participantIds.filter((id): id is string => typeof id === 'string')
+        : undefined,
+      createdBy: typeof item.createdBy === 'string' ? item.createdBy : undefined,
+      ownerId: typeof item.ownerId === 'string' ? item.ownerId : undefined,
+      peerUserId: typeof item.peerUserId === 'string' ? item.peerUserId : undefined,
       avatarColor:
         typeof item.avatarColor === 'string' ? item.avatarColor : 'bg-slate-700 text-white',
       isOnline: Boolean(item.isOnline),
@@ -241,6 +278,7 @@ export class ChatRepository {
           profile: null,
           threads: seed.threads,
           messages: seed.messages,
+          contacts: {},
           activeThreadId: seed.threads[0]?.id ?? null,
           networkState: 'online',
           serverConfig: { ...DEFAULT_SERVER_CONFIG },
@@ -257,6 +295,7 @@ export class ChatRepository {
       const profile = sanitizeProfile(parsed.profile);
       const threads = sanitizeThreads(parsed.threads, seed.threads);
       const messages = sanitizeMessages(parsed.messages, seed.messages, session?.userId);
+      const contacts = sanitizeContacts(parsed.contacts);
       const activeThreadId =
         typeof parsed.activeThreadId === 'string' &&
         threads.some((t) => t.id === parsed.activeThreadId)
@@ -269,6 +308,7 @@ export class ChatRepository {
         profile,
         threads,
         messages,
+        contacts,
         activeThreadId,
         networkState: isValidNetworkState(parsed.networkState)
           ? parsed.networkState
@@ -283,6 +323,7 @@ export class ChatRepository {
         profile: null,
         threads: seed.threads,
         messages: seed.messages,
+        contacts: {},
         activeThreadId: seed.threads[0]?.id ?? null,
         networkState: 'online',
         serverConfig: { ...DEFAULT_SERVER_CONFIG },
@@ -328,6 +369,7 @@ export class ChatRepository {
       profile: currentProfile,
       threads: seed.threads,
       messages: remappedMessages,
+      contacts: {},
       activeThreadId: seed.threads[0]?.id ?? null,
       networkState: 'online',
       serverConfig,

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthGateScreen } from './components/AuthGateScreen';
 import { CallModal, type ActiveCallModalView } from './components/CallModal';
+import { ChatManageModal } from './components/ChatManageModal';
 import { ChatRoomView } from './components/ChatRoomView';
 import { ChatSidebar } from './components/ChatSidebar';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -29,6 +30,11 @@ import {
 import {
   createGroupFirestoreThread,
   createOrOpenDirectFirestoreThread,
+  deleteFirestoreChatThread,
+  deleteFirestoreContactAndChat,
+  deleteFirestoreContactEntry,
+  renameGroupFirestoreThread,
+  upsertFirestoreContact,
   type FirestoreUserDirectoryEntry,
 } from './services/firestoreChatService';
 import {
@@ -44,6 +50,7 @@ import type {
   CallType,
   ChatMessage,
   ChatThread,
+  ContactEntry,
   MessageAttachment,
   MessageStatus,
   NetworkState,
@@ -56,11 +63,15 @@ import type {
   UserRole,
 } from './types/messaging';
 import {
+  applyContactNicknamesToThreads,
   canAdvanceMessageStatus,
+  canDeleteGroupThread,
   deleteMessageSafely,
   getLastMessageForThread,
   getMessagesForThread,
   getQueuedOutboxMessages,
+  removeThreadAndMessagesSafely,
+  renameGroupThreadSafely,
   toggleMessageReaction,
   upsertMessageSafely,
 } from './utils/messagingLogic';
@@ -199,6 +210,12 @@ export default function App() {
   const [newChatOpen, setNewChatOpen] = useState<boolean>(false);
   const [roadmapOpen, setRoadmapOpen] = useState<boolean>(false);
   const [adminOpen, setAdminOpen] = useState<boolean>(false);
+  const [manageModalFocus, setManageModalFocus] = useState<'edit' | 'view' | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: 'contact'; contactUid: string; displayName: string; threadId?: string }
+    | { kind: 'group'; thread: ChatThread }
+    | null
+  >(null);
   const [confirmAction, setConfirmAction] = useState<'reset' | 'logout' | null>(null);
   const [networkNotice, setNetworkNotice] = useState<string | null>(null);
   const [resetNonce, setResetNonce] = useState<number>(0);
@@ -273,6 +290,7 @@ export default function App() {
               profile: null,
               threads: [],
               messages: [],
+              contacts: {},
               activeThreadId: null,
             };
           }
@@ -622,6 +640,12 @@ export default function App() {
       onDirectoryUsersSynced: (users: FirestoreUserDirectoryEntry[]) => {
         setDirectoryUsers(users);
       },
+      onContactsSynced: (contacts: Record<string, ContactEntry>) => {
+        setState((prev) => ({
+          ...prev,
+          contacts,
+        }));
+      },
     };
 
     const transport: MessageTransport = useFirestore
@@ -871,6 +895,7 @@ export default function App() {
       title,
       subtitle: 'Grup SK',
       participantCount: members.length,
+      createdBy: currentState.session.userId,
       avatarColor: pickAvatarColor(title),
       isOnline: true,
       isTyping: false,
@@ -1075,6 +1100,8 @@ export default function App() {
     setConfirmAction(null);
     setNewChatOpen(false);
     setSettingsOpen(false);
+    setManageModalFocus(null);
+    setDeleteTarget(null);
     setMobileView('list');
     setResetNonce((n) => n + 1);
   };
@@ -1091,6 +1118,8 @@ export default function App() {
     setSettingsOpen(false);
     setAdminOpen(false);
     setRoadmapOpen(false);
+    setManageModalFocus(null);
+    setDeleteTarget(null);
     setSearchQuery('');
     setFilter('all');
     setNetworkNotice(null);
@@ -1099,7 +1128,219 @@ export default function App() {
       ...prev,
       session: null,
       profile: null,
+      contacts: {},
     }));
+  };
+
+  const handleSaveContactName = async (
+    contactUid: string,
+    nickname: string,
+    originalName?: string,
+    phoneNumber?: string
+  ) => {
+    const current = stateRef.current;
+    if (!current.session) return;
+
+    if (current.serverConfig.mode === 'firebase') {
+      await upsertFirestoreContact(current.session.userId, {
+        contactUid,
+        nickname,
+        originalName,
+        phoneNumber,
+      });
+    }
+
+    setState((prev) => {
+      const nextContacts: Record<string, ContactEntry> = {
+        ...(prev.contacts ?? {}),
+        [contactUid]: {
+          contactUid,
+          nickname,
+          originalName: originalName ?? prev.contacts?.[contactUid]?.originalName,
+          phoneNumber: phoneNumber ?? prev.contacts?.[contactUid]?.phoneNumber,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+      return {
+        ...prev,
+        contacts: nextContacts,
+        threads: applyContactNicknamesToThreads(prev.threads, nextContacts),
+      };
+    });
+  };
+
+  const handleResetContactName = async (contactUid: string) => {
+    const current = stateRef.current;
+    if (!current.session) return;
+
+    if (current.serverConfig.mode === 'firebase') {
+      await deleteFirestoreContactEntry(current.session.userId, contactUid);
+    }
+
+    setState((prev) => {
+      const nextContacts = { ...(prev.contacts ?? {}) };
+      delete nextContacts[contactUid];
+      return {
+        ...prev,
+        contacts: nextContacts,
+        threads: applyContactNicknamesToThreads(prev.threads, nextContacts),
+      };
+    });
+  };
+
+  const handleRequestDeleteContact = (
+    contactUid: string,
+    displayName: string,
+    threadId?: string
+  ) => {
+    setDeleteTarget({
+      kind: 'contact',
+      contactUid,
+      displayName,
+      threadId,
+    });
+  };
+
+  const handleRequestDeleteGroup = (thread: ChatThread) => {
+    const currentProfile = stateRef.current.profile;
+    if (
+      !currentProfile ||
+      !canDeleteGroupThread(thread, {
+        uid: currentProfile.id,
+        role: currentProfile.role,
+        status: currentProfile.status,
+      })
+    ) {
+      setNetworkNotice('Hanya pembuat grup atau Admin aktif yang dapat menghapus grup.');
+      return;
+    }
+    setDeleteTarget({
+      kind: 'group',
+      thread,
+    });
+  };
+
+  const handleRenameGroup = async (threadId: string, nextTitle: string) => {
+    const current = stateRef.current;
+    if (!current.session) return;
+
+    if (current.serverConfig.mode === 'firebase') {
+      await renameGroupFirestoreThread(threadId, nextTitle);
+    }
+
+    setState((prev) => ({
+      ...prev,
+      threads: renameGroupThreadSafely(prev.threads, threadId, nextTitle),
+    }));
+  };
+
+  const handleConfirmDeleteTarget = async () => {
+    const target = deleteTarget;
+    const current = stateRef.current;
+    if (!target || !current.session) {
+      setDeleteTarget(null);
+      return;
+    }
+
+    setDeleteTarget(null);
+    setManageModalFocus(null);
+
+    try {
+      if (target.kind === 'contact') {
+        let deletedThreadIds: string[] = [];
+        if (current.serverConfig.mode === 'firebase') {
+          deletedThreadIds = await deleteFirestoreContactAndChat(
+            current.session.userId,
+            target.contactUid,
+            target.threadId
+          );
+        }
+
+        setState((prev) => {
+          const nextContacts = { ...(prev.contacts ?? {}) };
+          delete nextContacts[target.contactUid];
+
+          const targetIds = new Set(deletedThreadIds);
+          if (target.threadId) {
+            targetIds.add(target.threadId);
+          } else {
+            for (const t of prev.threads) {
+              if (
+                t.type === 'private' &&
+                (t.peerUserId === target.contactUid || t.id === target.contactUid)
+              ) {
+                targetIds.add(t.id);
+              }
+            }
+          }
+
+          let nextThreads = prev.threads;
+          let nextMessages = prev.messages;
+          let nextActiveId = prev.activeThreadId;
+          for (const id of targetIds) {
+            const removed = removeThreadAndMessagesSafely(
+              nextThreads,
+              nextMessages,
+              nextActiveId,
+              id
+            );
+            nextThreads = removed.threads;
+            nextMessages = removed.messages;
+            nextActiveId = removed.activeThreadId;
+          }
+
+          return {
+            ...prev,
+            contacts: nextContacts,
+            threads: nextThreads,
+            messages: nextMessages,
+            activeThreadId: nextActiveId,
+          };
+        });
+        setMobileView('list');
+        return;
+      }
+
+      if (
+        !current.profile ||
+        !canDeleteGroupThread(target.thread, {
+          uid: current.profile.id,
+          role: current.profile.role,
+          status: current.profile.status,
+        })
+      ) {
+        setNetworkNotice('Hanya pembuat grup atau Admin aktif yang dapat menghapus grup.');
+        return;
+      }
+
+      if (current.serverConfig.mode === 'firebase') {
+        await deleteFirestoreChatThread(target.thread.id);
+      }
+
+      setState((prev) => {
+        const removed = removeThreadAndMessagesSafely(
+          prev.threads,
+          prev.messages,
+          prev.activeThreadId,
+          target.thread.id
+        );
+        return {
+          ...prev,
+          threads: removed.threads,
+          messages: removed.messages,
+          activeThreadId: removed.activeThreadId,
+        };
+      });
+      setMobileView('list');
+    } catch (err) {
+      setNetworkNotice(
+        err instanceof Error
+          ? err.message
+          : target.kind === 'group'
+            ? 'Gagal menghapus grup.'
+            : 'Gagal menghapus kontak.'
+      );
+    }
   };
 
   const activeThread = useMemo(
@@ -1582,6 +1823,8 @@ export default function App() {
             thread={activeThread}
             messages={activeMessages}
             currentUserId={state.session.userId}
+            currentUserStatus={state.profile.status}
+            isAdmin={state.profile.role === 'admin'}
             networkState={state.networkState}
             dataSaverMode={preferences.dataSaverMode}
             canStartCall={canStartCall}
@@ -1589,6 +1832,18 @@ export default function App() {
             resetVersion={resetNonce}
             onBackMobile={() => setMobileView('list')}
             onStartCall={handleStartCall}
+            onOpenThreadManage={(focus) => setManageModalFocus(focus)}
+            onRequestDeleteThread={(thread) => {
+              if (thread.type === 'group') {
+                handleRequestDeleteGroup(thread);
+              } else {
+                handleRequestDeleteContact(
+                  thread.peerUserId ?? thread.id,
+                  thread.title,
+                  thread.id
+                );
+              }
+            }}
             onSendMessage={handleSendMessage}
             onToggleReaction={handleToggleReaction}
             onDeleteMessage={handleDeleteMessage}
@@ -1602,11 +1857,36 @@ export default function App() {
         currentUserId={state.session.userId}
         ownPhoneNumber={state.profile.phoneNumber}
         directoryUsers={directoryUsers}
+        contacts={state.contacts ?? {}}
+        localPrivateThreads={state.threads.filter((t) => t.type === 'private')}
         onClose={() => setNewChatOpen(false)}
+        onSelectExistingThread={(threadId) => handleSelectThread(threadId)}
+        onSaveContactName={handleSaveContactName}
+        onRequestDeleteContact={handleRequestDeleteContact}
         onCreateDirectFirebase={handleCreateDirectFirebase}
         onCreateGroupFirebase={handleCreateGroupFirebase}
         onCreateChatLocal={handleStartDirectChatLocal}
         onCreateGroupLocal={handleStartGroupChatLocal}
+      />
+
+      <ChatManageModal
+        open={manageModalFocus !== null && activeThread !== null}
+        thread={activeThread}
+        currentUserId={state.session.userId}
+        currentUserStatus={state.profile.status}
+        isAdmin={state.profile.role === 'admin'}
+        contactEntry={
+          activeThread && activeThread.type === 'private'
+            ? (state.contacts ?? {})[activeThread.peerUserId ?? activeThread.id]
+            : undefined
+        }
+        initialFocus={manageModalFocus ?? 'view'}
+        onClose={() => setManageModalFocus(null)}
+        onSaveContactName={handleSaveContactName}
+        onResetContactName={handleResetContactName}
+        onRequestDeleteContact={handleRequestDeleteContact}
+        onRenameGroup={handleRenameGroup}
+        onRequestDeleteGroup={handleRequestDeleteGroup}
       />
 
       <ProfileSettingsDrawer
@@ -1659,6 +1939,24 @@ export default function App() {
         onToggleMute={handleToggleCallMute}
         onToggleCamera={handleToggleCallCamera}
         onSwitchCamera={handleSwitchCallCamera}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={
+          deleteTarget?.kind === 'group'
+            ? `Hapus Grup "${deleteTarget.thread.title}"?`
+            : `Hapus Kontak "${deleteTarget?.displayName ?? ''}"?`
+        }
+        description={
+          deleteTarget?.kind === 'group'
+            ? 'Grup ini beserta seluruh pesan dan riwayat obrolan di dalamnya akan dihapus permanen.'
+            : 'Kontak ini beserta obrolan langsungnya akan dihapus dari daftar kontak dan percakapan Anda.'
+        }
+        confirmLabel={deleteTarget?.kind === 'group' ? 'Ya, Hapus Grup' : 'Ya, Hapus Kontak'}
+        tone="danger"
+        onConfirm={() => void handleConfirmDeleteTarget()}
+        onCancel={() => setDeleteTarget(null)}
       />
 
       <ConfirmDialog

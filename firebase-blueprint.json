@@ -22,6 +22,20 @@
       },
       "required": ["uid", "displayName", "email", "phoneNumber", "role", "status", "online", "lastSeen"]
     },
+    "Contact": {
+      "title": "Contact",
+      "description": "Nama panggilan/label kontak pribadi milik pengguna di subkoleksi contacts tanpa mengubah profil asli lawan bicara.",
+      "type": "object",
+      "properties": {
+        "contactUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "originalName": { "type": "string", "maxLength": 80 },
+        "phoneNumber": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["contactUid", "nickname", "updatedAt"]
+    },
     "AppConfig": {
       "title": "AppConfig",
       "description": "Pengaturan global aplikasi untuk membuka/menutup pendaftaran baru dan mode pemeliharaan.",
@@ -44,6 +58,7 @@
         "avatarColor": { "type": "string", "maxLength": 64 },
         "participantIds": { "type": "array", "description": "Daftar UID peserta (maksimal 50)" },
         "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "lastMessageText": { "type": "string", "maxLength": 300 },
         "lastMessageSenderId": { "type": "string", "maxLength": 128 },
         "lastMessageAt": { "type": "string", "format": "date-time" },
@@ -121,6 +136,10 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
       "description": "Profil pengguna, nomor telepon, role (admin/member), dan status persetujuan (pending/active/suspended)"
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Kontak dan nama panggilan pribadi milik pengguna"
     },
     "/settings/app_config": {
       "schema": { "$ref": "#/entities/AppConfig" },

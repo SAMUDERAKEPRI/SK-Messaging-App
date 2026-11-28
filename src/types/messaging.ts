@@ -82,13 +82,25 @@ export interface ThreadMember {
   role?: string;
 }
 
+export interface ContactEntry {
+  contactUid: string;
+  nickname: string;
+  originalName?: string;
+  phoneNumber?: string;
+  updatedAt?: string;
+}
+
 export interface ChatThread {
   id: string;
   type: ThreadType;
   title: string;
+  originalTitle?: string;
   subtitle?: string;
   participantCount?: number;
   participantIds?: string[];
+  createdBy?: string;
+  ownerId?: string;
+  peerUserId?: string;
   avatarColor: string;
   isOnline: boolean;
   isTyping: boolean;
@@ -160,6 +172,7 @@ export interface PersistedMessagingState {
   profile: UserProfile | null;
   threads: ChatThread[];
   messages: ChatMessage[];
+  contacts?: Record<string, ContactEntry>;
   activeThreadId: string | null;
   networkState: NetworkState;
   serverConfig: ServerConfig;

@@ -78,6 +78,28 @@ service cloud.firestore {
         request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
     }
 
+    function isGroupCreator(chatData) {
+      return ('createdBy' in chatData && chatData.createdBy == request.auth.uid) ||
+        ('ownerId' in chatData && chatData.ownerId == request.auth.uid);
+    }
+
+    function canDeleteChatSubdoc(chatId) {
+      return isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        exists(/databases/$(database)/documents/chats/$(chatId)) &&
+        (
+          isAdmin() ||
+          (
+            request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds &&
+            (
+              (get(/databases/$(database)/documents/chats/$(chatId)).data.type == 'group' &&
+                isGroupCreator(get(/databases/$(database)/documents/chats/$(chatId)).data)) ||
+              get(/databases/$(database)/documents/chats/$(chatId)).data.type == 'private'
+            )
+          )
+        );
+    }
+
     function isCallParticipant(callId) {
       return isActiveUser() &&
         isNotInMaintenanceOrAdmin() &&
@@ -130,6 +152,24 @@ service cloud.firestore {
       (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidContact(data, contactId) {
+      return data.keys().hasAll(['contactUid', 'nickname', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'contactUid',
+          'nickname',
+          'originalName',
+          'phoneNumber',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.contactUid is string && data.contactUid == contactId &&
+        data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 80 &&
+        (!('originalName' in data) || (data.originalName is string && data.originalName.size() <= 80)) &&
+        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidAppConfig(data) {
       return data.keys().hasAll(['allowRegistration', 'maintenanceMode', 'updatedAt']) &&
         data.keys().hasOnly(['allowRegistration', 'maintenanceMode', 'updatedAt']) &&
@@ -143,7 +183,6 @@ service cloud.firestore {
         'type',
         'title',
         'participantIds',
-        'createdBy',
         'lastMessageAt'
       ]) &&
       data.keys().hasOnly([
@@ -153,6 +192,7 @@ service cloud.firestore {
         'avatarColor',
         'participantIds',
         'createdBy',
+        'ownerId',
         'lastMessageText',
         'lastMessageSenderId',
         'lastMessageAt',
@@ -167,7 +207,8 @@ service cloud.firestore {
       data.participantIds.size() >= 1 &&
       data.participantIds.size() <= 50 &&
       data.participantIds[0] is string &&
-      data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+      (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128)) &&
+      (!('ownerId' in data) || (data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128)) &&
       (!('lastMessageText' in data) || (data.lastMessageText is string && data.lastMessageText.size() <= 300)) &&
       (!('lastMessageSenderId' in data) || (data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128)) &&
       data.lastMessageAt is timestamp &&
@@ -358,6 +399,47 @@ service cloud.firestore {
           )
         );
       allow delete: if false;
+
+      // Subkoleksi kontak pribadi & nama panggilan lokal per pengguna
+      match /contacts/{contactId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(contactId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+        allow list: if isOwner(userId) &&
+          isValidId(userId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(contactId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          isValidContact(incoming(), contactId) &&
+          (!('createdAt' in incoming()) || incoming().createdAt == request.time) &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(contactId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          isValidContact(incoming(), contactId) &&
+          incoming().contactUid == existing().contactUid &&
+          (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'nickname',
+            'originalName',
+            'phoneNumber',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(contactId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+      }
     }
 
     // Koleksi ruang obrolan privat & grup (hanya untuk pengguna aktif)
@@ -373,6 +455,7 @@ service cloud.firestore {
         isNotInMaintenanceOrAdmin() &&
         isValidId(chatId) &&
         isValidChat(incoming()) &&
+        'createdBy' in incoming() &&
         request.auth.uid in incoming().participantIds &&
         incoming().createdBy == request.auth.uid &&
         incoming().lastMessageAt == request.time;
@@ -381,7 +464,9 @@ service cloud.firestore {
         isValidId(chatId) &&
         isValidChat(incoming()) &&
         request.auth.uid in existing().participantIds &&
-        incoming().createdBy == existing().createdBy &&
+        (!('createdBy' in existing()) || incoming().createdBy == existing().createdBy) &&
+        (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId) &&
+        incoming().type == existing().type &&
         (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'lastMessageText',
@@ -389,6 +474,12 @@ service cloud.firestore {
             'lastMessageAt',
             'updatedAt'
           ]) ||
+          (
+            existing().type == 'group' &&
+            incoming().participantIds == existing().participantIds &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+          ) ||
           (
             existing().type == 'group' &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -399,7 +490,15 @@ service cloud.firestore {
             ])
           )
         );
-      allow delete: if false;
+      allow delete: if isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        isValidId(chatId) &&
+        resource != null &&
+        (
+          isAdmin() ||
+          (existing().type == 'group' && isGroupCreator(existing())) ||
+          (existing().type == 'private' && request.auth.uid in existing().participantIds)
+        );
 
       // Subkoleksi pesan real-time di dalam tiap dokumen chat
       match /messages/{messageId} {
@@ -430,8 +529,10 @@ service cloud.firestore {
           );
         allow delete: if isValidId(chatId) &&
           isValidId(messageId) &&
-          isChatMember(chatId) &&
-          existing().senderId == request.auth.uid;
+          (
+            (isChatMember(chatId) && existing().senderId == request.auth.uid) ||
+            canDeleteChatSubdoc(chatId)
+          );
       }
 
       // Subkoleksi indikator sedang mengetik
@@ -447,7 +548,12 @@ service cloud.firestore {
           incoming().displayName.size() <= 80 &&
           incoming().isTyping is bool &&
           incoming().updatedAt is timestamp;
-        allow delete: if isOwner(userId) && isValidId(chatId) && isValidId(userId) && isChatMember(chatId);
+        allow delete: if isValidId(chatId) &&
+          isValidId(userId) &&
+          (
+            (isOwner(userId) && isChatMember(chatId)) ||
+            canDeleteChatSubdoc(chatId)
+          );
       }
     }
 

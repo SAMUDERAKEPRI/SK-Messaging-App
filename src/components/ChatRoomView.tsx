@@ -1,4 +1,15 @@
-import { ArrowLeft, Check, Phone, Users, Video, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Info,
+  MoreVertical,
+  Pencil,
+  Phone,
+  Trash2,
+  Users,
+  Video,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CallType,
@@ -6,9 +17,11 @@ import type {
   ChatThread,
   MessageAttachment,
   NetworkState,
+  UserAccountStatus,
 } from '../types/messaging';
 import { useNowTick } from '../hooks/useNowTick';
 import { formatFileSizeLabel } from '../utils/imageAttachment';
+import { canDeleteGroupThread } from '../utils/messagingLogic';
 import { formatLastSeenStatus } from '../utils/validation';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
@@ -19,6 +32,8 @@ interface ChatRoomViewProps {
   thread: ChatThread | null;
   messages: ChatMessage[];
   currentUserId: string;
+  currentUserStatus?: UserAccountStatus;
+  isAdmin?: boolean;
   networkState: NetworkState;
   dataSaverMode?: boolean;
   canStartCall?: boolean;
@@ -26,6 +41,8 @@ interface ChatRoomViewProps {
   resetVersion?: number;
   onBackMobile: () => void;
   onStartCall?: (callType: CallType) => void;
+  onOpenThreadManage?: (focus: 'edit' | 'view') => void;
+  onRequestDeleteThread?: (thread: ChatThread) => void;
   onSendMessage: (
     threadId: string,
     text: string,
@@ -67,6 +84,8 @@ export function ChatRoomView({
   thread,
   messages,
   currentUserId,
+  currentUserStatus = 'active',
+  isAdmin = false,
   networkState,
   dataSaverMode = false,
   canStartCall = false,
@@ -74,12 +93,15 @@ export function ChatRoomView({
   resetVersion = 0,
   onBackMobile,
   onStartCall,
+  onOpenThreadManage,
+  onRequestDeleteThread,
   onSendMessage,
   onToggleReaction,
   onDeleteMessage,
 }: ChatRoomViewProps) {
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [activeMenuMessageId, setActiveMenuMessageId] = useState<string | null>(null);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState<boolean>(false);
   const [previewAttachment, setPreviewAttachment] = useState<MessageAttachment | null>(
     null
   );
@@ -92,6 +114,7 @@ export function ChatRoomView({
   useEffect(() => {
     setReplyTo(null);
     setActiveMenuMessageId(null);
+    setHeaderMenuOpen(false);
     setPreviewAttachment(null);
   }, [thread?.id, resetVersion]);
 
@@ -104,16 +127,17 @@ export function ChatRoomView({
   }, []);
 
   useEffect(() => {
-    if (!previewAttachment && !activeMenuMessageId) return;
+    if (!previewAttachment && !activeMenuMessageId && !headerMenuOpen) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPreviewAttachment(null);
         setActiveMenuMessageId(null);
+        setHeaderMenuOpen(false);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [previewAttachment, activeMenuMessageId]);
+  }, [previewAttachment, activeMenuMessageId, headerMenuOpen]);
 
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
     bottomAnchorRef.current?.scrollIntoView({ behavior, block: 'end' });
@@ -192,6 +216,15 @@ export function ChatRoomView({
       ? formatLastSeenStatus(thread.isOnline, thread.lastSeenAt, thread.lastSeenLabel)
       : thread.lastSeenLabel;
 
+  const isGroup = thread.type === 'group';
+  const contactUid = thread.peerUserId ?? thread.id;
+  const isSelfNotes = thread.type === 'private' && contactUid === currentUserId;
+  const canDeleteGroup = canDeleteGroupThread(thread, {
+    uid: currentUserId,
+    role: isAdmin ? 'admin' : 'member',
+    status: currentUserStatus,
+  });
+
   return (
     <section
       key={thread.id}
@@ -201,10 +234,13 @@ export function ChatRoomView({
         if (activeMenuMessageId) {
           setActiveMenuMessageId(null);
         }
+        if (headerMenuOpen) {
+          setHeaderMenuOpen(false);
+        }
       }}
     >
       {/* Header maritim gelap khas samuderakepri (selaras referensi 1 & 4) */}
-      <header className="flex items-center justify-between gap-3 bg-[#083B6B] px-3 py-2.5 text-white shadow-xs sm:px-5 sm:py-3">
+      <header className="relative flex items-center justify-between gap-3 bg-[#083B6B] px-3 py-2.5 text-white shadow-xs sm:px-5 sm:py-3">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <button
             type="button"
@@ -215,39 +251,46 @@ export function ChatRoomView({
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           </button>
 
-          <Avatar
-            name={thread.title}
-            colorClass={thread.avatarColor}
-            size="md"
-            isOnline={thread.isOnline}
-            showPresence={thread.type === 'private'}
-          />
+          <button
+            type="button"
+            onClick={() => onOpenThreadManage?.('view')}
+            aria-label={isGroup ? `Info grup ${thread.title}` : `Info kontak ${thread.title}`}
+            className="flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-white/10 sm:gap-3"
+          >
+            <Avatar
+              name={thread.title}
+              colorClass={thread.avatarColor}
+              size="md"
+              isOnline={thread.isOnline}
+              showPresence={thread.type === 'private'}
+            />
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              {thread.type === 'group' && (
-                <Users className="h-3.5 w-3.5 shrink-0 text-sky-200" aria-hidden="true" />
-              )}
-              <h1 className="truncate text-sm font-bold text-white sm:text-base">
-                {thread.title}
-              </h1>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                {thread.type === 'group' && (
+                  <Users className="h-3.5 w-3.5 shrink-0 text-sky-200" aria-hidden="true" />
+                )}
+                <h1 className="truncate text-sm font-bold text-white sm:text-base">
+                  {thread.title}
+                </h1>
+              </div>
+              <p
+                className={`truncate text-xs ${
+                  thread.isTyping
+                    ? 'font-semibold text-[#5EEAD4]'
+                    : thread.isOnline && thread.type === 'private'
+                      ? 'font-medium text-sky-100'
+                      : 'text-sky-200/80'
+                }`}
+              >
+                {presenceText}
+                {thread.subtitle ? ` · ${thread.subtitle}` : ''}
+              </p>
             </div>
-            <p
-              className={`truncate text-xs ${
-                thread.isTyping
-                  ? 'font-semibold text-[#5EEAD4]'
-                  : thread.isOnline && thread.type === 'private'
-                    ? 'font-medium text-sky-100'
-                    : 'text-sky-200/80'
-              }`}
-            >
-              {presenceText}
-              {thread.subtitle ? ` · ${thread.subtitle}` : ''}
-            </p>
-          </div>
+          </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="relative flex shrink-0 items-center gap-1">
           <button
             type="button"
             disabled={!canStartCall || !onStartCall}
@@ -293,6 +336,72 @@ export function ChatRoomView({
           >
             <Video className="h-4.5 w-4.5" aria-hidden="true" />
           </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setHeaderMenuOpen((prev) => !prev);
+            }}
+            aria-label={isGroup ? 'Opsi grup' : 'Opsi kontak'}
+            aria-expanded={headerMenuOpen}
+            title={isGroup ? 'Opsi Grup' : 'Opsi Kontak'}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 active:bg-white/20"
+          >
+            <MoreVertical className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+
+          {headerMenuOpen && (
+            <div
+              role="menu"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-12 right-0 z-30 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 text-slate-800 shadow-xl"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setHeaderMenuOpen(false);
+                  onOpenThreadManage?.('view');
+                }}
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                <Info className="h-4 w-4 text-[#0B4F8A]" aria-hidden="true" />
+                <span>{isGroup ? 'Info & Anggota Grup' : 'Info Kontak'}</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setHeaderMenuOpen(false);
+                  onOpenThreadManage?.('edit');
+                }}
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                <Pencil className="h-4 w-4 text-[#0B4F8A]" aria-hidden="true" />
+                <span>{isGroup ? 'Ganti Nama Grup' : 'Edit Nama Kontak'}</span>
+              </button>
+
+              {((isGroup && canDeleteGroup) || (!isGroup && !isSelfNotes)) && (
+                <>
+                  <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      onRequestDeleteThread?.(thread);
+                    }}
+                    className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <span>{isGroup ? 'Hapus Grup' : 'Hapus Kontak'}</span>
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </header>
 

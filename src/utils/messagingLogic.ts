@@ -1,9 +1,12 @@
 import type {
   ChatMessage,
   ChatThread,
+  ContactEntry,
   MessageReactions,
   MessageStatus,
   ThreadFilter,
+  UserAccountStatus,
+  UserRole,
 } from '../types/messaging';
 
 const STATUS_RANK: Record<MessageStatus, number> = {
@@ -230,4 +233,94 @@ export function getQueuedOutboxMessages(
   return messages
     .filter((msg) => msg.senderId === currentUserId && msg.status === 'queued')
     .sort((a, b) => a.timestamp - b.timestamp);
+}
+
+/**
+ * Menerapkan nama panggilan kontak pribadi ke daftar obrolan privat tanpa mengubah nama profil asli lawan bicara.
+ */
+export function applyContactNicknamesToThreads(
+  threads: ChatThread[],
+  contacts: Record<string, ContactEntry>
+): ChatThread[] {
+  return threads.map((thread) => {
+    if (thread.type !== 'private') return thread;
+    const contactKey = thread.peerUserId ?? thread.id;
+    const override = contacts[contactKey];
+    const baseTitle = thread.originalTitle ?? thread.title;
+    if (override?.nickname) {
+      return {
+        ...thread,
+        originalTitle: baseTitle,
+        title: override.nickname,
+      };
+    }
+    if (thread.originalTitle && thread.title !== thread.originalTitle) {
+      return {
+        ...thread,
+        title: thread.originalTitle,
+      };
+    }
+    return thread;
+  });
+}
+
+/**
+ * Memperbarui judul obrolan grup secara aman pada daftar thread.
+ */
+export function renameGroupThreadSafely(
+  threads: ChatThread[],
+  threadId: string,
+  nextTitle: string
+): ChatThread[] {
+  const cleaned = nextTitle.trim().replace(/\s+/g, ' ').slice(0, 80);
+  if (!cleaned) return threads;
+  return threads.map((thread) =>
+    thread.id === threadId && thread.type === 'group'
+      ? { ...thread, title: cleaned }
+      : thread
+  );
+}
+
+/**
+ * Menghapus thread (kontak langsung atau grup) beserta seluruh pesan terkaitnya secara aman.
+ */
+export function removeThreadAndMessagesSafely(
+  threads: ChatThread[],
+  messages: ChatMessage[],
+  activeThreadId: string | null,
+  threadId: string
+): {
+  threads: ChatThread[];
+  messages: ChatMessage[];
+  activeThreadId: string | null;
+} {
+  const nextThreads = threads.filter((thread) => thread.id !== threadId);
+  const nextMessages = messages.filter((msg) => msg.threadId !== threadId);
+  const nextActiveThreadId =
+    activeThreadId === threadId ? nextThreads[0]?.id ?? null : activeThreadId;
+  return {
+    threads: nextThreads,
+    messages: nextMessages,
+    activeThreadId: nextActiveThreadId,
+  };
+}
+
+/**
+ * Memastikan hanya pengguna berstatus active yang merupakan pembuat grup (createdBy/ownerId)
+ * atau admin yang berhak menghapus grup. Dokumen grup lama tanpa createdBy/ownerId tidak
+ * memberikan izin hapus kepada non-admin.
+ */
+export function canDeleteGroupThread(
+  thread: Pick<ChatThread, 'type' | 'createdBy' | 'ownerId'> | null | undefined,
+  currentUser:
+    | { uid: string; role?: UserRole; status?: UserAccountStatus }
+    | null
+    | undefined
+): boolean {
+  if (!thread || thread.type !== 'group') return false;
+  if (!currentUser?.uid || currentUser.status !== 'active') return false;
+  if (currentUser.role === 'admin') return true;
+
+  const creatorUid = thread.createdBy?.trim() || thread.ownerId?.trim();
+  return Boolean(creatorUid && creatorUid === currentUser.uid);
 }

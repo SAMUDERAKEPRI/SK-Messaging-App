@@ -1,9 +1,10 @@
-import { Check, MessageSquarePlus, Plus, Users, X } from 'lucide-react';
+import { Check, MessageSquarePlus, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
-import type { ConnectionMode } from '../types/messaging';
+import type { ChatThread, ConnectionMode, ContactEntry } from '../types/messaging';
 import {
   COUNTRY_CODES,
+  validateContactName,
   validateGroupTitle,
   validatePhoneInput,
 } from '../utils/validation';
@@ -15,7 +16,21 @@ interface NewDirectChatModalProps {
   currentUserId: string;
   ownPhoneNumber?: string;
   directoryUsers: FirestoreUserDirectoryEntry[];
+  contacts: Record<string, ContactEntry>;
+  localPrivateThreads?: ChatThread[];
   onClose: () => void;
+  onSelectExistingThread?: (threadId: string) => void;
+  onSaveContactName: (
+    contactUid: string,
+    nickname: string,
+    originalName?: string,
+    phoneNumber?: string
+  ) => Promise<void>;
+  onRequestDeleteContact: (
+    contactUid: string,
+    displayName: string,
+    threadId?: string
+  ) => void;
   onCreateDirectFirebase: (peerUser: FirestoreUserDirectoryEntry) => Promise<void>;
   onCreateGroupFirebase: (title: string, memberUids: string[]) => Promise<void>;
   onCreateChatLocal: (phoneNumber: string, displayName?: string) => Promise<void>;
@@ -30,7 +45,12 @@ export function NewDirectChatModal({
   currentUserId,
   ownPhoneNumber,
   directoryUsers,
+  contacts,
+  localPrivateThreads = [],
   onClose,
+  onSelectExistingThread,
+  onSaveContactName,
+  onRequestDeleteContact,
   onCreateDirectFirebase,
   onCreateGroupFirebase,
   onCreateChatLocal,
@@ -45,6 +65,12 @@ export function NewDirectChatModal({
   const [memberCountryCode, setMemberCountryCode] = useState<string>('+62');
   const [memberPhoneInput, setMemberPhoneInput] = useState<string>('');
   const [memberPhones, setMemberPhones] = useState<string[]>([]);
+
+  // State Edit Kontak Inline
+  const [editingContactId, setEditingContactId] = useState<string | null>(null);
+  const [editingContactName, setEditingContactName] = useState<string>('');
+  const [editingOriginalName, setEditingOriginalName] = useState<string | undefined>(undefined);
+  const [editingPhoneNumber, setEditingPhoneNumber] = useState<string | undefined>(undefined);
 
   // State Bersama & Mode Firebase
   const [groupTitle, setGroupTitle] = useState<string>('');
@@ -74,6 +100,10 @@ export function NewDirectChatModal({
     setMemberPhoneInput('');
     setMemberPhones([]);
     setSelectedMemberUids([]);
+    setEditingContactId(null);
+    setEditingContactName('');
+    setEditingOriginalName(undefined);
+    setEditingPhoneNumber(undefined);
     setIsSubmitting(false);
     setErrorMessage(null);
 
@@ -236,6 +266,49 @@ export function NewDirectChatModal({
     );
   };
 
+  const beginEditContact = (
+    contactKey: string,
+    currentDisplayName: string,
+    originalName?: string,
+    phoneNumber?: string
+  ) => {
+    setErrorMessage(null);
+    setEditingContactId(contactKey);
+    setEditingContactName(currentDisplayName);
+    setEditingOriginalName(originalName);
+    setEditingPhoneNumber(phoneNumber);
+  };
+
+  const handleSaveInlineContact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingContactId) return;
+    setErrorMessage(null);
+
+    const check = validateContactName(editingContactName);
+    if (!check.valid) {
+      setErrorMessage(check.error ?? 'Nama kontak tidak valid.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await onSaveContactName(
+        editingContactId,
+        check.cleaned,
+        editingOriginalName,
+        editingPhoneNumber
+      );
+      setEditingContactId(null);
+      setEditingContactName('');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Gagal memperbarui nama kontak.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -321,7 +394,7 @@ export function NewDirectChatModal({
           connectionMode === 'firebase' ? (
             <div className="mt-5 space-y-3">
               <p className="text-xs font-semibold text-slate-700">
-                Pengguna Terdaftar di Firebase ({peerUsers.length})
+                Daftar Kontak & Anggota Aktif ({peerUsers.length})
               </p>
               <div className="custom-scrollbar max-h-64 space-y-2 overflow-y-auto pr-1">
                 {peerUsers.length === 0 ? (
@@ -344,32 +417,124 @@ export function NewDirectChatModal({
                     )}
                   </div>
                 ) : (
-                  peerUsers.map((peer) => (
-                    <button
-                      key={peer.uid}
-                      type="button"
-                      disabled={isSubmitting}
-                      onClick={() => void handleSelectFirebasePeer(peer)}
-                      className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition-colors hover:border-[#0B4F8A]/40 hover:bg-sky-50/40"
-                    >
-                      <Avatar
-                        name={peer.displayName}
-                        colorClass={peer.avatarColor}
-                        photoUrl={peer.photoURL}
-                        size="sm"
-                        isOnline={peer.isOnline}
-                        showPresence
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-900">
-                          {peer.displayName}
-                        </p>
-                        <p className="truncate text-xs text-slate-500">
-                          {peer.isOnline ? 'Online' : peer.bio || 'Pengguna SK'}
-                        </p>
+                  peerUsers.map((peer) => {
+                    const savedContact = contacts[peer.uid];
+                    const displayedName = savedContact?.nickname || peer.displayName;
+                    const isEditing = editingContactId === peer.uid;
+
+                    if (isEditing) {
+                      return (
+                        <form
+                          key={peer.uid}
+                          onSubmit={(e) => void handleSaveInlineContact(e)}
+                          className="space-y-2 rounded-xl border border-[#0B4F8A]/40 bg-sky-50/40 p-3"
+                        >
+                          <label
+                            htmlFor={`edit-contact-${peer.uid}`}
+                            className="block text-[11px] font-semibold text-[#083B6B]"
+                          >
+                            Edit Nama Kontak ({peer.displayName})
+                          </label>
+                          <input
+                            id={`edit-contact-${peer.uid}`}
+                            type="text"
+                            maxLength={80}
+                            autoFocus
+                            value={editingContactName}
+                            onChange={(e) => setEditingContactName(e.target.value)}
+                            disabled={isSubmitting}
+                            className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                          />
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              disabled={isSubmitting}
+                              onClick={() => setEditingContactId(null)}
+                              className="min-h-[32px] rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              Batal
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={isSubmitting}
+                              className="min-h-[32px] rounded-lg bg-[#0B4F8A] px-3 text-xs font-semibold text-white hover:bg-[#083B6B]"
+                            >
+                              {isSubmitting ? 'Menyimpan...' : 'Simpan'}
+                            </button>
+                          </div>
+                        </form>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={peer.uid}
+                        className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 transition-colors hover:border-[#0B4F8A]/40 hover:bg-sky-50/30"
+                      >
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => void handleSelectFirebasePeer(peer)}
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                        >
+                          <Avatar
+                            name={displayedName}
+                            colorClass={peer.avatarColor}
+                            photoUrl={peer.photoURL}
+                            size="sm"
+                            isOnline={peer.isOnline}
+                            showPresence
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {displayedName}
+                            </p>
+                            <p className="truncate text-xs text-slate-500">
+                              {savedContact?.nickname &&
+                              savedContact.nickname !== peer.displayName
+                                ? `Asli: ${peer.displayName}`
+                                : peer.isOnline
+                                  ? 'Online'
+                                  : peer.bio || 'Pengguna SK'}
+                            </p>
+                          </div>
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() =>
+                              beginEditContact(
+                                peer.uid,
+                                displayedName,
+                                peer.displayName,
+                                peer.phoneNumber
+                              )
+                            }
+                            aria-label={`Edit nama kontak ${displayedName}`}
+                            title="Edit Nama Kontak"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#0B4F8A]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => {
+                              onClose();
+                              onRequestDeleteContact(peer.uid, displayedName);
+                            }}
+                            aria-label={`Hapus kontak ${displayedName}`}
+                            title="Hapus Kontak"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
-                    </button>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
@@ -394,91 +559,207 @@ export function NewDirectChatModal({
               </div>
             </div>
           ) : (
-            <form onSubmit={(e) => void handleSubmitDirectLocal(e)} className="mt-5 space-y-4">
-              <div>
-                <label
-                  htmlFor="new-chat-phone-input"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  Nomor HP Tujuan
-                </label>
-                <div className="mt-1.5 flex gap-2">
-                  <label htmlFor="new-chat-country-code" className="sr-only">
-                    Kode negara tujuan
-                  </label>
-                  <select
-                    id="new-chat-country-code"
-                    value={countryCode}
-                    onChange={(e) => setCountryCode(e.target.value)}
-                    disabled={isSubmitting}
-                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
-                  >
-                    {COUNTRY_CODES.map((item) => (
-                      <option key={item.code} value={item.code}>
-                        {item.code}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    ref={phoneRef}
-                    id="new-chat-phone-input"
-                    type="tel"
-                    inputMode="tel"
-                    placeholder="813 7788 9900"
-                    value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value)}
-                    disabled={isSubmitting}
-                    className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
-                  />
-                </div>
-              </div>
+            <div className="mt-5 space-y-4">
+              {localPrivateThreads.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-slate-700">
+                    Kontak Tersimpan ({localPrivateThreads.length})
+                  </p>
+                  <div className="custom-scrollbar max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                    {localPrivateThreads.map((thread) => {
+                      const contactKey = thread.peerUserId ?? thread.id;
+                      const isEditing = editingContactId === contactKey;
 
-              <div>
-                <label
-                  htmlFor="new-chat-name-input"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  Nama Kontak (Opsional)
-                </label>
-                <input
-                  id="new-chat-name-input"
-                  type="text"
-                  maxLength={60}
-                  placeholder="Contoh: Hendra Wijaya"
-                  value={contactName}
-                  onChange={(e) => setContactName(e.target.value)}
-                  disabled={isSubmitting}
-                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
-                />
-              </div>
+                      if (isEditing) {
+                        return (
+                          <form
+                            key={thread.id}
+                            onSubmit={(e) => void handleSaveInlineContact(e)}
+                            className="space-y-2 rounded-xl border border-[#0B4F8A]/40 bg-sky-50/40 p-2.5"
+                          >
+                            <input
+                              type="text"
+                              maxLength={80}
+                              autoFocus
+                              aria-label="Edit nama kontak"
+                              value={editingContactName}
+                              onChange={(e) => setEditingContactName(e.target.value)}
+                              disabled={isSubmitting}
+                              className="min-h-[36px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                            />
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={isSubmitting}
+                                onClick={() => setEditingContactId(null)}
+                                className="min-h-[30px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                Batal
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={isSubmitting}
+                                className="min-h-[30px] rounded-lg bg-[#0B4F8A] px-2.5 text-xs font-semibold text-white hover:bg-[#083B6B]"
+                              >
+                                Simpan
+                              </button>
+                            </div>
+                          </form>
+                        );
+                      }
 
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
-                >
-                  {errorMessage}
+                      return (
+                        <div
+                          key={thread.id}
+                          className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectExistingThread?.(thread.id);
+                              onClose();
+                            }}
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                          >
+                            <Avatar
+                              name={thread.title}
+                              colorClass={thread.avatarColor}
+                              size="sm"
+                              isOnline={thread.isOnline}
+                              showPresence
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-semibold text-slate-900">
+                                {thread.title}
+                              </p>
+                              <p className="truncate text-[11px] text-slate-500">
+                                {thread.subtitle ?? thread.lastSeenLabel}
+                              </p>
+                            </div>
+                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                beginEditContact(
+                                  contactKey,
+                                  thread.title,
+                                  thread.originalTitle ?? thread.title,
+                                  thread.subtitle?.startsWith('+') ? thread.subtitle : undefined
+                                )
+                              }
+                              aria-label={`Edit nama kontak ${thread.title}`}
+                              title="Edit Nama Kontak"
+                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#0B4F8A]"
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onRequestDeleteContact(contactKey, thread.title, thread.id);
+                              }}
+                              aria-label={`Hapus kontak ${thread.title}`}
+                              title="Hapus Kontak"
+                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
-              <div className="flex flex-wrap justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  disabled={isSubmitting}
-                  className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="min-h-[40px] rounded-xl bg-[#0B4F8A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#083B6B] disabled:opacity-60 whitespace-nowrap"
-                >
-                  {isSubmitting ? 'Memproses...' : 'Mulai Obrolan'}
-                </button>
-              </div>
-            </form>
+              <form onSubmit={(e) => void handleSubmitDirectLocal(e)} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="new-chat-phone-input"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Nomor HP Tujuan Baru
+                  </label>
+                  <div className="mt-1.5 flex gap-2">
+                    <label htmlFor="new-chat-country-code" className="sr-only">
+                      Kode negara tujuan
+                    </label>
+                    <select
+                      id="new-chat-country-code"
+                      value={countryCode}
+                      onChange={(e) => setCountryCode(e.target.value)}
+                      disabled={isSubmitting}
+                      className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                    >
+                      {COUNTRY_CODES.map((item) => (
+                        <option key={item.code} value={item.code}>
+                          {item.code}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      ref={phoneRef}
+                      id="new-chat-phone-input"
+                      type="tel"
+                      inputMode="tel"
+                      placeholder="813 7788 9900"
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      disabled={isSubmitting}
+                      className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="new-chat-name-input"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Nama Kontak (Opsional)
+                  </label>
+                  <input
+                    id="new-chat-name-input"
+                    type="text"
+                    maxLength={60}
+                    placeholder="Contoh: Hendra Wijaya"
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    disabled={isSubmitting}
+                    className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                  />
+                </div>
+
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+                  >
+                    {errorMessage}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    disabled={isSubmitting}
+                    className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="min-h-[40px] rounded-xl bg-[#0B4F8A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#083B6B] disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {isSubmitting ? 'Memproses...' : 'Mulai Obrolan'}
+                  </button>
+                </div>
+              </form>
+            </div>
           )
         ) : (
           <form onSubmit={(e) => void handleSubmitGroup(e)} className="mt-5 space-y-4">
@@ -526,7 +807,9 @@ export function NewDirectChatModal({
                               : 'bg-white text-slate-700 hover:bg-slate-100'
                           }`}
                         >
-                          <span className="truncate">{peer.displayName}</span>
+                          <span className="truncate">
+                            {contacts[peer.uid]?.nickname || peer.displayName}
+                          </span>
                           {selected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                         </button>
                       );

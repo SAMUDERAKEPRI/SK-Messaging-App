@@ -4,6 +4,7 @@ import type {
   AuthSession,
   ChatMessage,
   ChatThread,
+  ContactEntry,
   MessageReactions,
   MessageStatus,
   NetworkState,
@@ -20,6 +21,7 @@ import {
   subscribeDirectoryUsers,
   subscribeThreadMessages,
   subscribeThreadTyping,
+  subscribeUserContacts,
   subscribeUserThreads,
   updateFirestoreMessageReactions,
   type FirestoreUserDirectoryEntry,
@@ -50,6 +52,7 @@ export interface TransportCallbacks {
   onThreadsSynced?: (threads: ChatThread[]) => void;
   onThreadMessagesSynced?: (threadId: string, messages: ChatMessage[]) => void;
   onDirectoryUsersSynced?: (users: FirestoreUserDirectoryEntry[]) => void;
+  onContactsSynced?: (contacts: Record<string, ContactEntry>) => void;
   onMessageError?: (clientTempId: string, errorMessage: string) => void;
 }
 
@@ -264,11 +267,13 @@ export class FirestoreTransport implements MessageTransport {
   private activeThreadId: string | null = null;
 
   private usersById = new Map<string, FirestoreUserDirectoryEntry>();
+  private contactsById = new Map<string, ContactEntry>();
   private latestThreads: ChatThread[] = [];
   private hasSyncedThreads = false;
   private pendingActiveThreadId: string | null = null;
 
   private unsubUsers: Unsubscribe | null = null;
+  private unsubContacts: Unsubscribe | null = null;
   private unsubThreads: Unsubscribe | null = null;
   private unsubMessages: Unsubscribe | null = null;
   private unsubTyping: Unsubscribe | null = null;
@@ -301,7 +306,24 @@ export class FirestoreTransport implements MessageTransport {
           this.usersById.set(u.uid, u);
         }
         this.callbacks.onDirectoryUsersSynced?.(users);
-        this.refreshThreadPresenceFromDirectory();
+        this.refreshThreadsFromDirectoryAndContacts();
+      },
+      (err) => {
+        this.callbacks.onNetworkStateChange?.('reconnecting', err.message);
+      }
+    );
+
+    this.unsubContacts = subscribeUserContacts(
+      session.userId,
+      (contacts) => {
+        this.contactsById.clear();
+        const record: Record<string, ContactEntry> = {};
+        for (const c of contacts) {
+          this.contactsById.set(c.contactUid, c);
+          record[c.contactUid] = c;
+        }
+        this.callbacks.onContactsSynced?.(record);
+        this.refreshThreadsFromDirectoryAndContacts();
       },
       (err) => {
         this.callbacks.onNetworkStateChange?.('reconnecting', err.message);
@@ -311,6 +333,7 @@ export class FirestoreTransport implements MessageTransport {
     this.unsubThreads = subscribeUserThreads(
       session.userId,
       () => this.usersById,
+      () => this.contactsById,
       (threads) => {
         this.hasSyncedThreads = true;
         this.latestThreads = threads;
@@ -332,10 +355,12 @@ export class FirestoreTransport implements MessageTransport {
 
   disconnect(): void {
     this.unsubUsers?.();
+    this.unsubContacts?.();
     this.unsubThreads?.();
     this.unsubMessages?.();
     this.unsubTyping?.();
     this.unsubUsers = null;
+    this.unsubContacts = null;
     this.unsubThreads = null;
     this.unsubMessages = null;
     this.unsubTyping = null;
@@ -343,6 +368,7 @@ export class FirestoreTransport implements MessageTransport {
     this.pendingActiveThreadId = null;
     this.hasSyncedThreads = false;
     this.latestThreads = [];
+    this.contactsById.clear();
   }
 
   setNetworkState(state: NetworkState): void {
@@ -454,21 +480,51 @@ export class FirestoreTransport implements MessageTransport {
     void deleteFirestoreMessage(threadId, messageId).catch(() => {});
   }
 
-  private refreshThreadPresenceFromDirectory(): void {
-    if (!this.session) return;
+  private refreshThreadsFromDirectoryAndContacts(): void {
+    if (!this.session || !this.hasSyncedThreads) return;
     const currentUid = this.session.userId;
-    for (const thread of this.latestThreads) {
-      if (thread.type !== 'private') continue;
-      const peerId = thread.participantIds?.find((id) => id !== currentUid);
-      if (!peerId) continue;
+    let changed = false;
+
+    const updatedThreads = this.latestThreads.map((thread) => {
+      if (thread.type !== 'private') return thread;
+      const peerId =
+        thread.peerUserId ??
+        thread.participantIds?.find((id) => id !== currentUid) ??
+        currentUid;
       const peer = this.usersById.get(peerId);
-      if (!peer) continue;
-      this.callbacks.onThreadPresenceChange(
-        thread.id,
-        peer.isOnline,
-        formatLastSeenStatus(peer.isOnline, peer.lastSeenAt, 'Offline'),
-        peer.lastSeenAt
-      );
+      const contactOverride = this.contactsById.get(peerId);
+      const baseTitle = peer?.displayName ?? thread.originalTitle ?? thread.title;
+      const nextTitle = contactOverride?.nickname || baseTitle;
+      const nextIsOnline = peer ? peer.isOnline : thread.isOnline;
+      const nextLastSeenAt = peer?.lastSeenAt ?? thread.lastSeenAt;
+      const nextLastSeenLabel = peer
+        ? formatLastSeenStatus(peer.isOnline, peer.lastSeenAt, 'Offline')
+        : thread.lastSeenLabel;
+
+      if (
+        thread.title !== nextTitle ||
+        thread.originalTitle !== baseTitle ||
+        thread.isOnline !== nextIsOnline ||
+        thread.lastSeenAt !== nextLastSeenAt ||
+        thread.lastSeenLabel !== nextLastSeenLabel
+      ) {
+        changed = true;
+        return {
+          ...thread,
+          title: nextTitle,
+          originalTitle: baseTitle,
+          peerUserId: peerId,
+          isOnline: nextIsOnline,
+          lastSeenAt: nextLastSeenAt,
+          lastSeenLabel: nextLastSeenLabel,
+        };
+      }
+      return thread;
+    });
+
+    if (changed) {
+      this.latestThreads = updatedThreads;
+      this.callbacks.onThreadsSynced?.(updatedThreads);
     }
   }
 }

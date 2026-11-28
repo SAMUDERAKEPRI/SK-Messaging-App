@@ -7,6 +7,7 @@ import {
   formatThreadTimestamp,
   getInitials,
   normalizePhoneNumber,
+  validateContactName,
   validateEmailInput,
   validateGroupTitle,
   validateOtpCode,
@@ -65,6 +66,11 @@ test('formatLastSeenStatus dan validateGroupTitle bekerja konsisten', () => {
   const okGroup = validateGroupTitle('  Tim   Liputan   Kepri  ');
   assert.equal(okGroup.valid, true);
   assert.equal(okGroup.cleaned, 'Tim Liputan Kepri');
+
+  assert.equal(validateContactName('   ').valid, false);
+  const okContact = validateContactName('  Nadia   Batam  ');
+  assert.equal(okContact.valid, true);
+  assert.equal(okContact.cleaned, 'Nadia Batam');
 });
 
 test('validateFirebaseServerConfig memvalidasi mode simulasi_lokal secara aman', () => {

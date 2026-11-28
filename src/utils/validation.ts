@@ -212,6 +212,22 @@ export function validateGroupTitle(rawTitle: string): {
   return { valid: true, cleaned };
 }
 
+export function validateContactName(rawName: string): {
+  valid: boolean;
+  cleaned: string;
+  error?: string;
+} {
+  const cleaned = rawName.trim().replace(/\s+/g, ' ').slice(0, 80);
+  if (cleaned.length < 1) {
+    return {
+      valid: false,
+      cleaned,
+      error: 'Nama kontak tidak boleh kosong.',
+    };
+  }
+  return { valid: true, cleaned };
+}
+
 export function deriveDisplayNameFromIdentity(
   method: 'phone' | 'email',
   identityValue: string

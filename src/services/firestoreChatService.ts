@@ -4,6 +4,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   orderBy,
@@ -24,6 +25,7 @@ import {
 import type {
   ChatMessage,
   ChatThread,
+  ContactEntry,
   MessageAttachment,
   MessageReactions,
   MessageStatus,
@@ -73,35 +75,54 @@ function mapChatDoc(
   id: string,
   data: DocumentData,
   currentUid: string,
-  usersById: Map<string, FirestoreUserDirectoryEntry>
+  usersById: Map<string, FirestoreUserDirectoryEntry>,
+  contactsById: Map<string, ContactEntry>
 ): ChatThread {
   const participantIds = Array.isArray(data.participantIds)
     ? data.participantIds.filter((item): item is string => typeof item === 'string')
     : [currentUid];
   const type = data.type === 'group' ? 'group' : 'private';
+  const createdBy =
+    typeof data.createdBy === 'string' && data.createdBy.trim()
+      ? data.createdBy.trim()
+      : undefined;
+  const ownerId =
+    typeof data.ownerId === 'string' && data.ownerId.trim()
+      ? data.ownerId.trim()
+      : undefined;
 
   let title = typeof data.title === 'string' ? data.title : 'Obrolan SK';
+  let originalTitle = title;
   let subtitle = typeof data.subtitle === 'string' ? data.subtitle : undefined;
   let avatarColor =
     typeof data.avatarColor === 'string' ? data.avatarColor : pickAvatarColor(id);
   let isOnline = false;
   let lastSeenAt: string | undefined;
+  let peerUserId: string | undefined;
   let lastSeenLabel =
     type === 'group' ? `${participantIds.length} anggota` : 'Offline';
 
   if (type === 'private') {
     const peerId = participantIds.find((uid) => uid !== currentUid) ?? currentUid;
+    peerUserId = peerId;
     const peer = usersById.get(peerId);
+    const contactOverride = contactsById.get(peerId);
     if (peer) {
-      title = peer.displayName;
+      originalTitle = peer.displayName;
+      title = contactOverride?.nickname || peer.displayName;
       subtitle = peer.bio || subtitle;
       avatarColor = peer.avatarColor || avatarColor;
       isOnline = peer.isOnline;
       lastSeenAt = peer.lastSeenAt;
       lastSeenLabel = formatLastSeenStatus(peer.isOnline, peer.lastSeenAt, 'Offline');
-    } else if (peerId === currentUid) {
-      isOnline = true;
-      lastSeenLabel = 'Catatan Pribadi · Online';
+    } else {
+      if (contactOverride?.nickname) {
+        title = contactOverride.nickname;
+      }
+      if (peerId === currentUid) {
+        isOnline = true;
+        lastSeenLabel = 'Catatan Pribadi · Online';
+      }
     }
   } else {
     const onlineMembers = participantIds.filter((uid) => usersById.get(uid)?.isOnline).length;
@@ -111,13 +132,19 @@ function mapChatDoc(
         : `${participantIds.length} anggota`;
   }
 
+  const creatorUid = createdBy ?? ownerId;
+
   return {
     id,
     type,
     title,
+    originalTitle,
     subtitle,
     participantCount: participantIds.length,
     participantIds,
+    createdBy,
+    ownerId,
+    peerUserId,
     avatarColor,
     isOnline,
     isTyping: false,
@@ -133,6 +160,9 @@ function mapChatDoc(
         avatarColor: u?.avatarColor,
         isOnline: u?.isOnline,
         lastSeenAt: u?.lastSeenAt,
+        ...(type === 'group'
+          ? { role: creatorUid && uid === creatorUid ? 'owner' : 'member' }
+          : {}),
       };
     }),
   };
@@ -242,9 +272,52 @@ export function subscribeDirectoryUsers(
   );
 }
 
+export function subscribeUserContacts(
+  currentUid: string,
+  onContacts: (contacts: ContactEntry[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const { db } = requireFirebaseServices();
+  const path = `users/${currentUid}/contacts`;
+  return onSnapshot(
+    collection(db, 'users', currentUid, 'contacts'),
+    (snapshot) => {
+      const contacts: ContactEntry[] = [];
+      for (const docSnap of snapshot.docs) {
+        const d = docSnap.data();
+        const nickname = typeof d.nickname === 'string' ? d.nickname.trim() : '';
+        if (!nickname) continue;
+        contacts.push({
+          contactUid:
+            typeof d.contactUid === 'string' && d.contactUid ? d.contactUid : docSnap.id,
+          nickname,
+          originalName:
+            typeof d.originalName === 'string' && d.originalName.trim()
+              ? d.originalName.trim()
+              : undefined,
+          phoneNumber:
+            typeof d.phoneNumber === 'string' && d.phoneNumber.trim()
+              ? d.phoneNumber.trim()
+              : undefined,
+          updatedAt: toIsoString(d.updatedAt),
+        });
+      }
+      onContacts(contacts);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
 export function subscribeUserThreads(
   currentUid: string,
   getUsersMap: () => Map<string, FirestoreUserDirectoryEntry>,
+  getContactsMap: () => Map<string, ContactEntry>,
   onThreads: (threads: ChatThread[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
@@ -269,8 +342,11 @@ export function subscribeUserThreads(
       fallbackQuery,
       (snapshot) => {
         const usersById = getUsersMap();
+        const contactsById = getContactsMap();
         const threads = snapshot.docs
-          .map((docSnap) => mapChatDoc(docSnap.id, docSnap.data(), currentUid, usersById))
+          .map((docSnap) =>
+            mapChatDoc(docSnap.id, docSnap.data(), currentUid, usersById, contactsById)
+          )
           .sort((a, b) => b.lastMessageAt - a.lastMessageAt);
         onThreads(threads);
       },
@@ -288,8 +364,9 @@ export function subscribeUserThreads(
     indexedQuery,
     (snapshot) => {
       const usersById = getUsersMap();
+      const contactsById = getContactsMap();
       const threads = snapshot.docs.map((docSnap) =>
-        mapChatDoc(docSnap.id, docSnap.data(), currentUid, usersById)
+        mapChatDoc(docSnap.id, docSnap.data(), currentUid, usersById, contactsById)
       );
       onThreads(threads);
     },
@@ -652,5 +729,152 @@ export async function ensureStarterFirestoreThread(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, chatsPath);
+  }
+}
+
+export async function upsertFirestoreContact(
+  currentUid: string,
+  params: {
+    contactUid: string;
+    nickname: string;
+    originalName?: string;
+    phoneNumber?: string;
+  }
+): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const path = `users/${currentUid}/contacts/${params.contactUid}`;
+  const contactRef = doc(db, 'users', currentUid, 'contacts', params.contactUid);
+  const cleanedNickname = params.nickname.trim().replace(/\s+/g, ' ').slice(0, 80);
+  if (!cleanedNickname) {
+    throw new Error('Nama kontak tidak boleh kosong.');
+  }
+
+  try {
+    const existingSnap = await getDoc(contactRef);
+    const optionalFields: Record<string, unknown> = {};
+    if (params.originalName && params.originalName.trim()) {
+      optionalFields.originalName = params.originalName.trim().slice(0, 80);
+    }
+    if (params.phoneNumber && params.phoneNumber.trim()) {
+      optionalFields.phoneNumber = params.phoneNumber.trim().slice(0, 24);
+    }
+
+    if (existingSnap.exists()) {
+      await updateDoc(contactRef, {
+        nickname: cleanedNickname,
+        ...optionalFields,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(contactRef, {
+        contactUid: params.contactUid,
+        nickname: cleanedNickname,
+        ...optionalFields,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteFirestoreContactEntry(
+  currentUid: string,
+  contactUid: string
+): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const path = `users/${currentUid}/contacts/${contactUid}`;
+  try {
+    await deleteDoc(doc(db, 'users', currentUid, 'contacts', contactUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+async function deleteSubcollectionDocs(
+  chatId: string,
+  subcollectionName: 'messages' | 'typing'
+): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const snap = await getDocs(collection(db, 'chats', chatId, subcollectionName));
+  const refs = snap.docs.map((d) => d.ref);
+  const chunkSize = 20;
+  for (let i = 0; i < refs.length; i += chunkSize) {
+    await Promise.all(refs.slice(i, i + chunkSize).map((ref) => deleteDoc(ref)));
+  }
+}
+
+export async function deleteFirestoreChatThread(chatId: string): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const path = `chats/${chatId}`;
+  try {
+    await deleteSubcollectionDocs(chatId, 'messages');
+    await deleteSubcollectionDocs(chatId, 'typing');
+    await deleteDoc(doc(db, 'chats', chatId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteFirestoreContactAndChat(
+  currentUid: string,
+  contactUid: string,
+  knownThreadId?: string
+): Promise<string[]> {
+  const { db } = requireFirebaseServices();
+  const deletedThreadIds: string[] = [];
+
+  await deleteFirestoreContactEntry(currentUid, contactUid);
+
+  if (knownThreadId) {
+    await deleteFirestoreChatThread(knownThreadId);
+    deletedThreadIds.push(knownThreadId);
+    return deletedThreadIds;
+  }
+
+  const path = 'chats';
+  try {
+    const q = query(
+      collection(db, path),
+      where('participantIds', 'array-contains', currentUid)
+    );
+    const snap = await getDocs(q);
+    for (const d of snap.docs) {
+      const data = d.data();
+      if (data.type !== 'private') continue;
+      const ids = Array.isArray(data.participantIds) ? data.participantIds : [];
+      const matchesPeer =
+        contactUid === currentUid
+          ? ids.length === 1 && ids[0] === currentUid
+          : ids.includes(contactUid);
+      if (matchesPeer) {
+        await deleteFirestoreChatThread(d.id);
+        deletedThreadIds.push(d.id);
+      }
+    }
+    return deletedThreadIds;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function renameGroupFirestoreThread(
+  chatId: string,
+  newTitle: string
+): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const cleaned = newTitle.trim().replace(/\s+/g, ' ').slice(0, 80);
+  if (cleaned.length < 2) {
+    throw new Error('Nama grup wajib diisi minimal 2 karakter.');
+  }
+  const path = `chats/${chatId}`;
+  try {
+    await updateDoc(doc(db, 'chats', chatId), {
+      title: cleaned,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

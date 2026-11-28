@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyContactNicknamesToThreads,
   canAdvanceMessageStatus,
+  canDeleteGroupThread,
   countGroupThreads,
   countTotalUnread,
   deleteMessageSafely,
   filterAndSortThreads,
   getMessagePreviewSummary,
   getQueuedOutboxMessages,
+  removeThreadAndMessagesSafely,
+  renameGroupThreadSafely,
   toggleMessageReaction,
   upsertMessageSafely,
 } from './messagingLogic';
@@ -148,5 +152,134 @@ test('toggleMessageReaction, deleteMessageSafely, dan getMessagePreviewSummary b
   assert.equal(
     getMessagePreviewSummary({ ...photoMsg, text: 'Kondisi dermaga' }, 'other'),
     'Foto · Kondisi dermaga'
+  );
+});
+
+test('applyContactNicknamesToThreads, renameGroupThreadSafely, dan removeThreadAndMessagesSafely bekerja konsisten', () => {
+  const renamedContacts = applyContactNicknamesToThreads(sampleThreads, {
+    t1: {
+      contactUid: 't1',
+      nickname: 'Nadia Batam',
+      originalName: 'Nadia Kusuma',
+    },
+  });
+  assert.equal(renamedContacts[0]?.title, 'Nadia Batam');
+  assert.equal(renamedContacts[0]?.originalTitle, 'Nadia Kusuma');
+  assert.equal(renamedContacts[1]?.title, 'Tim Produk SK');
+
+  const restoredContacts = applyContactNicknamesToThreads(renamedContacts, {});
+  assert.equal(restoredContacts[0]?.title, 'Nadia Kusuma');
+
+  const renamedGroup = renameGroupThreadSafely(
+    sampleThreads,
+    't2',
+    '  Redaksi   Kepri Utama  '
+  );
+  assert.equal(renamedGroup[1]?.title, 'Redaksi Kepri Utama');
+
+  const afterRemove = removeThreadAndMessagesSafely(
+    sampleThreads,
+    sampleMessages,
+    't1',
+    't1'
+  );
+  assert.equal(afterRemove.threads.length, 1);
+  assert.equal(afterRemove.threads[0]?.id, 't2');
+  assert.equal(afterRemove.messages.length, 1);
+  assert.equal(afterRemove.messages[0]?.threadId, 't2');
+  assert.equal(afterRemove.activeThreadId, 't2');
+});
+
+test('canDeleteGroupThread hanya mengizinkan pembuat grup atau admin berstatus active', () => {
+  const groupWithCreator: ChatThread = {
+    ...sampleThreads[1],
+    createdBy: 'usr-creator',
+  };
+  const groupWithOwnerOnly: ChatThread = {
+    ...sampleThreads[1],
+    createdBy: undefined,
+    ownerId: 'usr-owner',
+  };
+  const legacyGroupWithoutCreator: ChatThread = {
+    ...sampleThreads[1],
+    createdBy: undefined,
+    ownerId: undefined,
+  };
+
+  assert.equal(
+    canDeleteGroupThread(groupWithCreator, {
+      uid: 'usr-creator',
+      role: 'member',
+      status: 'active',
+    }),
+    true
+  );
+  assert.equal(
+    canDeleteGroupThread(groupWithOwnerOnly, {
+      uid: 'usr-owner',
+      role: 'member',
+      status: 'active',
+    }),
+    true
+  );
+  assert.equal(
+    canDeleteGroupThread(groupWithCreator, {
+      uid: 'usr-admin',
+      role: 'admin',
+      status: 'active',
+    }),
+    true
+  );
+  assert.equal(
+    canDeleteGroupThread(legacyGroupWithoutCreator, {
+      uid: 'usr-admin',
+      role: 'admin',
+      status: 'active',
+    }),
+    true
+  );
+
+  // Anggota biasa tidak boleh menghapus grup milik orang lain ataupun grup lama tanpa createdBy/ownerId
+  assert.equal(
+    canDeleteGroupThread(groupWithCreator, {
+      uid: 'usr-member',
+      role: 'member',
+      status: 'active',
+    }),
+    false
+  );
+  assert.equal(
+    canDeleteGroupThread(legacyGroupWithoutCreator, {
+      uid: 'usr-member',
+      role: 'member',
+      status: 'active',
+    }),
+    false
+  );
+
+  // Akun pending/suspended atau obrolan privat tidak boleh lolos
+  assert.equal(
+    canDeleteGroupThread(groupWithCreator, {
+      uid: 'usr-creator',
+      role: 'member',
+      status: 'pending',
+    }),
+    false
+  );
+  assert.equal(
+    canDeleteGroupThread(groupWithCreator, {
+      uid: 'usr-admin',
+      role: 'admin',
+      status: 'suspended',
+    }),
+    false
+  );
+  assert.equal(
+    canDeleteGroupThread(sampleThreads[0], {
+      uid: 'usr-admin',
+      role: 'admin',
+      status: 'active',
+    }),
+    false
   );
 });
