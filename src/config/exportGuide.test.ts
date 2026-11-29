@@ -42,7 +42,7 @@ test('koleksi Firestore dan langkah deploy memuat seluruh target wajib', () => {
   assert.equal(DEPLOY_STEPS.length, 4);
 
   const markdown = formatExportGuideMarkdown();
-  assert.ok(markdown.includes('Oleh PT Media Samudera Kepri'));
+  assert.ok(markdown.includes('SMessaging — Global Connection'));
   assert.ok(markdown.includes('com-samuderakepri'));
   assert.ok(markdown.includes('firebase.json'));
   assert.ok(markdown.includes('firestore.rules'));

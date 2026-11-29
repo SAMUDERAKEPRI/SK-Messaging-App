@@ -77,53 +77,65 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
    * See https://goo.gl/S9QRab
    */
   workbox.precacheAndRoute([{
-    "url": "pwa-maskable-512x512.png",
-    "revision": "162ec437f8ce82268a005b5b0957d33f"
-  }, {
-    "url": "pwa-512x512.png",
-    "revision": "27f4aaf44d4633ff74bd12c3a460fb70"
-  }, {
-    "url": "pwa-192x192.png",
-    "revision": "a851780c5162a1b96c640249b506b962"
+    "url": "og-image.png",
+    "revision": "b87c8de1be888c28b99dfe337804c1d6"
   }, {
     "url": "index.html",
-    "revision": "bd7ee9766a989a4834da8dd0b4ff8f3f"
+    "revision": "a8a1a0471a6cd0402a19fb5c23fdce14"
   }, {
-    "url": "icon.svg",
-    "revision": "c22f36e7ec105c43c48e296441a053a9"
+    "url": "icon-512.png",
+    "revision": "35f7fbfed751dc34a4125f085350cadb"
+  }, {
+    "url": "icon-192.png",
+    "revision": "9ec9fb983481f536cf9605837cd685c3"
+  }, {
+    "url": "favicon.ico",
+    "revision": "39f2d83c89a5ad5d74d08b1ca42285d4"
+  }, {
+    "url": "favicon-32x32.png",
+    "revision": "29231980b4987f5caa8e74eb3fe4fcfd"
+  }, {
+    "url": "favicon-16x16.png",
+    "revision": "16b4e01aafaa2a6089019ee34fd56eab"
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "b63495c1506b44db61d9fe8d934a0356"
+    "revision": "2543dfb9e0e7d9bae282db52e5faaf5e"
   }, {
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/web-BLH11X0k.js",
+    "url": "assets/web-DwBMY3rg.js",
     "revision": null
   }, {
-    "url": "assets/index-b7N_8ujl.css",
+    "url": "assets/index-CPm0K4tX.css",
     "revision": null
   }, {
-    "url": "assets/index-DKcfrP5G.js",
+    "url": "assets/index-BslmKH1n.js",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "b63495c1506b44db61d9fe8d934a0356"
+    "revision": "2543dfb9e0e7d9bae282db52e5faaf5e"
   }, {
-    "url": "icon.svg",
-    "revision": "c22f36e7ec105c43c48e296441a053a9"
+    "url": "favicon-16x16.png",
+    "revision": "16b4e01aafaa2a6089019ee34fd56eab"
   }, {
-    "url": "pwa-192x192.png",
-    "revision": "a851780c5162a1b96c640249b506b962"
+    "url": "favicon-32x32.png",
+    "revision": "29231980b4987f5caa8e74eb3fe4fcfd"
   }, {
-    "url": "pwa-512x512.png",
-    "revision": "27f4aaf44d4633ff74bd12c3a460fb70"
+    "url": "favicon.ico",
+    "revision": "39f2d83c89a5ad5d74d08b1ca42285d4"
   }, {
-    "url": "pwa-maskable-512x512.png",
-    "revision": "162ec437f8ce82268a005b5b0957d33f"
+    "url": "icon-192.png",
+    "revision": "9ec9fb983481f536cf9605837cd685c3"
+  }, {
+    "url": "icon-512.png",
+    "revision": "35f7fbfed751dc34a4125f085350cadb"
+  }, {
+    "url": "og-image.png",
+    "revision": "b87c8de1be888c28b99dfe337804c1d6"
   }, {
     "url": "manifest.webmanifest",
-    "revision": "04f0444e776ab1378071fece091ce1af"
+    "revision": "af3eba90f5dd3b3c9ab754452a0c353c"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {

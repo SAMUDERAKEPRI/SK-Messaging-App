@@ -43,7 +43,6 @@ import {
 } from '../utils/validation';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface ChatSidebarProps {
   profile: UserProfile;
@@ -98,7 +97,7 @@ function SidebarStatusIcon({ status }: { status: MessageStatus }) {
     case 'sending':
       return (
         <Loader2
-          className="h-3.5 w-3.5 shrink-0 animate-spin text-[#0B4F8A]"
+          className="h-3.5 w-3.5 shrink-0 animate-spin text-[#0099E5]"
           aria-hidden="true"
         />
       );
@@ -110,7 +109,7 @@ function SidebarStatusIcon({ status }: { status: MessageStatus }) {
       );
     case 'read':
       return (
-        <CheckCheck className="h-3.5 w-3.5 shrink-0 text-[#0D9488]" aria-hidden="true" />
+        <CheckCheck className="h-3.5 w-3.5 shrink-0 text-[#00B4F0]" aria-hidden="true" />
       );
   }
 }
@@ -172,7 +171,7 @@ export function ChatSidebar({
         const existingThread = privateThreadByPeer.get(peer.uid);
         const subtitle = hasCustomNickname
           ? `Asli: ${peer.displayName}`
-          : peer.phoneNumber || peer.bio || (peer.isOnline ? 'Online' : 'Anggota SK');
+          : peer.phoneNumber || peer.bio || (peer.isOnline ? 'Online' : 'Anggota SMessaging');
 
         list.push({
           contactKey: peer.uid,
@@ -303,14 +302,13 @@ export function ChatSidebar({
       aria-label="Daftar obrolan dan kontak"
       className="relative flex h-full w-full flex-col overflow-x-hidden border-r border-slate-200 bg-white"
     >
-      {/* Header bersih bergaya referensi: hanya tulisan samuderakepri + ikon aksi */}
+      {/* Header bersih: ikon maskot + wordmark SMessaging + ikon aksi */}
       <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
         <div className="min-w-0">
-          <BrandWordmark size="md" />
+          <BrandWordmark size="sm" showMark showTagline />
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <PWAInstallButton variant="header" />
           <button
             type="button"
             onClick={() => setSidebarTab((prev) => (prev === 'contacts' ? 'chats' : 'contacts'))}
@@ -318,8 +316,8 @@ export function ChatSidebar({
             title="Daftar Kontak"
             className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
               sidebarTab === 'contacts'
-                ? 'bg-[#E0F2FE] text-[#083B6B]'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-[#083B6B]'
+                ? 'bg-[#E0F2FE] text-[#0A2540]'
+                : 'text-[#52667A] hover:bg-sky-50 hover:text-[#0A2540]'
             }`}
           >
             <BookUser className="h-4.5 w-4.5" aria-hidden="true" />
@@ -328,9 +326,9 @@ export function ChatSidebar({
             <button
               type="button"
               onClick={onOpenAdmin}
-              aria-label="Buka Panel Admin Redaksi"
-              title="Panel Admin Redaksi"
-              className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#083B6B] transition-colors hover:bg-sky-50"
+              aria-label="Buka Panel Admin Pengelola"
+              title="Panel Admin Pengelola"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#0A2540] transition-colors hover:bg-sky-50"
             >
               <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
               {pendingCount > 0 && (
@@ -345,7 +343,7 @@ export function ChatSidebar({
             onClick={onOpenSettings}
             aria-label="Pengaturan dan profil"
             title="Pengaturan & Profil"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-[#083B6B]"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0A2540]"
           >
             <Settings className="h-4.5 w-4.5" aria-hidden="true" />
           </button>
@@ -353,10 +351,10 @@ export function ChatSidebar({
       </div>
 
       {/* Bilah pencarian kapsul + chip filter atau judul daftar kontak */}
-      <div className="space-y-2.5 border-b border-slate-100 px-4 pt-1 pb-3">
+      <div className="space-y-2.5 border-b border-sky-100 px-4 pt-1 pb-3">
         <div className="relative">
           <Search
-            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#52667A]"
             aria-hidden="true"
           />
           <label htmlFor="chat-search-input" className="sr-only">
@@ -371,17 +369,17 @@ export function ChatSidebar({
             onChange={(e) => onChangeSearch(e.target.value)}
             placeholder={
               sidebarTab === 'contacts'
-                ? 'Cari kontak di samuderakepri...'
-                : 'Cari di samuderakepri...'
+                ? 'Cari kontak di SMessaging...'
+                : 'Cari di SMessaging...'
             }
-            className="min-h-[42px] w-full rounded-full bg-slate-100/90 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/25"
+            className="min-h-[42px] w-full rounded-full bg-[#F4FAFF] pr-10 pl-10 text-sm text-[#0A2540] ring-1 ring-sky-200/70 placeholder:text-[#52667A]/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/35"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onChangeSearch('')}
               aria-label="Hapus pencarian"
-              className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+              className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-sky-100 hover:text-[#0A2540]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -405,15 +403,15 @@ export function ChatSidebar({
                   onClick={() => onChangeFilter(chip.key)}
                   className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors tabular-nums whitespace-nowrap ${
                     active
-                      ? 'border-[#BAE6FD] bg-[#E0F2FE] text-[#083B6B]'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'border-[#BAE6FD] bg-[#E0F2FE] text-[#0A2540]'
+                      : 'border-slate-200 bg-white text-[#52667A] hover:bg-sky-50/50 hover:text-[#0A2540]'
                   }`}
                 >
                   <span>{chip.label}</span>
                   {chip.count > 0 && (
                     <span
                       className={`text-[11px] font-bold ${
-                        active ? 'text-[#0B4F8A]' : 'text-slate-400'
+                        active ? 'text-[#0088CC]' : 'text-slate-400'
                       }`}
                     >
                       {chip.count}
@@ -425,15 +423,15 @@ export function ChatSidebar({
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2 pt-0.5">
-            <p className="text-xs font-bold text-[#083B6B]">
+            <p className="text-xs font-bold text-[#0A2540]">
               Daftar Kontak ({resolvedContacts.length})
             </p>
             <button
               type="button"
               onClick={onOpenNewChat}
-              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#BAE6FD] bg-[#E0F2FE]/70 px-3 py-1 text-xs font-semibold text-[#083B6B] transition-colors hover:bg-[#E0F2FE]"
+              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#BAE6FD] bg-[#E0F2FE]/70 px-3 py-1 text-xs font-semibold text-[#0A2540] transition-colors hover:bg-[#E0F2FE]"
             >
-              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <UserPlus className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
               <span>Obrolan Baru</span>
             </button>
           </div>
@@ -445,13 +443,13 @@ export function ChatSidebar({
         {sidebarTab === 'contacts' ? (
           resolvedContacts.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E0F2FE] text-[#0B4F8A]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E0F2FE] text-[#0099E5]">
                 <BookUser className="h-5 w-5" aria-hidden="true" />
               </div>
-              <p className="mt-3 text-sm font-semibold text-slate-800">
+              <p className="mt-3 text-sm font-semibold text-[#0A2540]">
                 {searchQuery ? 'Kontak tidak ditemukan' : 'Belum ada kontak tersedia'}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-[#52667A]">
                 {searchQuery
                   ? 'Coba kata kunci nama atau nomor telepon lain.'
                   : 'Tambahkan kontak atau mulai obrolan baru dengan menekan tombol di bawah.'}
@@ -459,7 +457,7 @@ export function ChatSidebar({
               <button
                 type="button"
                 onClick={searchQuery ? () => onChangeSearch('') : onOpenNewChat}
-                className="mt-4 min-h-[38px] rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#0B4F8A] hover:bg-sky-50"
+                className="mt-4 min-h-[38px] rounded-full border border-sky-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#0099E5] hover:bg-sky-50"
               >
                 {searchQuery ? 'Reset Pencarian' : 'Mulai Obrolan Baru'}
               </button>
@@ -488,7 +486,7 @@ export function ChatSidebar({
                         >
                           <label
                             htmlFor={`sidebar-edit-contact-${row.contactKey}`}
-                            className="block text-[11px] font-semibold text-[#083B6B]"
+                            className="block text-[11px] font-semibold text-[#0A2540]"
                           >
                             Edit Nama Kontak ({row.originalName})
                           </label>
@@ -500,7 +498,7 @@ export function ChatSidebar({
                             value={editingName}
                             onChange={(e) => setEditingName(e.target.value)}
                             disabled={isSavingContact}
-                            className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                            className="min-h-[38px] w-full rounded-xl border border-sky-200 bg-white px-3 text-xs text-[#0A2540] focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
                           />
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             {row.hasCustomNickname ? (
@@ -528,7 +526,7 @@ export function ChatSidebar({
                               <button
                                 type="submit"
                                 disabled={isSavingContact}
-                                className="min-h-[32px] rounded-lg bg-[#0B4F8A] px-3 text-xs font-semibold text-white hover:bg-[#083B6B] disabled:opacity-60"
+                                className="btn-sk-primary min-h-[32px] rounded-lg px-3 text-xs font-semibold text-white disabled:opacity-60"
                               >
                                 {isSavingContact ? 'Menyimpan...' : 'Simpan'}
                               </button>
@@ -571,7 +569,7 @@ export function ChatSidebar({
                           onClick={() => beginEditContact(row)}
                           aria-label={`Edit nama kontak ${row.displayName}`}
                           title="Edit Nama Kontak"
-                          className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-sky-50 hover:text-[#0B4F8A]"
+                          className="flex h-9 w-9 items-center justify-center rounded-xl text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
                         >
                           <Pencil className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -586,7 +584,7 @@ export function ChatSidebar({
                           }
                           aria-label={`Hapus kontak ${row.displayName}`}
                           title="Hapus Kontak"
-                          className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                          className="flex h-9 w-9 items-center justify-center rounded-xl text-[#52667A] transition-colors hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -599,13 +597,13 @@ export function ChatSidebar({
           )
         ) : filteredThreads.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E0F2FE] text-[#0B4F8A]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E0F2FE] text-[#0099E5]">
               <MessageSquarePlus className="h-5 w-5" aria-hidden="true" />
             </div>
-            <p className="mt-3 text-sm font-semibold text-slate-800">
+            <p className="mt-3 text-sm font-semibold text-[#0A2540]">
               Tidak ada percakapan ditemukan
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#52667A]">
               {filter === 'unread'
                 ? 'Semua pesan telah Anda baca.'
                 : filter === 'group'
@@ -619,7 +617,7 @@ export function ChatSidebar({
                   onChangeSearch('');
                   onChangeFilter('all');
                 }}
-                className="mt-4 min-h-[38px] rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#0B4F8A] hover:bg-sky-50"
+                className="mt-4 min-h-[38px] rounded-full border border-sky-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#0099E5] hover:bg-sky-50"
               >
                 Tampilkan Semua Obrolan
               </button>
@@ -665,18 +663,18 @@ export function ChatSidebar({
                         <div className="flex min-w-0 items-center gap-1.5">
                           {thread.type === 'group' && (
                             <Users
-                              className="h-3.5 w-3.5 shrink-0 text-[#0B4F8A]/70"
+                              className="h-3.5 w-3.5 shrink-0 text-[#0099E5]"
                               aria-hidden="true"
                             />
                           )}
-                          <span className="truncate text-sm font-semibold text-slate-900">
+                          <span className="truncate text-sm font-semibold text-[#0A2540]">
                             {thread.title}
                           </span>
                         </div>
                         <span
                           title={formatFullDateTime(thread.lastMessageAt)}
                           className={`shrink-0 text-[11px] font-medium tabular-nums ${
-                            thread.unreadCount > 0 ? 'text-[#0B4F8A]' : 'text-slate-400'
+                            thread.unreadCount > 0 ? 'text-[#0099E5]' : 'text-slate-400'
                           }`}
                         >
                           {formatThreadTimestamp(thread.lastMessageAt, now)}
@@ -697,10 +695,10 @@ export function ChatSidebar({
                           <p
                             className={`truncate text-xs ${
                               thread.isTyping
-                                ? 'font-semibold text-[#0D9488]'
+                                ? 'font-semibold text-[#0099E5]'
                                 : thread.unreadCount > 0
-                                  ? 'font-medium text-slate-800'
-                                  : 'text-slate-500'
+                                  ? 'font-medium text-[#0A2540]'
+                                  : 'text-[#52667A]'
                             }`}
                           >
                             {previewText}
@@ -710,7 +708,7 @@ export function ChatSidebar({
                         {thread.unreadCount > 0 && (
                           <span
                             aria-label={`${thread.unreadCount} pesan belum dibaca`}
-                            className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#0B4F8A] px-1.5 text-[11px] font-semibold text-white tabular-nums"
+                            className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#00B4F0] px-1.5 text-[11px] font-semibold text-white tabular-nums"
                           >
                             {thread.unreadCount}
                           </span>
@@ -731,15 +729,15 @@ export function ChatSidebar({
         onClick={onOpenNewChat}
         aria-label="Mulai obrolan baru atau buat grup"
         title="Mulai Obrolan Baru / Buat Grup"
-        className="absolute right-4 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-20 flex h-13 w-13 items-center justify-center rounded-2xl bg-[#0B4F8A] text-white shadow-lg shadow-[#083B6B]/25 transition-transform duration-150 hover:scale-[1.03] hover:bg-[#083B6B] active:scale-[0.97] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A] focus:ring-offset-2"
+        className="btn-sk-primary absolute right-4 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-20 flex h-13 w-13 items-center justify-center rounded-2xl text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.4)] transition-transform duration-150 active:scale-[0.97] focus:outline-none focus:ring-2 focus:ring-[#00B4F0] focus:ring-offset-2"
       >
         <MessageSquarePlus className="h-5.5 w-5.5" aria-hidden="true" />
       </button>
 
       {/* Bilah navigasi bawah 4-tab: Obrolan, Grup, Kontak, Profil */}
       <nav
-        aria-label="Navigasi utama samuderakepri"
-        className="grid min-h-[3.5rem] shrink-0 grid-cols-4 border-t border-slate-200 bg-white px-1.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+        aria-label="Navigasi utama SMessaging"
+        className="grid min-h-[3.5rem] shrink-0 grid-cols-4 border-t border-sky-100 bg-white px-1.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
       >
         <button
           type="button"
@@ -749,14 +747,14 @@ export function ChatSidebar({
           }}
           className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
             sidebarTab === 'chats' && filter !== 'group'
-              ? 'text-[#083B6B]'
-              : 'text-slate-500 hover:text-slate-800'
+              ? 'text-[#0A2540]'
+              : 'text-[#52667A] hover:text-[#0A2540]'
           }`}
         >
           <span
             className={`flex h-7 w-11 items-center justify-center rounded-full ${
               sidebarTab === 'chats' && filter !== 'group'
-                ? 'bg-[#E0F2FE] text-[#0B4F8A]'
+                ? 'bg-[#E0F2FE] text-[#0099E5]'
                 : ''
             }`}
           >
@@ -773,14 +771,14 @@ export function ChatSidebar({
           }}
           className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
             sidebarTab === 'chats' && filter === 'group'
-              ? 'text-[#083B6B]'
-              : 'text-slate-500 hover:text-slate-800'
+              ? 'text-[#0A2540]'
+              : 'text-[#52667A] hover:text-[#0A2540]'
           }`}
         >
           <span
             className={`flex h-7 w-11 items-center justify-center rounded-full ${
               sidebarTab === 'chats' && filter === 'group'
-                ? 'bg-[#E0F2FE] text-[#0B4F8A]'
+                ? 'bg-[#E0F2FE] text-[#0099E5]'
                 : ''
             }`}
           >
@@ -795,13 +793,13 @@ export function ChatSidebar({
           aria-current={sidebarTab === 'contacts' ? 'page' : undefined}
           className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
             sidebarTab === 'contacts'
-              ? 'text-[#083B6B]'
-              : 'text-slate-500 hover:text-slate-800'
+              ? 'text-[#0A2540]'
+              : 'text-[#52667A] hover:text-[#0A2540]'
           }`}
         >
           <span
             className={`flex h-7 w-11 items-center justify-center rounded-full ${
-              sidebarTab === 'contacts' ? 'bg-[#E0F2FE] text-[#0B4F8A]' : ''
+              sidebarTab === 'contacts' ? 'bg-[#E0F2FE] text-[#0099E5]' : ''
             }`}
           >
             <BookUser className="h-4 w-4" aria-hidden="true" />
@@ -812,7 +810,7 @@ export function ChatSidebar({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-slate-500 transition-colors hover:text-[#083B6B]"
+          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-[#52667A] transition-colors hover:text-[#0A2540]"
         >
           <span className="flex h-7 w-11 items-center justify-center rounded-full">
             <Settings className="h-4 w-4" aria-hidden="true" />

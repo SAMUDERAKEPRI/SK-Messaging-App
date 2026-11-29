@@ -18,9 +18,11 @@ export const DEFAULT_USER_PREFERENCES: UserAppPreferences = {
   notificationsAndSound: true,
   showOnlineStatus: true,
   dataSaverMode: false,
+  language: 'id',
 };
 
-const STORAGE_KEY = 'sk_chat_v3';
+export const STORAGE_KEY = 'smessaging_chat_v1';
+const LEGACY_STORAGE_KEYS = ['sk_chat_v3', 'sk_chat_v2', 'sk_chat_v1'] as const;
 const STATE_VERSION = 3;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -37,6 +39,7 @@ function sanitizePreferences(raw: unknown): UserAppPreferences {
     notificationsAndSound: raw.notificationsAndSound !== false,
     showOnlineStatus: raw.showOnlineStatus !== false,
     dataSaverMode: raw.dataSaverMode === true,
+    language: raw.language === 'en' ? 'en' : 'id',
   };
 }
 
@@ -85,11 +88,11 @@ function sanitizeProfile(raw: unknown): UserProfile | null {
     raw.status === 'active' || raw.status === 'suspended' ? raw.status : 'pending';
   return {
     id: raw.id,
-    displayName: raw.displayName.slice(0, 80) || 'Pengguna SK',
+    displayName: raw.displayName.slice(0, 80) || 'Pengguna SMessaging',
     bio: typeof raw.bio === 'string' ? raw.bio.slice(0, 160) : '',
     phoneNumber: typeof raw.phoneNumber === 'string' ? raw.phoneNumber : undefined,
     email: typeof raw.email === 'string' ? raw.email : undefined,
-    avatarColor: typeof raw.avatarColor === 'string' ? raw.avatarColor : 'bg-[#0B4F8A] text-white',
+    avatarColor: typeof raw.avatarColor === 'string' ? raw.avatarColor : 'bg-[#0A2540] text-white',
     role,
     status,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
@@ -264,13 +267,27 @@ export interface SaveStateResult {
 }
 
 /**
- * ChatRepository mengelola persistensi state lokal pada kunci sk_chat_v3 dengan validasi aman.
+ * ChatRepository mengelola persistensi state lokal pada kunci smessaging_chat_v1
+ * dengan migrasi otomatis dari kunci lama (sk_chat_v3) dan sanitasi aman.
  */
 export class ChatRepository {
   loadState(): PersistedMessagingState {
     const seed = createSeedData();
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      let raw = window.localStorage.getItem(STORAGE_KEY);
+      let migratedFromKey: string | null = null;
+
+      if (!raw) {
+        for (const legacyKey of LEGACY_STORAGE_KEYS) {
+          const legacyRaw = window.localStorage.getItem(legacyKey);
+          if (legacyRaw) {
+            raw = legacyRaw;
+            migratedFromKey = legacyKey;
+            break;
+          }
+        }
+      }
+
       if (!raw) {
         return {
           version: STATE_VERSION,
@@ -302,7 +319,7 @@ export class ChatRepository {
           ? parsed.activeThreadId
           : threads[0]?.id ?? null;
 
-      return {
+      const hydratedState: PersistedMessagingState = {
         version: STATE_VERSION,
         session,
         profile,
@@ -316,6 +333,19 @@ export class ChatRepository {
         serverConfig: sanitizeServerConfig(parsed.serverConfig),
         preferences: sanitizePreferences(parsed.preferences),
       };
+
+      if (migratedFromKey) {
+        this.saveStateWithReport(hydratedState);
+        for (const legacyKey of LEGACY_STORAGE_KEYS) {
+          try {
+            window.localStorage.removeItem(legacyKey);
+          } catch {
+            // Abaikan kegagalan hapus kunci lama.
+          }
+        }
+      }
+
+      return hydratedState;
     } catch {
       return {
         version: STATE_VERSION,
@@ -382,6 +412,9 @@ export class ChatRepository {
   clearAll(): PersistedMessagingState {
     try {
       window.localStorage.removeItem(STORAGE_KEY);
+      for (const legacyKey of LEGACY_STORAGE_KEYS) {
+        window.localStorage.removeItem(legacyKey);
+      }
     } catch {
       // Abaikan kegagalan storage mode privat.
     }

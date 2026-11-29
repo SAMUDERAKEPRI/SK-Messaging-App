@@ -157,7 +157,9 @@ export async function resolveIceServers(): Promise<RTCIceServer[]> {
       ? sanitizeIceServerList(payload)
       : payload && typeof payload === 'object' && 'iceServers' in payload
         ? sanitizeIceServerList((payload as { iceServers?: unknown }).iceServers)
-        : [];
+        : payload && typeof payload === 'object' && 'urls' in payload
+          ? sanitizeIceServerList([payload])
+          : [];
     return dynamicServers.length > 0 ? [...baseServers, ...dynamicServers] : baseServers;
   } catch {
     return baseServers;
@@ -437,6 +439,7 @@ export class WebRTCCallSession {
   private unsubCall: Unsubscribe | null = null;
   private unsubCandidates: Unsubscribe | null = null;
   private ringTimeoutId: number | null = null;
+  private disconnectRestartTimer: number | null = null;
 
   private isMuted = false;
   private isCameraOff = false;
@@ -449,10 +452,12 @@ export class WebRTCCallSession {
   private latestRemoteStatus: CallStatus = 'ringing';
   private remoteStreamRevision = 0;
   private iceRestartAttempted = false;
+  private iceServers: RTCIceServer[] = [];
 
   private pendingLocalCandidates: CallIceCandidate[] = [];
   private pendingRemoteCandidates: RTCIceCandidateInit[] = [];
   private seenCandidateIds = new Set<string>();
+  private attachedRemoteTrackIds = new Set<string>();
 
   constructor(params: {
     callId: string;
@@ -485,8 +490,129 @@ export class WebRTCCallSession {
     });
   }
 
+  private clearDisconnectRestartTimer(): void {
+    if (this.disconnectRestartTimer !== null) {
+      window.clearTimeout(this.disconnectRestartTimer);
+      this.disconnectRestartTimer = null;
+    }
+  }
+
+  private async triggerIceRestart(): Promise<void> {
+    if (
+      this.disposed ||
+      !this.pc ||
+      this.pc.connectionState === 'closed' ||
+      this.iceRestartAttempted
+    ) {
+      return;
+    }
+    this.iceRestartAttempted = true;
+    this.clearDisconnectRestartTimer();
+
+    try {
+      const refreshedServers = await resolveIceServers();
+      if (
+        this.disposed ||
+        !this.pc ||
+        (this.pc.connectionState as RTCPeerConnectionState) === 'closed'
+      ) {
+        return;
+      }
+      this.iceServers = refreshedServers;
+      if (typeof this.pc.setConfiguration === 'function') {
+        this.pc.setConfiguration({
+          iceServers: this.iceServers,
+          iceCandidatePoolSize: 10,
+          bundlePolicy: 'max-bundle',
+          rtcpMuxPolicy: 'require',
+        });
+      }
+    } catch {
+      // Gunakan konfigurasi ICE yang sudah aktif bila penyegaran TURN gagal.
+    }
+
+    if (
+      !this.disposed &&
+      this.pc &&
+      (this.pc.connectionState as RTCPeerConnectionState) !== 'closed'
+    ) {
+      try {
+        this.pc.restartIce();
+      } catch {
+        // Abaikan jika browser/WebView tidak mendukung restartIce.
+      }
+    }
+  }
+
+  private handleIncomingTrack(event: {
+    track?: MediaStreamTrack | null;
+    streams?: readonly MediaStream[] | null;
+  }): void {
+    if (this.disposed) return;
+    const incomingTracks: MediaStreamTrack[] = [];
+    if (event.track) {
+      incomingTracks.push(event.track);
+    }
+    if (event.streams && event.streams.length > 0) {
+      for (const stream of event.streams) {
+        for (const streamTrack of stream.getTracks()) {
+          if (!incomingTracks.some((t) => t.id === streamTrack.id)) {
+            incomingTracks.push(streamTrack);
+          }
+        }
+      }
+    }
+
+    if (incomingTracks.length === 0) return;
+
+    const existingTracks = this.remoteStream ? this.remoteStream.getTracks() : [];
+    const trackMap = new Map<string, MediaStreamTrack>();
+    for (const existing of existingTracks) {
+      const hasNewerOfSameKind = incomingTracks.some(
+        (t) => t.kind === existing.kind && t.id !== existing.id
+      );
+      if (existing.readyState !== 'ended' || !hasNewerOfSameKind) {
+        trackMap.set(existing.id, existing);
+      }
+    }
+
+    const handleTrackUnmuteOrMute = () => {
+      if (this.disposed || !this.remoteStream) return;
+      // Pertahankan referensi remoteStream yang sama agar srcObject tidak di-reset saat frame pertama tiba,
+      // namun naikkan remoteStreamRevision agar CallModal memanggil play() dan memperbarui tampilan video.
+      this.remoteStreamRevision += 1;
+      this.emit();
+    };
+
+    const handleTrackEnded = () => {
+      if (this.disposed || !this.remoteStream) return;
+      const liveTracks = this.remoteStream
+        .getTracks()
+        .filter((t) => t.readyState !== 'ended');
+      this.remoteStream = new MediaStream(liveTracks);
+      this.remoteStreamRevision += 1;
+      this.emit();
+    };
+
+    for (const incoming of incomingTracks) {
+      if (!this.attachedRemoteTrackIds.has(incoming.id)) {
+        this.attachedRemoteTrackIds.add(incoming.id);
+        incoming.addEventListener('unmute', handleTrackUnmuteOrMute);
+        incoming.addEventListener('mute', handleTrackUnmuteOrMute);
+        incoming.addEventListener('ended', handleTrackEnded);
+      }
+      trackMap.set(incoming.id, incoming);
+    }
+
+    // Buat instance MediaStream baru ketika daftar track berubah agar React mendeteksi track audio/video baru.
+    this.remoteStream = new MediaStream(Array.from(trackMap.values()));
+    this.remoteStreamRevision += 1;
+    this.emit();
+  }
+
   private createPeerConnection(iceServers: RTCIceServer[]): RTCPeerConnection {
     const { db } = requireFirebaseServices();
+    this.iceServers = iceServers;
     const pc = new RTCPeerConnection({
       iceServers,
       iceCandidatePoolSize: 10,
@@ -494,6 +620,7 @@ export class WebRTCCallSession {
       rtcpMuxPolicy: 'require',
     });
     this.remoteStream = new MediaStream();
+    this.attachedRemoteTrackIds.clear();
 
     if (this.localStream) {
       for (const track of this.localStream.getTracks()) {
@@ -501,39 +628,8 @@ export class WebRTCCallSession {
       }
     }
 
-    const handleRemoteTrackLifecycle = () => {
-      if (this.disposed || !this.remoteStream) return;
-      this.remoteStream = new MediaStream(this.remoteStream.getTracks());
-      this.remoteStreamRevision += 1;
-      this.emit();
-    };
-
     pc.ontrack = (event) => {
-      const incomingTracks: MediaStreamTrack[] = [];
-      if (event.streams && event.streams[0]) {
-        incomingTracks.push(...event.streams[0].getTracks());
-      } else if (event.track) {
-        incomingTracks.push(event.track);
-      }
-
-      const existingTracks = this.remoteStream ? this.remoteStream.getTracks() : [];
-      const trackMap = new Map<string, MediaStreamTrack>();
-      for (const existing of existingTracks) {
-        trackMap.set(existing.id, existing);
-      }
-      for (const incoming of incomingTracks) {
-        if (!trackMap.has(incoming.id)) {
-          incoming.addEventListener('unmute', handleRemoteTrackLifecycle);
-          incoming.addEventListener('mute', handleRemoteTrackLifecycle);
-          incoming.addEventListener('ended', handleRemoteTrackLifecycle);
-        }
-        trackMap.set(incoming.id, incoming);
-      }
-
-      // Buat instance MediaStream baru agar React selalu mendeteksi track audio/video baru.
-      this.remoteStream = new MediaStream(Array.from(trackMap.values()));
-      this.remoteStreamRevision += 1;
-      this.emit();
+      this.handleIncomingTrack(event);
     };
 
     pc.onicecandidate = (event) => {
@@ -556,38 +652,42 @@ export class WebRTCCallSession {
 
     pc.oniceconnectionstatechange = () => {
       if (this.disposed) return;
-      if (
-        (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') &&
-        this.phase !== 'connected'
-      ) {
+      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        this.clearDisconnectRestartTimer();
+        this.iceRestartAttempted = false;
         this.clearRingTimeout();
-        this.phase = 'connected';
-        this.emit();
-      } else if (pc.iceConnectionState === 'failed' && !this.iceRestartAttempted) {
-        this.iceRestartAttempted = true;
-        try {
-          pc.restartIce();
-        } catch {
-          // Abaikan jika browser tidak mendukung restartIce.
+        if (this.phase !== 'connected') {
+          this.phase = 'connected';
+          this.emit();
         }
+      } else if (pc.iceConnectionState === 'disconnected') {
+        if (this.disconnectRestartTimer === null && !this.iceRestartAttempted) {
+          this.disconnectRestartTimer = window.setTimeout(() => {
+            this.disconnectRestartTimer = null;
+            if (!this.disposed && pc.iceConnectionState === 'disconnected') {
+              void this.triggerIceRestart();
+            }
+          }, 3500);
+        }
+      } else if (pc.iceConnectionState === 'failed') {
+        void this.triggerIceRestart();
       }
     };
 
     pc.onconnectionstatechange = () => {
       if (this.disposed) return;
       if (pc.connectionState === 'connected') {
+        this.clearDisconnectRestartTimer();
+        this.iceRestartAttempted = false;
         this.clearRingTimeout();
         this.phase = 'connected';
         this.emit();
       } else if (pc.connectionState === 'failed') {
         if (!this.iceRestartAttempted) {
-          this.iceRestartAttempted = true;
-          try {
-            pc.restartIce();
-            return;
-          } catch {
-            // Lanjut ke status error bila restartIce gagal.
-          }
+          this.phase = 'connecting';
+          this.emit();
+          void this.triggerIceRestart();
+          return;
         }
         this.phase = 'error';
         this.errorMessage =
@@ -994,10 +1094,12 @@ export class WebRTCCallSession {
 
   cleanupMediaAndListeners(): void {
     this.clearRingTimeout();
+    this.clearDisconnectRestartTimer();
     this.unsubCall?.();
     this.unsubCandidates?.();
     this.unsubCall = null;
     this.unsubCandidates = null;
+    this.attachedRemoteTrackIds.clear();
 
     if (this.localStream) {
       for (const track of this.localStream.getTracks()) {

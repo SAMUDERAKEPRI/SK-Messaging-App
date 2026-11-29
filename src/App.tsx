@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
@@ -7,6 +8,7 @@ import { ChatManageModal } from './components/ChatManageModal';
 import { ChatRoomView } from './components/ChatRoomView';
 import { ChatSidebar } from './components/ChatSidebar';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { LandingPage } from './components/LandingPage';
 import { NewDirectChatModal } from './components/NewDirectChatModal';
 import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { ProfileSettingsDrawer } from './components/ProfileSettingsDrawer';
@@ -98,6 +100,18 @@ function isAutostartEnabled(): boolean {
   }
 }
 
+function shouldBypassLanding(): boolean {
+  if (Capacitor.isNativePlatform()) {
+    return true;
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('autostart') === '1' || params.get('app') === '1';
+  } catch {
+    return false;
+  }
+}
+
 function createInitialState(): PersistedMessagingState {
   const loaded = chatRepository.loadState();
 
@@ -113,7 +127,7 @@ function createInitialState(): PersistedMessagingState {
           token: 'sk_autostart_demo_token',
           userId: demoUserId,
           identityMethod: 'anonymous',
-          identityValue: 'ardiansyah@samuderakepri.co.id',
+          identityValue: 'ardiansyah@smessaging.app',
           issuedAt: Date.now(),
           expiresAt: Date.now() + 7 * 86_400_000,
           mode: 'simulasi_lokal',
@@ -121,10 +135,10 @@ function createInitialState(): PersistedMessagingState {
         profile: {
           id: demoUserId,
           displayName: 'Ardiansyah Putra',
-          bio: 'Koordinator Produk · PT Media Samudera Kepri',
-          email: 'ardiansyah@samuderakepri.co.id',
+          bio: 'Koordinator Produk · SMessaging',
+          email: 'ardiansyah@smessaging.app',
           phoneNumber: '+6281270001000',
-          avatarColor: 'bg-[#0B4F8A] text-white',
+          avatarColor: 'bg-[#0A2540] text-white',
           role: 'admin',
           status: 'active',
           isOnline: true,
@@ -166,10 +180,10 @@ const INITIAL_DEMO_ADMIN_USERS: AdminUserRecord[] = [
   {
     uid: 'usr_demo_sk',
     displayName: 'Ardiansyah Putra',
-    email: 'ardiansyah@samuderakepri.co.id',
+    email: 'ardiansyah@smessaging.app',
     phoneNumber: '+6281270001000',
-    bio: 'Koordinator Produk · PT Media Samudera Kepri',
-    avatarColor: 'bg-[#0B4F8A] text-white',
+    bio: 'Koordinator Produk · SMessaging',
+    avatarColor: 'bg-[#0A2540] text-white',
     role: 'admin',
     status: 'active',
     isOnline: true,
@@ -177,9 +191,9 @@ const INITIAL_DEMO_ADMIN_USERS: AdminUserRecord[] = [
   {
     uid: 'usr_pending_1',
     displayName: 'Budi Santoso',
-    email: 'budi.santoso@samuderakepri.co.id',
+    email: 'budi.santoso@smessaging.app',
     phoneNumber: '+6281365442211',
-    bio: 'Jurnalis Liputan Tanjungpinang',
+    bio: 'Anggota Baru · Tanjungpinang',
     avatarColor: 'bg-sky-700 text-white',
     role: 'member',
     status: 'pending',
@@ -188,7 +202,7 @@ const INITIAL_DEMO_ADMIN_USERS: AdminUserRecord[] = [
   {
     uid: 'usr_active_1',
     displayName: 'Nadia Kusuma',
-    email: 'nadia@samuderakepri.co.id',
+    email: 'nadia@smessaging.app',
     phoneNumber: '+6281177008899',
     bio: 'Product Lead · Batam',
     avatarColor: 'bg-emerald-700 text-white',
@@ -199,8 +213,16 @@ const INITIAL_DEMO_ADMIN_USERS: AdminUserRecord[] = [
 ];
 
 export default function App() {
+  const [hadStoredFirebaseSession] = useState<boolean>(
+    () => chatRepository.loadState().session?.mode === 'firebase'
+  );
   const [state, setState] = useState<PersistedMessagingState>(() => createInitialState());
-  const [showSplash, setShowSplash] = useState<boolean>(() => !isAutostartEnabled());
+  const [enterAppRequested, setEnterAppRequested] = useState<boolean>(
+    () => shouldBypassLanding() || Boolean(createInitialState().session)
+  );
+  const [showSplash, setShowSplash] = useState<boolean>(
+    () => (shouldBypassLanding() || hadStoredFirebaseSession) && !isAutostartEnabled()
+  );
   const [authReady, setAuthReady] = useState<boolean>(
     () => !isFirebaseConfigured || isAutostartEnabled() || Boolean(auth?.currentUser)
   );
@@ -321,6 +343,7 @@ export default function App() {
       }
 
       setFirebaseUid(authResult.session.userId);
+      setEnterAppRequested(true);
       setState((prev) => {
         const isSwitchingUser =
           prev.session?.userId !== authResult.session.userId ||
@@ -493,7 +516,7 @@ export default function App() {
     };
   }, [clearLocalDemoCallTimers]);
 
-  // Persistensi cache lokal ke localStorage (sk_chat_v3) dengan proteksi kuota browser.
+  // Persistensi cache lokal ke localStorage (smessaging_chat_v1) dengan proteksi kuota browser.
   useEffect(() => {
     const result = chatRepository.saveStateWithReport(state);
     if (!result.saved && result.quotaExceeded) {
@@ -906,6 +929,7 @@ export default function App() {
   }, [state.networkState, state.session, flushQueuedOutbox]);
 
   const handleAuthenticated = (session: AuthSession, profile: UserProfile) => {
+    setEnterAppRequested(true);
     setNetworkNotice(null);
     setMobileView('list');
     if (session.mode === 'firebase') {
@@ -1066,7 +1090,7 @@ export default function App() {
       id: groupId,
       type: 'group',
       title,
-      subtitle: 'Grup SK',
+      subtitle: 'Grup SMessaging',
       participantCount: members.length,
       createdBy: currentState.session.userId,
       avatarColor: pickAvatarColor(title),
@@ -1943,15 +1967,21 @@ export default function App() {
         }
       : null;
 
-  if (showSplash || !authReady) {
+  if (showSplash || ((shouldBypassLanding() || hadStoredFirebaseSession) && !authReady)) {
     return <SplashScreen onComplete={() => setShowSplash(false)} />;
   }
 
   if (!state.session || !state.profile) {
+    if (!enterAppRequested && !shouldBypassLanding()) {
+      return <LandingPage onEnterWebApp={() => setEnterAppRequested(true)} />;
+    }
     return (
       <AuthGateScreen
         appConfig={appConfig}
         onAuthenticated={handleAuthenticated}
+        onBackToLanding={
+          !shouldBypassLanding() ? () => setEnterAppRequested(false) : undefined
+        }
       />
     );
   }
@@ -1979,7 +2009,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F4F7FB] text-slate-900">
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F4FAFF] text-[#0A2540]">
       {(state.networkState !== 'online' || networkNotice) && (
         <div
           role="status"
@@ -2189,7 +2219,7 @@ export default function App() {
       <ConfirmDialog
         open={confirmAction === 'reset'}
         title="Reset Cache Percakapan Lokal?"
-        description="Cache pesan lokal akan dikembalikan ke data awal SK (Oleh PT Media Samudera Kepri). Profil dan sesi akun Anda tetap aktif."
+        description="Cache pesan lokal akan dikembalikan ke data awal SMessaging. Profil dan sesi akun Anda tetap aktif."
         confirmLabel="Ya, Reset Cache"
         tone="primary"
         onConfirm={handleConfirmResetData}
@@ -2198,8 +2228,8 @@ export default function App() {
 
       <ConfirmDialog
         open={confirmAction === 'logout'}
-        title="Keluar dari Akun SK?"
-        description="Sesi autentikasi saat ini akan diakhiri dan listener real-time akan diputus. Anda dapat masuk kembali kapan saja."
+        title="Keluar dari Akun SMessaging?"
+        description="Sesi autentikasi saat ini akan diakhiri dan sambungan real-time akan diputus. Anda dapat masuk kembali kapan saja."
         confirmLabel="Keluar Akun"
         tone="danger"
         onConfirm={handleConfirmLogout}

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.samuderakepri.messaging',
-  appName: 'SK Messaging',
+  appName: 'SMessaging',
   webDir: 'dist',
   server: {
     url: 'https://com-samuderakepri.web.app',
@@ -24,8 +24,13 @@ const config: CapacitorConfig = {
     webContentsDebuggingEnabled: false,
   },
   plugins: {
+    SplashScreen: {
+      backgroundColor: '#071D36',
+      launchAutoHide: true,
+      showSpinner: false,
+    },
     LocalNotifications: {
-      iconColor: '#083B6B',
+      iconColor: '#0A2540',
     },
   },
 };

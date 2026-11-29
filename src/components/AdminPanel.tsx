@@ -217,10 +217,10 @@ export function AdminPanel({
       aria-labelledby="admin-panel-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 backdrop-blur-[2px] sm:p-4"
     >
-      <div className="flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-3xl sm:rounded-2xl sm:border sm:border-slate-200">
-        <header className="flex items-center justify-between gap-3 bg-[#083B6B] px-5 py-4 text-white sm:px-6">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl sm:max-h-[90vh] sm:max-w-3xl sm:rounded-3xl sm:border sm:border-sky-100">
+        <header className="flex items-center justify-between gap-3 bg-[#0A2540] px-5 py-4 text-white sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-sky-100">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-[#38BDF8]">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -228,10 +228,10 @@ export function AdminPanel({
                 id="admin-panel-title"
                 className="truncate text-base font-bold text-white"
               >
-                Panel Admin Redaksi
+                Panel Admin Pengelola
               </h2>
               <p className="truncate text-xs text-sky-100/90">
-                Persetujuan anggota, hak akses, dan pengaturan global samuderakepri
+                Persetujuan anggota, hak akses, dan pengaturan global SMessaging
               </p>
             </div>
           </div>
@@ -246,7 +246,7 @@ export function AdminPanel({
           </button>
         </header>
 
-        <div className="border-b border-slate-200 bg-slate-50/80 px-5 pt-3 pb-0 sm:px-6">
+        <div className="border-b border-sky-100 bg-[#F4FAFF] px-5 pt-3 pb-0 sm:px-6">
           <div
             role="tablist"
             aria-label="Menu Panel Admin"
@@ -262,8 +262,8 @@ export function AdminPanel({
               }}
               className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${
                 activeTab === 'members'
-                  ? 'border-[#0B4F8A] text-[#083B6B]'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  ? 'border-[#0099E5] text-[#0A2540]'
+                  : 'border-transparent text-slate-600 hover:text-[#0A2540]'
               }`}
             >
               <Users className="h-4 w-4" aria-hidden="true" />
@@ -285,8 +285,8 @@ export function AdminPanel({
               }}
               className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${
                 activeTab === 'settings'
-                  ? 'border-[#0B4F8A] text-[#083B6B]'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  ? 'border-[#0099E5] text-[#0A2540]'
+                  : 'border-transparent text-slate-600 hover:text-[#0A2540]'
               }`}
             >
               <Settings2 className="h-4 w-4" aria-hidden="true" />
@@ -303,8 +303,8 @@ export function AdminPanel({
               }}
               className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${
                 activeTab === 'diagnostics'
-                  ? 'border-[#0B4F8A] text-[#083B6B]'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  ? 'border-[#0099E5] text-[#0A2540]'
+                  : 'border-transparent text-slate-600 hover:text-[#0A2540]'
               }`}
             >
               <Server className="h-4 w-4" aria-hidden="true" />
@@ -458,7 +458,7 @@ export function AdminPanel({
                       placeholder="Cari nama, email, telepon..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="min-h-[36px] w-full rounded-xl border border-slate-200 bg-slate-50 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:bg-white focus:outline-none"
+                      className="min-h-[36px] w-full rounded-xl border border-slate-200 bg-slate-50 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0099E5] focus:bg-white focus:outline-none"
                     />
                   </div>
                 </div>
@@ -494,7 +494,7 @@ export function AdminPanel({
                                 <span
                                   className={`inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
                                     member.role === 'admin'
-                                      ? 'bg-[#0B4F8A]/10 text-[#083B6B]'
+                                      ? 'bg-[#0099E5]/10 text-[#0A2540]'
                                       : 'bg-slate-100 text-slate-600'
                                   }`}
                                 >
@@ -510,7 +510,7 @@ export function AdminPanel({
                                   {isActive ? 'Aktif' : 'Nonaktif'}
                                 </span>
                                 {isSelf && (
-                                  <span className="inline-flex rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#083B6B]">
+                                  <span className="inline-flex rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#0A2540]">
                                     Anda
                                   </span>
                                 )}
@@ -538,7 +538,7 @@ export function AdminPanel({
                                   `Role ${member.displayName} diubah menjadi ${nextRole}.`
                                 );
                               }}
-                              className="min-h-[34px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800 focus:border-[#0B4F8A] focus:outline-none disabled:opacity-50"
+                              className="min-h-[34px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800 focus:border-[#0099E5] focus:outline-none disabled:opacity-50"
                             >
                               <option value="member">Member</option>
                               <option value="admin">Admin</option>
@@ -609,8 +609,8 @@ export function AdminPanel({
                         !appConfig.allowRegistration
                       )
                     }
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/30 disabled:opacity-60 ${
-                      appConfig.allowRegistration ? 'bg-[#0D9488]' : 'bg-slate-300'
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0099E5]/30 disabled:opacity-60 ${
+                      appConfig.allowRegistration ? 'bg-[#0099E5]' : 'bg-slate-300'
                     }`}
                   >
                     <span
@@ -624,7 +624,7 @@ export function AdminPanel({
                   Status saat ini:{' '}
                   <span
                     className={
-                      appConfig.allowRegistration ? 'text-[#0D9488]' : 'text-rose-700'
+                      appConfig.allowRegistration ? 'text-[#0099E5]' : 'text-rose-700'
                     }
                   >
                     {appConfig.allowRegistration ? 'Pendaftaran Dibuka' : 'Pendaftaran Ditutup'}
@@ -654,7 +654,7 @@ export function AdminPanel({
                         !appConfig.maintenanceMode
                       )
                     }
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/30 disabled:opacity-60 ${
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0099E5]/30 disabled:opacity-60 ${
                       appConfig.maintenanceMode ? 'bg-amber-600' : 'bg-slate-300'
                     }`}
                   >
@@ -693,7 +693,7 @@ export function AdminPanel({
                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                       serverConfig.mode === 'firebase'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-sky-100 text-[#083B6B]'
+                        : 'bg-sky-100 text-[#0A2540]'
                     }`}
                   >
                     {serverConfig.mode === 'firebase'
@@ -714,7 +714,7 @@ export function AdminPanel({
                     }
                     className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
                       serverConfig.mode === 'firebase'
-                        ? 'border-[#0B4F8A] bg-[#0B4F8A] text-white'
+                        ? 'border-[#0099E5] bg-[#0099E5] text-white'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
@@ -730,7 +730,7 @@ export function AdminPanel({
                     }
                     className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                       serverConfig.mode === 'simulasi_lokal'
-                        ? 'border-[#0B4F8A] bg-[#0B4F8A] text-white'
+                        ? 'border-[#0099E5] bg-[#0099E5] text-white'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
@@ -791,7 +791,7 @@ export function AdminPanel({
                         onClick={() => onChangeNetworkState(item.id)}
                         className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors ${
                           active
-                            ? 'border-[#0B4F8A] bg-[#0B4F8A] text-white'
+                            ? 'border-[#0099E5] bg-[#0099E5] text-white'
                             : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                         }`}
                       >
@@ -820,9 +820,9 @@ export function AdminPanel({
                       onClose();
                       onOpenRoadmap();
                     }}
-                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[#0B4F8A]/25 bg-[#F4F7FB] px-3.5 py-2 text-xs font-semibold text-[#083B6B] transition-colors hover:bg-[#E0F2FE]/60"
+                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[#0099E5]/25 bg-[#F4FAFF] px-3.5 py-2 text-xs font-semibold text-[#0A2540] transition-colors hover:bg-[#E0F2FE]/60"
                   >
-                    <Map className="h-4 w-4 text-[#0B4F8A]" aria-hidden="true" />
+                    <Map className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
                     <span>Buka Panduan Deploy</span>
                   </button>
                 </div>

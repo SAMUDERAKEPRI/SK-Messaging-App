@@ -1,6 +1,6 @@
 /**
- * Ringkasan spesifikasi integrasi & deployment Firebase untuk aplikasi SK Messaging
- * (Oleh PT Media Samudera Kepri — Proyek com-samuderakepri).
+ * Ringkasan spesifikasi integrasi & deployment Firebase untuk aplikasi SMessaging
+ * (Global Connection — Proyek com-samuderakepri).
  */
 
 export interface RepoFileItem {
@@ -22,9 +22,8 @@ export const SK_APP_FILES: RepoFileItem[] = [
   { path: 'src/services/callService.ts', purpose: 'Persinyalan panggilan suara & video WebRTC real-time pada koleksi calls dan subkoleksi candidates' },
   { path: 'src/services/messageTransport.ts', purpose: 'FirestoreTransport real-time & LocalSimulatedTransport untuk pratinjau lokal' },
   { path: 'src/App.tsx', purpose: 'Orkestrasi sesi Firebase Auth, alur tunggu persetujuan Admin, listener percakapan real-time, antrean offline, dan UI responsif' },
-  { path: 'src/storage/chatRepository.ts', purpose: 'Cache lokal (sk_chat_v3) dengan sanitasi dan fallback aman' },
+  { path: 'src/storage/chatRepository.ts', purpose: 'Cache lokal (smessaging_chat_v1) dengan sanitasi, migrasi otomatis, dan fallback aman' },
   { path: 'src/utils/imageAttachment.ts', purpose: 'Validasi & kompresi lampiran gambar client-side (<= 480 KB)' },
-  { path: 'src/hooks/usePWAInstall.ts', purpose: 'Deteksi installability PWA (beforeinstallprompt, standalone, iOS/Android)' },
 ];
 
 export const SK_FIREBASE_FILES: RepoFileItem[] = [
@@ -99,8 +98,8 @@ export const DEPLOY_STEPS: ApiContractItem[] = [
 
 export function formatExportGuideMarkdown(): string {
   const lines: string[] = [
-    '# Panduan Integrasi & Deploy Firebase — SK Messaging (com-samuderakepri)',
-    'Oleh PT Media Samudera Kepri',
+    '# Panduan Integrasi & Deploy Firebase — SMessaging (com-samuderakepri)',
+    'SMessaging — Global Connection',
     '',
     '## 1. Berkas Aplikasi (Client React + Vite + TypeScript)',
     ...SK_APP_FILES.map((f) => `- ${f.path}: ${f.purpose}`),

@@ -48,7 +48,7 @@ test('ekstraksi inisial nama aman untuk nama tunggal maupun ganda', () => {
   assert.equal(getInitials('Nadia Kusuma'), 'NK');
   assert.equal(getInitials('Tim Produk SK'), 'TS');
   assert.equal(getInitials('Raka'), 'RA');
-  assert.equal(getInitials('   '), 'SK');
+  assert.equal(getInitials('   '), 'SM');
 });
 
 test('formatLastSeenStatus dan validateGroupTitle bekerja konsisten', () => {

@@ -4,7 +4,11 @@ import {
   Check,
   ChevronRight,
   Eye,
+  FileText,
   Gauge,
+  Globe,
+  HelpCircle,
+  Lock,
   LogOut,
   RotateCcw,
   Save,
@@ -16,7 +20,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { UserAppPreferences, UserProfile } from '../types/messaging';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface ProfileSettingsDrawerProps {
   open: boolean;
@@ -29,6 +32,26 @@ interface ProfileSettingsDrawerProps {
   onRequestResetData: () => void;
   onRequestLogout: () => void;
 }
+
+type InfoTopic = 'privacy' | 'terms' | 'help' | null;
+
+const INFO_CONTENT: Record<
+  Exclude<InfoTopic, null>,
+  { title: string; body: string }
+> = {
+  privacy: {
+    title: 'Kebijakan Privasi SMessaging',
+    body: 'SMessaging melindungi privasi Anda. Alamat email, nomor telepon, dan daftar kontak hanya digunakan untuk verifikasi akun, sinkronisasi percakapan, dan pengiriman notifikasi resmi di dalam aplikasi.',
+  },
+  terms: {
+    title: 'Syarat Layanan SMessaging',
+    body: 'Dengan menggunakan SMessaging pada platform Web maupun Android, Anda menyetujui untuk berkomunikasi secara etis, menjaga kerahasiaan akun pribadi, dan mematuhi ketentuan hukum yang berlaku di Republik Indonesia.',
+  },
+  help: {
+    title: 'Pusat Bantuan SMessaging',
+    body: 'Mengalami kendala menerima panggilan, sinkronisasi pesan, atau persetujuan akun? Pastikan koneksi internet stabil dan izin kamera/mikrofon serta notifikasi perangkat aktif, lalu hubungi tim pengelola SMessaging.',
+  },
+};
 
 export function ProfileSettingsDrawer({
   open,
@@ -44,6 +67,7 @@ export function ProfileSettingsDrawer({
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [infoTopic, setInfoTopic] = useState<InfoTopic>(null);
 
   const profileTimerRef = useRef<number | null>(null);
 
@@ -52,12 +76,19 @@ export function ProfileSettingsDrawer({
     setDisplayName(profile.displayName);
     setBio(profile.bio);
     setProfileSaved(false);
+    setInfoTopic(null);
   }, [open, profile]);
 
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (infoTopic) {
+          setInfoTopic(null);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => {
@@ -67,9 +98,12 @@ export function ProfileSettingsDrawer({
         profileTimerRef.current = null;
       }
     };
-  }, [open, onClose]);
+  }, [open, infoTopic, onClose]);
 
   if (!open) return null;
+
+  const currentLanguage = preferences.language ?? 'id';
+  const isEnglish = currentLanguage === 'en';
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,10 +120,20 @@ export function ProfileSettingsDrawer({
     }, 2500);
   };
 
-  const togglePreference = (key: keyof UserAppPreferences) => {
+  const togglePreference = (
+    key: 'notificationsAndSound' | 'showOnlineStatus' | 'dataSaverMode'
+  ) => {
     onUpdatePreferences({
       ...preferences,
       [key]: !preferences[key],
+    });
+  };
+
+  const handleChangeLanguage = (language: 'id' | 'en') => {
+    if (currentLanguage === language) return;
+    onUpdatePreferences({
+      ...preferences,
+      language,
     });
   };
 
@@ -98,142 +142,149 @@ export function ProfileSettingsDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-drawer-title"
-      className="fixed inset-0 z-40 flex justify-end bg-slate-900/45 backdrop-blur-[1px]"
+      className="fixed inset-0 z-40 flex justify-end bg-[#071D36]/55 backdrop-blur-[1px]"
     >
-      <div className="sk-screen-enter flex h-full w-full flex-col overflow-x-hidden bg-white shadow-2xl md:max-w-md md:border-l md:border-slate-200">
-        <header className="flex items-center justify-between bg-[#083B6B] px-4 py-3.5 text-white sm:px-6">
+      <div className="sk-screen-enter relative flex h-full w-full flex-col overflow-x-hidden bg-[#F4FAFF] shadow-2xl md:max-w-md md:border-l md:border-sky-200/80">
+        <header className="flex items-center justify-between bg-[#0A2540] px-4 py-3.5 text-white sm:px-6">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              aria-label="Kembali"
+              aria-label={isEnglish ? 'Back' : 'Kembali'}
               className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-white/10"
             >
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </button>
             <h2
               id="settings-drawer-title"
-              className="text-base font-bold text-white"
+              className="font-display text-base font-bold text-white"
             >
-              Profil & Pengaturan
+              {isEnglish ? 'Profile & Settings' : 'Profil & Pengaturan'}
             </h2>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup pengaturan"
-            className="hidden h-9 w-9 items-center justify-center rounded-full text-sky-100 hover:bg-white/10 hover:text-white md:flex"
+            aria-label={isEnglish ? 'Close settings' : 'Tutup pengaturan'}
+            className="hidden h-9 w-9 items-center justify-center rounded-full text-sky-200 hover:bg-white/10 hover:text-white md:flex"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </header>
 
-        <div className="custom-scrollbar flex-1 divide-y divide-slate-100 overflow-y-auto bg-white">
-          <section className="flex items-center gap-3.5 px-5 py-4 sm:px-6">
-            <Avatar
-              name={profile.displayName}
-              colorClass={profile.avatarColor}
-              photoUrl={profile.photoURL}
-              size="lg"
-              isOnline={preferences.showOnlineStatus}
-              showPresence={preferences.showOnlineStatus}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-base font-bold text-slate-900">
-                {profile.displayName}
-              </p>
-              <p className="mt-0.5 truncate text-xs font-medium text-[#0B4F8A]">
-                {profile.email ?? profile.phoneNumber ?? 'Anggota Terverifikasi'}
-              </p>
-              {profile.email && profile.phoneNumber && (
-                <p className="mt-0.5 truncate text-xs text-slate-500">
-                  {profile.phoneNumber}
+        <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+          {/* Kartu 1: Akun & Identitas Profil */}
+          <section className="rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs sm:p-5">
+            <div className="flex items-center gap-3.5 border-b border-slate-100 pb-4">
+              <Avatar
+                name={profile.displayName}
+                colorClass={profile.avatarColor}
+                photoUrl={profile.photoURL}
+                size="lg"
+                isOnline={preferences.showOnlineStatus}
+                showPresence={preferences.showOnlineStatus}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-base font-bold text-[#0A2540]">
+                  {profile.displayName}
                 </p>
-              )}
-              <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-slate-500">
-                {profile.bio || 'Belum ada bio singkat'}
-              </p>
+                <p className="mt-0.5 truncate text-xs font-medium text-[#0099E5]">
+                  {profile.email ?? profile.phoneNumber ?? 'Anggota Terverifikasi'}
+                </p>
+                {profile.email && profile.phoneNumber && (
+                  <p className="mt-0.5 truncate text-xs text-[#52667A]">
+                    {profile.phoneNumber}
+                  </p>
+                )}
+                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#52667A]">
+                  {profile.bio || (isEnglish ? 'No bio added yet' : 'Belum ada bio singkat')}
+                </p>
+              </div>
             </div>
+
+            <form onSubmit={handleSaveProfile} className="mt-4 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#0A2540]">
+                <User className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
+                <span>{isEnglish ? 'Account & Profile' : 'Akun & Identitas Profil'}</span>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="settings-display-name"
+                  className="block text-xs font-semibold text-[#52667A]"
+                >
+                  {isEnglish ? 'Display Name' : 'Nama Tampilan'}
+                </label>
+                <input
+                  id="settings-display-name"
+                  type="text"
+                  maxLength={60}
+                  required
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 text-sm text-[#0A2540] focus:border-[#00B4F0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="settings-bio"
+                  className="block text-xs font-semibold text-[#52667A]"
+                >
+                  {isEnglish ? 'Short Bio' : 'Bio Singkat'}
+                </label>
+                <textarea
+                  id="settings-bio"
+                  rows={2}
+                  maxLength={160}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  className="mt-1 w-full resize-none rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 py-2 text-sm text-[#0A2540] focus:border-[#00B4F0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <button
+                  type="submit"
+                  disabled={!displayName.trim()}
+                  className="btn-sk-primary inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{isEnglish ? 'Save Profile' : 'Simpan Profil'}</span>
+                </button>
+
+                {profileSaved && (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0088CC]">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    {isEnglish ? 'Saved' : 'Tersimpan'}
+                  </span>
+                )}
+              </div>
+            </form>
           </section>
 
-          <PWAInstallButton variant="card" />
-
-          <form onSubmit={handleSaveProfile} className="space-y-3.5 px-5 py-5 sm:px-6">
-            <div className="flex items-center gap-2.5 text-sm font-bold text-[#083B6B]">
-              <User className="h-4.5 w-4.5 text-[#0B4F8A]" aria-hidden="true" />
-              <span>Identitas Profil</span>
-            </div>
-
-            <div>
-              <label
-                htmlFor="settings-display-name"
-                className="block text-xs font-semibold text-slate-600"
-              >
-                Nama Tampilan
-              </label>
-              <input
-                id="settings-display-name"
-                type="text"
-                maxLength={60}
-                required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-[#0B4F8A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/15"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="settings-bio"
-                className="block text-xs font-semibold text-slate-600"
-              >
-                Bio Singkat
-              </label>
-              <textarea
-                id="settings-bio"
-                rows={2}
-                maxLength={160}
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                className="mt-1 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0B4F8A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/15"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <button
-                type="submit"
-                disabled={!displayName.trim()}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#0B4F8A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#083B6B] disabled:opacity-60"
-              >
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Simpan Profil</span>
-              </button>
-
-              {profileSaved && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D9488]">
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  Tersimpan
-                </span>
-              )}
-            </div>
-          </form>
-
-          <section aria-label="Pengaturan aplikasi pesan" className="space-y-3 px-5 py-5 sm:px-6">
-            <h3 className="text-sm font-bold text-[#083B6B]">
-              Preferensi Pesan & Panggilan
+          {/* Kartu 2: Notifikasi, Suara & Kehadiran */}
+          <section
+            aria-label={isEnglish ? 'Notifications and preferences' : 'Notifikasi, Suara dan Kehadiran'}
+            className="space-y-3 rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs sm:p-5"
+          >
+            <h3 className="text-sm font-bold text-[#0A2540]">
+              {isEnglish ? 'Messages & Calls' : 'Notifikasi, Suara & Kehadiran'}
             </h3>
 
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-100 bg-[#F4FAFF]/70 px-3.5 py-3">
                 <div className="flex min-w-0 items-start gap-3">
-                  <Bell className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#0B4F8A]" aria-hidden="true" />
+                  <Bell className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#0099E5]" aria-hidden="true" />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900">
-                      Notifikasi & Suara
+                    <p className="text-xs font-semibold text-[#0A2540]">
+                      {isEnglish ? 'Notifications & Sound' : 'Notifikasi & Suara'}
                     </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                      Putar nada dering panggilan masuk dan suara pesan baru
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#52667A]">
+                      {isEnglish
+                        ? 'Play ringtones for incoming calls and new messages'
+                        : 'Putar nada dering panggilan masuk dan suara pesan baru'}
                     </p>
                   </div>
                 </div>
@@ -243,8 +294,8 @@ export function ProfileSettingsDrawer({
                   aria-checked={preferences.notificationsAndSound}
                   aria-label="Notifikasi dan suara pesan atau panggilan"
                   onClick={() => togglePreference('notificationsAndSound')}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/30 ${
-                    preferences.notificationsAndSound ? 'bg-[#0D9488]' : 'bg-slate-300'
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/30 ${
+                    preferences.notificationsAndSound ? 'bg-[#00B4F0]' : 'bg-slate-300'
                   }`}
                 >
                   <span
@@ -255,15 +306,17 @@ export function ProfileSettingsDrawer({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-100 bg-[#F4FAFF]/70 px-3.5 py-3">
                 <div className="flex min-w-0 items-start gap-3">
-                  <Eye className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#0B4F8A]" aria-hidden="true" />
+                  <Eye className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#0099E5]" aria-hidden="true" />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900">
-                      Privasi & Kehadiran
+                    <p className="text-xs font-semibold text-[#0A2540]">
+                      {isEnglish ? 'Online Presence' : 'Privasi & Kehadiran'}
                     </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                      Tampilkan status online dan waktu terakhir dilihat ke anggota lain
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#52667A]">
+                      {isEnglish
+                        ? 'Show online status and last seen time to other members'
+                        : 'Tampilkan status online dan waktu terakhir dilihat ke anggota lain'}
                     </p>
                   </div>
                 </div>
@@ -273,8 +326,8 @@ export function ProfileSettingsDrawer({
                   aria-checked={preferences.showOnlineStatus}
                   aria-label="Tampilkan status online dan terakhir dilihat"
                   onClick={() => togglePreference('showOnlineStatus')}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/30 ${
-                    preferences.showOnlineStatus ? 'bg-[#0D9488]' : 'bg-slate-300'
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/30 ${
+                    preferences.showOnlineStatus ? 'bg-[#00B4F0]' : 'bg-slate-300'
                   }`}
                 >
                   <span
@@ -285,15 +338,17 @@ export function ProfileSettingsDrawer({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-100 bg-[#F4FAFF]/70 px-3.5 py-3">
                 <div className="flex min-w-0 items-start gap-3">
-                  <Gauge className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#0B4F8A]" aria-hidden="true" />
+                  <Gauge className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#0099E5]" aria-hidden="true" />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900">
-                      Kualitas Media & Hemat Data
+                    <p className="text-xs font-semibold text-[#0A2540]">
+                      {isEnglish ? 'Media Quality & Data Saver' : 'Kualitas Media & Hemat Data'}
                     </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                      Gunakan resolusi hemat data untuk panggilan video dan lampiran foto
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#52667A]">
+                      {isEnglish
+                        ? 'Use data-saving resolution for video calls and photo attachments'
+                        : 'Gunakan resolusi hemat data untuk panggilan video dan lampiran foto'}
                     </p>
                   </div>
                 </div>
@@ -303,8 +358,8 @@ export function ProfileSettingsDrawer({
                   aria-checked={preferences.dataSaverMode}
                   aria-label="Mode hemat data untuk panggilan video dan lampiran"
                   onClick={() => togglePreference('dataSaverMode')}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/30 ${
-                    preferences.dataSaverMode ? 'bg-[#0D9488]' : 'bg-slate-300'
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/30 ${
+                    preferences.dataSaverMode ? 'bg-[#00B4F0]' : 'bg-slate-300'
                   }`}
                 >
                   <span
@@ -317,41 +372,151 @@ export function ProfileSettingsDrawer({
             </div>
           </section>
 
-          <section className="divide-y divide-slate-100">
+          {/* Kartu 3: Tampilan & Bahasa */}
+          <section
+            aria-label={isEnglish ? 'Display and Language' : 'Tampilan & Bahasa'}
+            className="space-y-3 rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs sm:p-5"
+          >
+            <div className="flex items-center gap-2">
+              <Globe className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
+              <h3 className="text-sm font-bold text-[#0A2540]">
+                {isEnglish ? 'Display & Language' : 'Tampilan & Bahasa'}
+              </h3>
+            </div>
+            <p className="text-xs text-[#52667A]">
+              {isEnglish
+                ? 'Choose the preferred language for your profile and settings interface.'
+                : 'Pilih bahasa antarmuka profil dan pengaturan yang paling nyaman untuk Anda.'}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleChangeLanguage('id')}
+                aria-pressed={currentLanguage === 'id'}
+                className={`min-h-[40px] rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                  currentLanguage === 'id'
+                    ? 'border-[#00B4F0] bg-[#E0F2FE] text-[#0A2540]'
+                    : 'border-sky-100 bg-[#F4FAFF]/60 text-[#52667A] hover:bg-sky-50'
+                }`}
+              >
+                Bahasa Indonesia
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeLanguage('en')}
+                aria-pressed={currentLanguage === 'en'}
+                className={`min-h-[40px] rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                  currentLanguage === 'en'
+                    ? 'border-[#00B4F0] bg-[#E0F2FE] text-[#0A2540]'
+                    : 'border-sky-100 bg-[#F4FAFF]/60 text-[#52667A] hover:bg-sky-50'
+                }`}
+              >
+                English
+              </button>
+            </div>
+          </section>
+
+          {/* Kartu 4: Penyimpanan, Keamanan & Bantuan */}
+          <section className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xs">
             {profile.role === 'admin' && onOpenAdmin && (
               <button
                 type="button"
                 onClick={onOpenAdmin}
-                className="flex min-h-[56px] w-full items-center justify-between px-5 py-3 text-left transition-colors hover:bg-sky-50/60 sm:px-6"
+                className="flex min-h-[56px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/70 sm:px-5"
               >
                 <span className="flex items-center gap-3.5">
-                  <ShieldCheck className="h-4.5 w-4.5 text-[#083B6B]" aria-hidden="true" />
+                  <ShieldCheck className="h-4.5 w-4.5 text-[#0A2540]" aria-hidden="true" />
                   <div>
-                    <p className="text-sm font-semibold text-[#083B6B]">
-                      Panel Admin Redaksi
+                    <p className="text-sm font-semibold text-[#0A2540]">
+                      Panel Admin Pengelola
                     </p>
-                    <p className="text-xs text-slate-500">
-                      Persetujuan anggota baru, pengaturan sistem, & diagnostik
+                    <p className="text-xs text-[#52667A]">
+                      Persetujuan anggota baru, pengaturan sistem, &amp; diagnostik
                     </p>
                   </div>
                 </span>
-                <ChevronRight className="h-4 w-4 text-[#083B6B]" aria-hidden="true" />
+                <ChevronRight className="h-4 w-4 text-[#0A2540]" aria-hidden="true" />
               </button>
             )}
 
             <button
               type="button"
-              onClick={onRequestResetData}
-              className="flex min-h-[56px] w-full items-center justify-between px-5 py-3 text-left transition-colors hover:bg-slate-50 sm:px-6"
+              onClick={() => setInfoTopic('privacy')}
+              className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
             >
               <span className="flex items-center gap-3.5">
-                <RotateCcw className="h-4.5 w-4.5 text-slate-500" aria-hidden="true" />
+                <Lock className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
                 <div>
-                  <p className="text-sm font-semibold text-slate-800">
-                    Reset Cache Lokal
+                  <p className="text-sm font-semibold text-[#0A2540]">
+                    {isEnglish ? 'Privacy Policy' : 'Kebijakan Privasi'}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    Segarkan data percakapan lokal tanpa keluar akun
+                  <p className="text-xs text-[#52667A]">
+                    {isEnglish
+                      ? 'How SMessaging protects your account data'
+                      : 'Perlindungan data dan identitas akun Anda'}
+                  </p>
+                </div>
+              </span>
+              <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setInfoTopic('terms')}
+              className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
+            >
+              <span className="flex items-center gap-3.5">
+                <FileText className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-semibold text-[#0A2540]">
+                    {isEnglish ? 'Terms of Service' : 'Syarat Layanan'}
+                  </p>
+                  <p className="text-xs text-[#52667A]">
+                    {isEnglish
+                      ? 'Community guidelines and service terms'
+                      : 'Ketentuan penggunaan layanan SMessaging'}
+                  </p>
+                </div>
+              </span>
+              <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setInfoTopic('help')}
+              className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
+            >
+              <span className="flex items-center gap-3.5">
+                <HelpCircle className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-semibold text-[#0A2540]">
+                    {isEnglish ? 'Help Center' : 'Pusat Bantuan'}
+                  </p>
+                  <p className="text-xs text-[#52667A]">
+                    {isEnglish
+                      ? 'Support for calls, sync, and notifications'
+                      : 'Panduan cepat panggilan, pesan, & notifikasi'}
+                  </p>
+                </div>
+              </span>
+              <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onRequestResetData}
+              className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-slate-50 sm:px-5"
+            >
+              <span className="flex items-center gap-3.5">
+                <RotateCcw className="h-4.5 w-4.5 text-[#52667A]" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-semibold text-[#0A2540]">
+                    {isEnglish ? 'Refresh Local Cache' : 'Segarkan Penyimpanan Lokal'}
+                  </p>
+                  <p className="text-xs text-[#52667A]">
+                    {isEnglish
+                      ? 'Reset local cache without signing out'
+                      : 'Segarkan data percakapan perangkat tanpa keluar akun'}
                   </p>
                 </div>
               </span>
@@ -361,14 +526,18 @@ export function ProfileSettingsDrawer({
             <button
               type="button"
               onClick={onRequestLogout}
-              className="flex min-h-[56px] w-full items-center justify-between px-5 py-3 text-left transition-colors hover:bg-rose-50/70 sm:px-6"
+              className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-rose-50/70 sm:px-5"
             >
               <span className="flex items-center gap-3.5">
                 <LogOut className="h-4.5 w-4.5 text-rose-600" aria-hidden="true" />
                 <div>
-                  <p className="text-sm font-semibold text-rose-700">Keluar Akun</p>
+                  <p className="text-sm font-semibold text-rose-700">
+                    {isEnglish ? 'Sign Out' : 'Keluar Akun'}
+                  </p>
                   <p className="text-xs text-rose-500">
-                    Keluar dari sesi Anda di perangkat ini
+                    {isEnglish
+                      ? 'End your active session on this device'
+                      : 'Keluar dari sesi Anda di perangkat ini'}
                   </p>
                 </div>
               </span>
@@ -377,18 +546,55 @@ export function ProfileSettingsDrawer({
           </section>
 
           <section
-            aria-label="Tentang Aplikasi samuderakepri"
-            className="bg-slate-50/80 px-5 py-5 text-center sm:px-6"
+            aria-label="Tentang Aplikasi SMessaging"
+            className="rounded-2xl border border-sky-100 bg-white px-5 py-5 text-center shadow-2xs"
           >
-            <BrandWordmark size="md" />
-            <p className="mt-1 text-xs font-medium text-slate-600">
-              Oleh PT Media Samudera Kepri
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Aplikasi komunikasi real-time
+            <BrandWordmark size="md" showMark showTagline />
+            <p className="mt-2.5 text-xs leading-relaxed text-[#52667A]">
+              {isEnglish
+                ? 'Real-time communication application'
+                : 'Aplikasi komunikasi real-time'}
             </p>
           </section>
         </div>
+
+        {infoTopic && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setInfoTopic(null)}
+            className="absolute inset-0 z-20 flex items-center justify-center bg-[#071D36]/65 p-5 backdrop-blur-xs"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl border border-sky-100 bg-white p-6 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="font-display text-lg font-bold text-[#0A2540]">
+                  {INFO_CONTENT[infoTopic].title}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setInfoTopic(null)}
+                  aria-label="Tutup informasi"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4FAFF] text-[#0A2540] hover:bg-sky-100"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-[#52667A]">
+                {INFO_CONTENT[infoTopic].body}
+              </p>
+              <button
+                type="button"
+                onClick={() => setInfoTopic(null)}
+                className="btn-sk-primary mt-5 w-full rounded-full py-2.5 text-sm font-semibold text-white"
+              >
+                Mengerti
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

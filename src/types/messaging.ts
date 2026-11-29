@@ -1,5 +1,5 @@
 /**
- * Skema data inti SK Messaging (Oleh PT Media Samudera Kepri).
+ * Skema data inti SMessaging — Global Connection (Oleh PT Media Samudera Kepri).
  * Diselaraskan langsung dengan Firebase Authentication & Cloud Firestore.
  */
 
@@ -134,6 +134,7 @@ export interface UserAppPreferences {
   notificationsAndSound: boolean;
   showOnlineStatus: boolean;
   dataSaverMode: boolean;
+  language?: 'id' | 'en';
 }
 
 export type CallType = 'audio' | 'video';

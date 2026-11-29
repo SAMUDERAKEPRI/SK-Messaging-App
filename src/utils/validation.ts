@@ -4,21 +4,33 @@
  */
 
 export const COUNTRY_CODES = [
-  { code: '+62', label: 'Indonesia (+62)' },
-  { code: '+60', label: 'Malaysia (+60)' },
-  { code: '+65', label: 'Singapura (+65)' },
-  { code: '+61', label: 'Australia (+61)' },
+  { code: '+62', label: 'Indonesia (+62)', short: 'ID' },
+  { code: '+60', label: 'Malaysia (+60)', short: 'MY' },
+  { code: '+65', label: 'Singapura (+65)', short: 'SG' },
+  { code: '+61', label: 'Australia (+61)', short: 'AU' },
+  { code: '+66', label: 'Thailand (+66)', short: 'TH' },
+  { code: '+63', label: 'Filipina (+63)', short: 'PH' },
+  { code: '+81', label: 'Jepang (+81)', short: 'JP' },
+  { code: '+82', label: 'Korea Selatan (+82)', short: 'KR' },
+  { code: '+86', label: 'Tiongkok (+86)', short: 'CN' },
+  { code: '+91', label: 'India (+91)', short: 'IN' },
+  { code: '+44', label: 'Inggris (+44)', short: 'GB' },
+  { code: '+1', label: 'Amerika Serikat / Kanada (+1)', short: 'US' },
+  { code: '+971', label: 'Uni Emirat Arab (+971)', short: 'AE' },
+  { code: '+966', label: 'Arab Saudi (+966)', short: 'SA' },
+  { code: '+49', label: 'Jerman (+49)', short: 'DE' },
+  { code: '+33', label: 'Prancis (+33)', short: 'FR' },
 ] as const;
 
 const AVATAR_PALETTES = [
-  'bg-[#0B4F8A] text-white',
-  'bg-slate-700 text-white',
+  'bg-[#0A2540] text-white',
+  'bg-[#0099E5] text-white',
   'bg-sky-700 text-white',
-  'bg-amber-700 text-white',
-  'bg-emerald-700 text-white',
+  'bg-slate-700 text-white',
   'bg-indigo-700 text-white',
-  'bg-rose-700 text-white',
   'bg-cyan-700 text-white',
+  'bg-amber-700 text-white',
+  'bg-rose-700 text-white',
 ] as const;
 
 export function pickAvatarColor(seed: string): string {
@@ -31,7 +43,7 @@ export function pickAvatarColor(seed: string): string {
 
 export function getInitials(name: string): string {
   const cleaned = name.trim().replace(/\s+/g, ' ');
-  if (!cleaned) return 'SK';
+  if (!cleaned) return 'SM';
   const parts = cleaned.split(' ').filter(Boolean);
   if (parts.length === 1) {
     return parts[0].slice(0, 2).toUpperCase();
@@ -246,5 +258,5 @@ export function deriveDisplayNameFromIdentity(
         .join(' ');
     }
   }
-  return 'Pengguna SK';
+  return 'Pengguna SMessaging';
 }

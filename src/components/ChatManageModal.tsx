@@ -173,9 +173,9 @@ export function ChatManageModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+        className="w-full max-w-md overflow-hidden rounded-3xl border border-sky-100 bg-white shadow-xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-sky-100 px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <Avatar
               name={thread.title}
@@ -187,7 +187,7 @@ export function ChatManageModal({
             <div className="min-w-0">
               <h2
                 id="chat-manage-modal-title"
-                className="truncate text-base font-bold text-slate-900"
+                className="truncate text-base font-bold text-[#0A2540]"
               >
                 {isGroup ? 'Pengaturan Grup' : 'Info & Pengaturan Kontak'}
               </h2>
@@ -212,13 +212,13 @@ export function ChatManageModal({
         <div className="custom-scrollbar max-h-[75dvh] space-y-5 overflow-y-auto px-5 py-4">
           {!isGroup && originalName && originalName !== thread.title && (
             <div className="rounded-xl border border-sky-100 bg-sky-50/70 px-3.5 py-2.5 text-xs text-slate-700">
-              <span className="font-semibold text-[#083B6B]">Nama profil asli:</span>{' '}
+              <span className="font-semibold text-[#0A2540]">Nama profil asli:</span>{' '}
               <span>{originalName}</span>
             </div>
           )}
 
           {thread.subtitle && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+            <div className="rounded-xl border border-sky-100 bg-[#F4FAFF] px-3.5 py-2.5 text-xs text-slate-600">
               {thread.subtitle}
             </div>
           )}
@@ -228,7 +228,7 @@ export function ChatManageModal({
               htmlFor="manage-chat-name-input"
               className="flex items-center gap-1.5 text-xs font-semibold text-slate-700"
             >
-              <Pencil className="h-3.5 w-3.5 text-[#0B4F8A]" aria-hidden="true" />
+              <Pencil className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
               <span>{isGroup ? 'Ganti Nama Grup' : 'Edit Nama Kontak'}</span>
             </label>
             <input
@@ -242,7 +242,7 @@ export function ChatManageModal({
               placeholder={
                 isGroup ? 'Masukkan nama grup baru' : 'Masukkan nama panggilan kontak'
               }
-              className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+              className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
             />
             <p className="text-[11px] text-slate-500">
               {isGroup
@@ -273,7 +273,7 @@ export function ChatManageModal({
               <button
                 type="submit"
                 disabled={isSaving}
-                className="min-h-[38px] rounded-xl bg-[#0B4F8A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#083B6B] disabled:opacity-60"
+                className="btn-sk-primary min-h-[38px] rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
               >
                 {isSaving
                   ? 'Menyimpan...'
@@ -299,14 +299,14 @@ export function ChatManageModal({
           {isGroup && thread.members && thread.members.length > 0 && (
             <div className="space-y-2 border-t border-slate-100 pt-4">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                <Users className="h-3.5 w-3.5 text-[#0B4F8A]" aria-hidden="true" />
+                <Users className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
                 <span>Anggota Grup ({thread.members.length})</span>
               </div>
               <ul className="custom-scrollbar max-h-40 space-y-1.5 overflow-y-auto pr-1">
                 {thread.members.map((member) => (
                   <li
                     key={member.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-[#F4FAFF]/70 px-3 py-2"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <Avatar
@@ -317,7 +317,7 @@ export function ChatManageModal({
                         showPresence={typeof member.isOnline === 'boolean'}
                       />
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-slate-800">
+                        <p className="truncate text-xs font-semibold text-[#0A2540]">
                           {member.displayName}
                           {member.id === currentUserId ? ' (Anda)' : ''}
                         </p>
@@ -329,7 +329,7 @@ export function ChatManageModal({
                       </div>
                     </div>
                     {creatorUid && member.id === creatorUid && (
-                      <span className="shrink-0 rounded-md bg-[#E0F2FE] px-2 py-0.5 text-[10px] font-semibold text-[#083B6B]">
+                      <span className="shrink-0 rounded-md bg-[#E0F2FE] px-2 py-0.5 text-[10px] font-semibold text-[#0A2540]">
                         Pembuat
                       </span>
                     )}

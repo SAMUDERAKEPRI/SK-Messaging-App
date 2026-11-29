@@ -152,7 +152,10 @@ export function CallModal({
   useEffect(() => {
     const localEl = localVideoRef.current;
     if (!localEl) return;
-    localEl.srcObject = call?.localStream ?? null;
+    localEl.muted = true;
+    if (localEl.srcObject !== (call?.localStream ?? null)) {
+      localEl.srcObject = call?.localStream ?? null;
+    }
     if (call?.localStream) {
       void localEl.play().catch(() => {});
     }
@@ -160,19 +163,30 @@ export function CallModal({
 
   useEffect(() => {
     const remoteStream = call?.remoteStream ?? null;
+    const isVideoCall = call?.callType === 'video';
     const videoEl = remoteVideoRef.current;
     const audioEl = remoteAudioRef.current;
 
-    if (videoEl) {
+    const tryPlayRemoteVideo = () => {
+      if (!videoEl || !remoteStream) return;
       if (videoEl.srcObject !== remoteStream) {
         videoEl.srcObject = remoteStream;
       }
-      if (remoteStream) {
-        void videoEl.play().catch(() => {});
-      }
-    }
+      videoEl.muted = false;
+      videoEl.volume = 1.0;
+      void videoEl.play().catch(() => {});
+    };
 
-    if (audioEl) {
+    const tryPlayRemoteAudio = () => {
+      if (!audioEl) return;
+      if (isVideoCall) {
+        // Pada panggilan video, audio diputar langsung oleh elemen <video> (muted={false}) agar tidak ganda.
+        audioEl.muted = true;
+        if (audioEl.srcObject !== null) {
+          audioEl.srcObject = null;
+        }
+        return;
+      }
       if (audioEl.srcObject !== remoteStream) {
         audioEl.srcObject = remoteStream;
       }
@@ -181,12 +195,27 @@ export function CallModal({
       if (remoteStream) {
         void audioEl.play().catch(() => {});
       }
+    };
+
+    if (videoEl) {
+      if (videoEl.srcObject !== remoteStream) {
+        videoEl.srcObject = remoteStream;
+      }
+      videoEl.muted = false;
+      videoEl.volume = 1.0;
+      if (remoteStream) {
+        tryPlayRemoteVideo();
+      }
     }
+
+    tryPlayRemoteAudio();
 
     const updateRemoteVideoState = () => {
       const tracks = remoteStream?.getVideoTracks() ?? [];
       const hasLiveTrack = tracks.some((t) => t.readyState === 'live' && t.enabled);
-      const hasRenderedFrames = Boolean(videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0);
+      const hasRenderedFrames = Boolean(
+        videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0
+      );
       setHasRemoteVideo(hasLiveTrack || hasRenderedFrames);
     };
 
@@ -196,46 +225,68 @@ export function CallModal({
       return;
     }
 
-    const videoTracks = remoteStream.getVideoTracks();
-    for (const track of videoTracks) {
-      track.addEventListener('unmute', updateRemoteVideoState);
-      track.addEventListener('mute', updateRemoteVideoState);
-      track.addEventListener('ended', updateRemoteVideoState);
-    }
-
+    const trackedVideoIds = new Set<string>();
+    const handleTrackUnmute = () => {
+      updateRemoteVideoState();
+      tryPlayRemoteVideo();
+    };
     const handleVideoEvent = () => {
       updateRemoteVideoState();
-      if (videoEl) {
-        void videoEl.play().catch(() => {});
-      }
+      tryPlayRemoteVideo();
     };
     const handleAudioEvent = () => {
-      if (audioEl) {
-        void audioEl.play().catch(() => {});
+      tryPlayRemoteAudio();
+    };
+
+    const attachVideoTrackListeners = (track: MediaStreamTrack) => {
+      if (track.kind !== 'video' || trackedVideoIds.has(track.id)) return;
+      trackedVideoIds.add(track.id);
+      track.addEventListener('unmute', handleTrackUnmute);
+      track.addEventListener('mute', updateRemoteVideoState);
+      track.addEventListener('ended', updateRemoteVideoState);
+    };
+
+    for (const track of remoteStream.getVideoTracks()) {
+      attachVideoTrackListeners(track);
+    }
+
+    const handleStreamTrackAdded = (event: MediaStreamTrackEvent) => {
+      if (event.track) {
+        attachVideoTrackListeners(event.track);
+      }
+      updateRemoteVideoState();
+      if (event.track?.kind === 'video') {
+        tryPlayRemoteVideo();
+      } else {
+        tryPlayRemoteAudio();
       }
     };
 
-    remoteStream.addEventListener('addtrack', updateRemoteVideoState);
+    remoteStream.addEventListener('addtrack', handleStreamTrackAdded);
     remoteStream.addEventListener('removetrack', updateRemoteVideoState);
     videoEl?.addEventListener('loadedmetadata', handleVideoEvent);
+    videoEl?.addEventListener('canplay', handleVideoEvent);
     videoEl?.addEventListener('loadeddata', handleVideoEvent);
     videoEl?.addEventListener('playing', handleVideoEvent);
     videoEl?.addEventListener('resize', updateRemoteVideoState);
     audioEl?.addEventListener('loadedmetadata', handleAudioEvent);
+    audioEl?.addEventListener('canplay', handleAudioEvent);
 
     return () => {
-      for (const track of videoTracks) {
-        track.removeEventListener('unmute', updateRemoteVideoState);
+      for (const track of remoteStream.getVideoTracks()) {
+        track.removeEventListener('unmute', handleTrackUnmute);
         track.removeEventListener('mute', updateRemoteVideoState);
         track.removeEventListener('ended', updateRemoteVideoState);
       }
-      remoteStream.removeEventListener('addtrack', updateRemoteVideoState);
+      remoteStream.removeEventListener('addtrack', handleStreamTrackAdded);
       remoteStream.removeEventListener('removetrack', updateRemoteVideoState);
       videoEl?.removeEventListener('loadedmetadata', handleVideoEvent);
+      videoEl?.removeEventListener('canplay', handleVideoEvent);
       videoEl?.removeEventListener('loadeddata', handleVideoEvent);
       videoEl?.removeEventListener('playing', handleVideoEvent);
       videoEl?.removeEventListener('resize', updateRemoteVideoState);
       audioEl?.removeEventListener('loadedmetadata', handleAudioEvent);
+      audioEl?.removeEventListener('canplay', handleAudioEvent);
     };
   }, [call?.remoteStream, call?.remoteStreamRevision, call?.mode, call?.callType, call?.phase]);
 
@@ -279,12 +330,12 @@ export function CallModal({
         aria-labelledby="incoming-call-title"
         className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
       >
-        <div className="w-full max-w-sm overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-b from-[#083B6B] to-[#06294B] p-6 text-center text-white shadow-2xl">
+        <div className="w-full max-w-sm overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-b from-[#0A2540] to-[#071D36] p-6 text-center text-white shadow-2xl">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-sky-100">
             {call.callType === 'video' ? (
-              <Video className="h-3.5 w-3.5 text-[#5EEAD4]" aria-hidden="true" />
+              <Video className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
             ) : (
-              <PhoneIncoming className="h-3.5 w-3.5 text-[#5EEAD4]" aria-hidden="true" />
+              <PhoneIncoming className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
             )}
             <span>
               {call.callType === 'video' ? 'Panggilan Video Masuk' : 'Panggilan Suara Masuk'}
@@ -292,10 +343,10 @@ export function CallModal({
           </div>
 
           <div className="relative mx-auto mt-6 flex h-24 w-24 items-center justify-center">
-            <span className="absolute inset-0 animate-ping rounded-full bg-[#5EEAD4]/25" />
+            <span className="absolute inset-0 animate-ping rounded-full bg-[#00B4F0]/25" />
             <Avatar
               name={call.peerName}
-              colorClass={call.peerAvatarColor || 'bg-[#0B4F8A] text-white'}
+              colorClass={call.peerAvatarColor || 'bg-[#0099E5] text-white'}
               photoUrl={call.peerPhotoUrl}
               size="lg"
             />
@@ -324,7 +375,7 @@ export function CallModal({
                 type="button"
                 onClick={onAcceptIncoming}
                 aria-label="Terima panggilan"
-                className="flex h-14 w-14 items-center justify-center rounded-full bg-[#0D9488] text-white shadow-lg transition-transform hover:scale-105 hover:bg-[#0F766E]"
+                className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg transition-transform hover:scale-105 hover:bg-emerald-700"
               >
                 {call.callType === 'video' ? (
                   <Video className="h-6 w-6" aria-hidden="true" />
@@ -347,14 +398,16 @@ export function CallModal({
       aria-labelledby="active-call-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-0 backdrop-blur-xs sm:p-4"
     >
-      <div className="relative flex h-full w-full flex-col overflow-hidden bg-gradient-to-b from-[#062B4E] via-[#07213B] to-slate-950 text-white shadow-2xl sm:h-[640px] sm:max-h-[90dvh] sm:max-w-lg sm:rounded-3xl sm:border sm:border-white/10">
-        {/* Audio element tersembunyi untuk memutar suara jarak jauh */}
-        <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+      <div className="relative flex h-full w-full flex-col overflow-hidden bg-gradient-to-b from-[#0A2540] via-[#071D36] to-[#041224] text-white shadow-2xl sm:h-[640px] sm:max-h-[90dvh] sm:max-w-lg sm:rounded-3xl sm:border sm:border-white/10">
+        {/* Audio element tersembunyi untuk panggilan suara 1-on-1 */}
+        {call.callType === 'audio' && (
+          <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+        )}
 
         {/* Header informasi panggilan */}
-        <header className="relative z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-slate-950/75 to-transparent px-5 py-4">
+        <header className="relative z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-[#041224]/80 to-transparent px-5 py-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#5EEAD4]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#38BDF8]">
               {call.callType === 'video' ? (
                 <Video className="h-4 w-4" aria-hidden="true" />
               ) : (
@@ -388,7 +441,7 @@ export function CallModal({
               ref={remoteVideoRef}
               autoPlay
               playsInline
-              muted
+              muted={false}
               className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
                 hasRemoteVideo &&
                 (call.phase === 'connected' || call.phase === 'connecting')
@@ -404,11 +457,11 @@ export function CallModal({
             <div className="relative z-10 flex flex-col items-center text-center">
               <div className="relative flex h-28 w-28 items-center justify-center">
                 {(call.phase === 'ringing' || call.phase === 'connecting') && (
-                  <span className="absolute inset-0 animate-ping rounded-full bg-[#5EEAD4]/20" />
+                  <span className="absolute inset-0 animate-ping rounded-full bg-[#00B4F0]/20" />
                 )}
                 <Avatar
                   name={call.peerName}
-                  colorClass={call.peerAvatarColor || 'bg-[#0B4F8A] text-white'}
+                  colorClass={call.peerAvatarColor || 'bg-[#0099E5] text-white'}
                   photoUrl={call.peerPhotoUrl}
                   size="lg"
                 />

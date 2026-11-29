@@ -1,6 +1,38 @@
+interface BrandMarkProps {
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  className?: string;
+}
+
+const MARK_SIZES: Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string> = {
+  xs: 'h-7 w-7 rounded-lg',
+  sm: 'h-9 w-9 rounded-xl',
+  md: 'h-10 w-10 rounded-xl',
+  lg: 'h-12 w-12 rounded-2xl',
+  xl: 'h-20 w-20 rounded-3xl',
+};
+
+/**
+ * Ikon maskot resmi SMessaging (berkas aset resmi di public/icon-192.png).
+ */
+export function BrandMark({ size = 'md', className = '' }: BrandMarkProps) {
+  return (
+    <span
+      className={`${MARK_SIZES[size]} inline-flex shrink-0 items-center justify-center overflow-hidden bg-[#F4FAFF] shadow-xs ring-1 ring-sky-200/70 ${className}`}
+    >
+      <img
+        src="/icon-192.png"
+        alt="SMessaging"
+        className="h-full w-full scale-[1.46] object-cover"
+      />
+    </span>
+  );
+}
+
 interface BrandWordmarkProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   inverted?: boolean;
+  showTagline?: boolean;
+  showMark?: boolean;
 }
 
 const WORDMARK_CLASSES: Record<'sm' | 'md' | 'lg' | 'xl', string> = {
@@ -11,24 +43,52 @@ const WORDMARK_CLASSES: Record<'sm' | 'md' | 'lg' | 'xl', string> = {
 };
 
 /**
- * Identitas teks resmi samuderakepri tanpa kotak logo di header maupun halaman dalam.
+ * Identitas resmi SMessaging — Global Connection.
  */
 export function BrandWordmark({
   size = 'md',
   inverted = false,
+  showTagline = false,
+  showMark = false,
 }: BrandWordmarkProps) {
+  const taglineClass =
+    size === 'xl'
+      ? 'text-xs sm:text-sm'
+      : size === 'lg'
+        ? 'text-xs'
+        : 'text-[11px]';
+
   return (
-    <span
-      className={`${WORDMARK_CLASSES[size]} inline-flex items-baseline font-extrabold tracking-tight whitespace-nowrap select-none`}
-    >
-      <span className={inverted ? 'text-white' : 'text-[#083B6B]'}>samudera</span>
-      <span className={inverted ? 'text-[#7DD3FC]' : 'text-[#0B4F8A]'}>kepri</span>
+    <span className="inline-flex items-center gap-2.5 select-none">
+      {showMark && (
+        <BrandMark
+          size={size === 'xl' ? 'lg' : size === 'lg' ? 'md' : 'sm'}
+          className={inverted ? 'ring-white/25' : ''}
+        />
+      )}
+      <span className="inline-flex flex-col leading-none">
+        <span
+          className={`${WORDMARK_CLASSES[size]} font-display inline-flex items-baseline font-extrabold tracking-tight whitespace-nowrap`}
+        >
+          <span className={inverted ? 'text-[#00D2FF]' : 'text-[#00BFFF]'}>S</span>
+          <span className={inverted ? 'text-white' : 'text-[#0A2540]'}>Messaging</span>
+        </span>
+        {showTagline && (
+          <span
+            className={`${taglineClass} mt-0.5 font-medium tracking-wide ${
+              inverted ? 'text-sky-300' : 'text-[#52667A]'
+            }`}
+          >
+            Global Connection
+          </span>
+        )}
+      </span>
     </span>
   );
 }
 
 /**
- * Logo animasi huruf "S" bernuansa gelombang samudera khusus untuk layar pembuka (Splash).
+ * Logo animasi layar pembuka SMessaging pada latar biru tua (#071D36).
  */
 export function AnimatedSplashLogo() {
   return (
@@ -36,25 +96,15 @@ export function AnimatedSplashLogo() {
       aria-hidden="true"
       className="relative flex h-28 w-28 items-center justify-center"
     >
-      <span className="sk-splash-ripple absolute inset-2 rounded-full border-2 border-[#0D9488]/30" />
-      <span className="sk-splash-ripple-delay absolute inset-0 rounded-full border border-[#0B4F8A]/25" />
+      <span className="sk-splash-ripple absolute inset-2 rounded-full border-2 border-[#00D2FF]/35" />
+      <span className="sk-splash-ripple-delay absolute inset-0 rounded-full border border-[#00BFFF]/25" />
 
-      <div className="sk-splash-emblem relative flex h-22 w-22 items-center justify-center rounded-3xl bg-gradient-to-br from-[#0D9488] via-[#0B4F8A] to-[#083B6B] shadow-xl shadow-[#083B6B]/25 ring-1 ring-inset ring-white/25">
-        <svg
-          viewBox="0 0 80 80"
-          className="h-14 w-14"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M54 22C54 15.8 47.6 12 39.5 12C31.2 12 25 16.4 25 23.2C25 30.8 32.8 34.4 41.2 37.2C50.4 40.3 56 44.1 56 52.2C56 60.4 48.8 66 39.2 66C30.4 66 24 61.5 23.2 54.5"
-            stroke="#FFFFFF"
-            strokeWidth="8.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="sk-splash-s-path"
-          />
-        </svg>
+      <div className="sk-splash-emblem relative flex h-22 w-22 items-center justify-center overflow-hidden rounded-3xl bg-[#F4FAFF] shadow-2xl shadow-[#00BFFF]/35 ring-2 ring-[#00D2FF]/50">
+        <img
+          src="/icon-192.png"
+          alt=""
+          className="h-full w-full scale-[1.46] object-cover"
+        />
       </div>
     </div>
   );

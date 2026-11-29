@@ -41,7 +41,7 @@ function StatusTicks({ status }: { status: MessageStatus }) {
   switch (status) {
     case 'queued':
       return (
-        <span className="inline-flex items-center gap-0.5 text-amber-700" title="Menunggu koneksi">
+        <span className="inline-flex items-center gap-0.5 text-amber-100" title="Menunggu koneksi">
           <Clock className="h-3 w-3" aria-hidden="true" />
           <span className="text-[10px]">Antre</span>
         </span>
@@ -49,24 +49,24 @@ function StatusTicks({ status }: { status: MessageStatus }) {
     case 'sending':
       return (
         <span className="inline-flex items-center" title="Sedang mengirim">
-          <Loader2 className="h-3 w-3 animate-spin text-[#0B4F8A]" aria-hidden="true" />
+          <Loader2 className="h-3 w-3 animate-spin text-white" aria-hidden="true" />
         </span>
       );
     case 'sent':
       return (
-        <span className="inline-flex items-center text-slate-500" title="Terkirim">
+        <span className="inline-flex items-center text-sky-100" title="Terkirim">
           <Check className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       );
     case 'delivered':
       return (
-        <span className="inline-flex items-center text-slate-500" title="Diterima">
+        <span className="inline-flex items-center text-sky-100" title="Diterima">
           <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       );
     case 'read':
       return (
-        <span className="inline-flex items-center text-[#0284C7]" title="Dibaca">
+        <span className="inline-flex items-center text-white" title="Dibaca">
           <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       );
@@ -135,7 +135,7 @@ export function MessageBubble({
                 aria-label={`Beri reaksi ${emoji}`}
                 aria-pressed={reacted}
                 className={`flex h-7 w-7 items-center justify-center rounded-full text-sm transition-transform hover:scale-115 ${
-                  reacted ? 'bg-[#E0F2FE] ring-1 ring-[#0B4F8A]/40' : 'hover:bg-slate-100'
+                  reacted ? 'bg-[#E0F2FE] ring-1 ring-[#00B4F0]/50' : 'hover:bg-sky-50'
                 }`}
               >
                 {emoji}
@@ -156,7 +156,7 @@ export function MessageBubble({
             }}
             aria-label={`Balas pesan dari ${message.senderName}`}
             title="Balas kutipan"
-            className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-[#0B4F8A]"
+            className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
           >
             <CornerUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Balas</span>
@@ -172,7 +172,7 @@ export function MessageBubble({
               }}
               aria-label="Salin teks pesan"
               title="Salin teks"
-              className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-[#0B4F8A]"
+              className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
             >
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Salin</span>
@@ -203,24 +203,24 @@ export function MessageBubble({
       >
         <div
           onClick={() => onToggleMenu(message.id)}
-          className={`rounded-xl px-3 py-2 shadow-[0_1px_1px_rgba(15,23,42,0.08)] transition-colors ${
+          className={`rounded-2xl px-3.5 py-2.5 transition-colors ${
             isOwn
-              ? 'rounded-tr-xs bg-[#D8F0FF] text-[#082F49]'
-              : 'rounded-tl-xs bg-white text-slate-900'
+              ? 'rounded-br-sm bg-gradient-to-br from-[#00B8F5] to-[#0095D9] text-white shadow-sm'
+              : 'rounded-bl-sm border border-sky-100 bg-white text-[#0A2540] shadow-2xs'
           }`}
         >
           {!isOwn && isGroup && (
-            <p className="mb-0.5 text-xs font-bold text-[#0B4F8A]">
+            <p className="mb-0.5 text-xs font-bold text-[#0099E5]">
               {message.senderName}
             </p>
           )}
 
           {replyToMessage && (
             <div
-              className={`mb-1.5 rounded-lg px-2.5 py-1.5 text-xs ${
+              className={`mb-1.5 rounded-xl px-2.5 py-1.5 text-xs ${
                 isOwn
-                  ? 'bg-[#BAE6FD]/70 text-[#083B6B]'
-                  : 'bg-slate-100 text-slate-700'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#F4FAFF] text-[#0A2540]'
               }`}
             >
               <div className="flex items-center gap-1 font-semibold">
@@ -248,7 +248,7 @@ export function MessageBubble({
                     }
                   }}
                   aria-label={`Lihat gambar ${message.attachment.fileName}`}
-                  className="block overflow-hidden rounded-lg bg-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]"
+                  className="block overflow-hidden rounded-xl bg-slate-100 focus:outline-none focus:ring-2 focus:ring-[#00B4F0]"
                 >
                   <img
                     src={message.attachment.dataUrl}
@@ -260,7 +260,7 @@ export function MessageBubble({
                   />
                 </button>
               ) : (
-                <div className="flex h-36 w-56 flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-100 px-3 text-center text-xs text-slate-500">
+                <div className="flex h-36 w-56 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-3 text-center text-xs text-slate-500">
                   <ImageOff className="h-5 w-5 text-slate-400" aria-hidden="true" />
                   <span className="mt-1.5 font-medium">Gambar tidak dapat dimuat</span>
                 </div>
@@ -280,7 +280,7 @@ export function MessageBubble({
             <span
               title={formatFullDateTime(message.timestamp)}
               className={`ml-auto inline-flex shrink-0 items-center gap-1 pt-0.5 text-[11px] leading-none tabular-nums ${
-                isOwn ? 'text-[#083B6B]/70' : 'text-slate-400'
+                isOwn ? 'text-sky-100' : 'text-[#52667A]'
               }`}
             >
               <span>{formatChatTimestamp(message.timestamp, now)}</span>
@@ -298,9 +298,9 @@ export function MessageBubble({
           aria-label="Reaksi dan aksi pesan"
           aria-expanded={isMenuOpen}
           title="Reaksi & Aksi Pesan"
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 transition-opacity hover:bg-white/80 hover:text-[#0B4F8A] focus:opacity-100 ${
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 transition-opacity hover:bg-white/80 hover:text-[#0099E5] focus:opacity-100 ${
             isMenuOpen
-              ? 'bg-white text-[#0B4F8A] opacity-100 shadow-xs'
+              ? 'bg-white text-[#0099E5] opacity-100 shadow-xs'
               : 'opacity-80 sm:opacity-0 sm:group-hover:opacity-100'
           }`}
         >
@@ -325,8 +325,8 @@ export function MessageBubble({
                 aria-pressed={reactedByMe}
                 className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-semibold shadow-2xs transition-colors tabular-nums ${
                   reactedByMe
-                    ? 'border-[#0B4F8A]/45 bg-[#E0F2FE] text-[#083B6B]'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'border-[#00B4F0]/50 bg-[#E0F2FE] text-[#0A2540]'
+                    : 'border-sky-100 bg-white text-[#0A2540] hover:bg-sky-50'
                 }`}
               >
                 <span>{emoji}</span>

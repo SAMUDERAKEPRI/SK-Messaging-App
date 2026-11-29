@@ -443,16 +443,17 @@ export class FirestoreTransport implements MessageTransport {
           firestoreDocId
         );
       })
-      .catch((err) => {
-        const msg =
-          err instanceof Error ? err.message : 'Gagal mengirim pesan ke Cloud Firestore.';
-        this.callbacks.onMessageError?.(message.clientTempId, msg);
+      .catch(() => {
+        this.callbacks.onMessageError?.(
+          message.clientTempId,
+          'Pesan tertahan karena gangguan koneksi. Sistem akan mengirim ulang otomatis saat terhubung.'
+        );
       });
   }
 
   sendTyping(threadId: string, isTyping: boolean): void {
     if (this.networkState !== 'online' || !this.session) return;
-    const displayName = this.profile?.displayName || 'Pengguna SK';
+    const displayName = this.profile?.displayName || 'Pengguna SMessaging';
     void setFirestoreTypingStatus(
       threadId,
       this.session.userId,

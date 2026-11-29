@@ -37,7 +37,7 @@ export async function initMessagingNotifications(params: {
       if (!channelsInitialized) {
         await LocalNotifications.createChannel({
           id: MESSAGE_CHANNEL_ID,
-          name: 'Pesan Masuk SK Messaging',
+          name: 'Pesan Masuk SMessaging',
           description: 'Notifikasi pesan pribadi dan grup masuk',
           importance: 4,
           visibility: 1,
@@ -45,7 +45,7 @@ export async function initMessagingNotifications(params: {
         });
         await LocalNotifications.createChannel({
           id: CALL_CHANNEL_ID,
-          name: 'Panggilan Masuk SK Messaging',
+          name: 'Panggilan Masuk SMessaging',
           description: 'Peringatan panggilan suara dan video masuk',
           importance: 5,
           visibility: 1,
@@ -170,7 +170,7 @@ export async function notifyIncomingCall(params: {
 }): Promise<void> {
   const title =
     params.callType === 'video' ? 'Panggilan Video Masuk' : 'Panggilan Suara Masuk';
-  const body = `${params.callerName} menelepon Anda di SK Messaging`;
+  const body = `${params.callerName} menelepon Anda di SMessaging`;
 
   if (Capacitor.isNativePlatform()) {
     try {

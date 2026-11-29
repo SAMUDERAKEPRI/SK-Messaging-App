@@ -316,10 +316,10 @@ export function NewDirectChatModal({
       aria-labelledby="new-chat-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+      <div className="w-full max-w-md rounded-3xl border border-sky-100 bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B4F8A]/10 text-[#0B4F8A]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0099E5]/10 text-[#0099E5]">
               {mode === 'group' ? (
                 <Users className="h-5 w-5" aria-hidden="true" />
               ) : (
@@ -329,7 +329,7 @@ export function NewDirectChatModal({
             <div>
               <h2
                 id="new-chat-modal-title"
-                className="text-base font-bold text-slate-900"
+                className="text-base font-bold text-[#0A2540]"
               >
                 Mulai Obrolan Baru
               </h2>
@@ -358,7 +358,7 @@ export function NewDirectChatModal({
         <div
           role="tablist"
           aria-label="Pilih jenis obrolan baru"
-          className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
+          className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-sky-100 bg-[#F4FAFF] p-1"
         >
           <button
             type="button"
@@ -368,8 +368,8 @@ export function NewDirectChatModal({
             onClick={() => handleSwitchMode('direct')}
             className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               mode === 'direct'
-                ? 'bg-white text-[#083B6B] shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#0A2540] shadow-xs'
+                : 'text-slate-600 hover:text-[#0A2540]'
             }`}
           >
             Obrolan Langsung
@@ -382,8 +382,8 @@ export function NewDirectChatModal({
             onClick={() => handleSwitchMode('group')}
             className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               mode === 'group'
-                ? 'bg-white text-[#083B6B] shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#0A2540] shadow-xs'
+                : 'text-slate-600 hover:text-[#0A2540]'
             }`}
           >
             Buat Grup Baru
@@ -410,7 +410,7 @@ export function NewDirectChatModal({
                         type="button"
                         disabled={isSubmitting}
                         onClick={() => void handleSelectFirebasePeer(selfUser)}
-                        className="mt-3 min-h-[38px] rounded-xl bg-[#0B4F8A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#083B6B]"
+                        className="btn-sk-primary mt-3 min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-semibold"
                       >
                         Buka Catatan Pribadi ({selfUser.displayName})
                       </button>
@@ -427,11 +427,11 @@ export function NewDirectChatModal({
                         <form
                           key={peer.uid}
                           onSubmit={(e) => void handleSaveInlineContact(e)}
-                          className="space-y-2 rounded-xl border border-[#0B4F8A]/40 bg-sky-50/40 p-3"
+                          className="space-y-2 rounded-xl border border-[#0099E5]/40 bg-sky-50/40 p-3"
                         >
                           <label
                             htmlFor={`edit-contact-${peer.uid}`}
-                            className="block text-[11px] font-semibold text-[#083B6B]"
+                            className="block text-[11px] font-semibold text-[#0A2540]"
                           >
                             Edit Nama Kontak ({peer.displayName})
                           </label>
@@ -443,7 +443,7 @@ export function NewDirectChatModal({
                             value={editingContactName}
                             onChange={(e) => setEditingContactName(e.target.value)}
                             disabled={isSubmitting}
-                            className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                            className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                           />
                           <div className="flex justify-end gap-2">
                             <button
@@ -457,7 +457,7 @@ export function NewDirectChatModal({
                             <button
                               type="submit"
                               disabled={isSubmitting}
-                              className="min-h-[32px] rounded-lg bg-[#0B4F8A] px-3 text-xs font-semibold text-white hover:bg-[#083B6B]"
+                              className="btn-sk-primary min-h-[32px] rounded-lg px-3 text-xs font-semibold"
                             >
                               {isSubmitting ? 'Menyimpan...' : 'Simpan'}
                             </button>
@@ -469,7 +469,7 @@ export function NewDirectChatModal({
                     return (
                       <div
                         key={peer.uid}
-                        className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 transition-colors hover:border-[#0B4F8A]/40 hover:bg-sky-50/30"
+                        className="flex items-center gap-2 rounded-xl border border-sky-100 bg-white px-3 py-2 transition-colors hover:border-[#0099E5]/40 hover:bg-sky-50/30"
                       >
                         <button
                           type="button"
@@ -486,7 +486,7 @@ export function NewDirectChatModal({
                             showPresence
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-slate-900">
+                            <p className="truncate text-sm font-semibold text-[#0A2540]">
                               {displayedName}
                             </p>
                             <p className="truncate text-xs text-slate-500">
@@ -495,7 +495,7 @@ export function NewDirectChatModal({
                                 ? `Asli: ${peer.displayName}`
                                 : peer.isOnline
                                   ? 'Online'
-                                  : peer.bio || 'Pengguna SK'}
+                                  : peer.bio || 'Pengguna SMessaging'}
                             </p>
                           </div>
                         </button>
@@ -514,7 +514,7 @@ export function NewDirectChatModal({
                             }
                             aria-label={`Edit nama kontak ${displayedName}`}
                             title="Edit Nama Kontak"
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#0B4F8A]"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -575,7 +575,7 @@ export function NewDirectChatModal({
                           <form
                             key={thread.id}
                             onSubmit={(e) => void handleSaveInlineContact(e)}
-                            className="space-y-2 rounded-xl border border-[#0B4F8A]/40 bg-sky-50/40 p-2.5"
+                            className="space-y-2 rounded-xl border border-[#0099E5]/40 bg-sky-50/40 p-2.5"
                           >
                             <input
                               type="text"
@@ -585,7 +585,7 @@ export function NewDirectChatModal({
                               value={editingContactName}
                               onChange={(e) => setEditingContactName(e.target.value)}
                               disabled={isSubmitting}
-                              className="min-h-[36px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                              className="min-h-[36px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                             />
                             <div className="flex justify-end gap-2">
                               <button
@@ -599,7 +599,7 @@ export function NewDirectChatModal({
                               <button
                                 type="submit"
                                 disabled={isSubmitting}
-                                className="min-h-[30px] rounded-lg bg-[#0B4F8A] px-2.5 text-xs font-semibold text-white hover:bg-[#083B6B]"
+                                className="btn-sk-primary min-h-[30px] rounded-lg px-2.5 text-xs font-semibold"
                               >
                                 Simpan
                               </button>
@@ -650,7 +650,7 @@ export function NewDirectChatModal({
                               }
                               aria-label={`Edit nama kontak ${thread.title}`}
                               title="Edit Nama Kontak"
-                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#0B4F8A]"
+                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
                             >
                               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -691,7 +691,7 @@ export function NewDirectChatModal({
                       value={countryCode}
                       onChange={(e) => setCountryCode(e.target.value)}
                       disabled={isSubmitting}
-                      className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                      className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                     >
                       {COUNTRY_CODES.map((item) => (
                         <option key={item.code} value={item.code}>
@@ -708,7 +708,7 @@ export function NewDirectChatModal({
                       value={phoneInput}
                       onChange={(e) => setPhoneInput(e.target.value)}
                       disabled={isSubmitting}
-                      className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                      className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                     />
                   </div>
                 </div>
@@ -728,7 +728,7 @@ export function NewDirectChatModal({
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
                     disabled={isSubmitting}
-                    className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                    className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                   />
                 </div>
 
@@ -753,7 +753,7 @@ export function NewDirectChatModal({
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="min-h-[40px] rounded-xl bg-[#0B4F8A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#083B6B] disabled:opacity-60 whitespace-nowrap"
+                    className="btn-sk-primary min-h-[40px] rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60 whitespace-nowrap"
                   >
                     {isSubmitting ? 'Memproses...' : 'Mulai Obrolan'}
                   </button>
@@ -775,11 +775,11 @@ export function NewDirectChatModal({
                 id="new-group-title-input"
                 type="text"
                 maxLength={80}
-                placeholder="Contoh: Koordinasi Redaksi Batam"
+                placeholder="Contoh: Koordinasi Tim Batam"
                 value={groupTitle}
                 onChange={(e) => setGroupTitle(e.target.value)}
                 disabled={isSubmitting}
-                className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
               />
             </div>
 
@@ -788,7 +788,7 @@ export function NewDirectChatModal({
                 <p className="block text-xs font-semibold text-slate-700">
                   Pilih Anggota Grup ({selectedMemberUids.length} dipilih)
                 </p>
-                <div className="custom-scrollbar mt-1.5 max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2">
+                <div className="custom-scrollbar mt-1.5 max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-sky-100 bg-[#F4FAFF] p-2">
                   {peerUsers.length === 0 ? (
                     <p className="p-2 text-xs text-slate-500">
                       Belum ada anggota lain terdaftar. Anda tetap dapat membuat grup ini sebagai ruang kerja awal.
@@ -803,14 +803,14 @@ export function NewDirectChatModal({
                           onClick={() => toggleSelectedUid(peer.uid)}
                           className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
                             selected
-                              ? 'bg-[#E0F2FE] text-[#083B6B] font-semibold'
-                              : 'bg-white text-slate-700 hover:bg-slate-100'
+                              ? 'bg-[#E0F2FE] text-[#0A2540] font-semibold'
+                              : 'bg-white text-slate-700 hover:bg-sky-50'
                           }`}
                         >
                           <span className="truncate">
                             {contacts[peer.uid]?.nickname || peer.displayName}
                           </span>
-                          {selected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                          {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#0099E5]" aria-hidden="true" />}
                         </button>
                       );
                     })
@@ -835,7 +835,7 @@ export function NewDirectChatModal({
                       value={memberCountryCode}
                       onChange={(e) => setMemberCountryCode(e.target.value)}
                       disabled={isSubmitting}
-                      className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm font-medium text-slate-800 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                      className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm font-medium text-slate-800 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                     >
                       {COUNTRY_CODES.map((item) => (
                         <option key={item.code} value={item.code}>
@@ -857,14 +857,14 @@ export function NewDirectChatModal({
                         }
                       }}
                       disabled={isSubmitting}
-                      className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4F8A] focus:outline-none focus:ring-2 focus:ring-[#0B4F8A]/20"
+                      className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                     />
                     <button
                       type="button"
                       onClick={handleAddMemberPhone}
                       disabled={isSubmitting}
                       aria-label="Tambah nomor anggota"
-                      className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl border border-[#0B4F8A]/30 bg-[#0B4F8A]/5 px-3 text-xs font-semibold text-[#0B4F8A] transition-colors hover:bg-[#0B4F8A]/10 whitespace-nowrap"
+                      className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl border border-[#0099E5]/30 bg-[#0099E5]/5 px-3 text-xs font-semibold text-[#0099E5] transition-colors hover:bg-[#0099E5]/10 whitespace-nowrap"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Tambah</span>
@@ -873,7 +873,7 @@ export function NewDirectChatModal({
                 </div>
 
                 {memberPhones.length > 0 && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                  <div className="rounded-xl border border-sky-100 bg-[#F4FAFF] p-2.5">
                     <p className="mb-2 text-[11px] font-semibold text-slate-600">
                       Daftar Anggota ({memberPhones.length})
                     </p>
@@ -881,7 +881,7 @@ export function NewDirectChatModal({
                       {memberPhones.map((phone) => (
                         <span
                           key={phone}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-100 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
                         >
                           <span>{phone}</span>
                           <button
@@ -924,7 +924,7 @@ export function NewDirectChatModal({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="min-h-[40px] rounded-xl bg-[#0B4F8A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#083B6B] disabled:opacity-60 whitespace-nowrap"
+                className="btn-sk-primary min-h-[40px] rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60 whitespace-nowrap"
               >
                 {isSubmitting ? 'Membuat Grup...' : 'Buat Grup'}
               </button>

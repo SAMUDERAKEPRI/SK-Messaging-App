@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "smessaging-app",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/messagingLogic.test.ts src/utils/validation.test.ts src/utils/imageAttachment.test.ts src/config/exportGuide.test.ts src/services/authService.test.ts src/services/callService.test.ts",
+    "test": "tsx --test src/utils/messagingLogic.test.ts src/utils/validation.test.ts src/utils/imageAttachment.test.ts src/config/exportGuide.test.ts src/services/authService.test.ts src/services/callService.test.ts src/storage/chatRepository.test.ts",
     "cap:sync": "npm run build && npx cap sync android",
     "cap:copy": "npx cap copy android",
     "cap:open": "npx cap open android"

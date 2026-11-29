@@ -186,18 +186,15 @@ export function ChatRoomView({
         aria-label="Ruang obrolan"
         className="sk-chat-wallpaper flex h-full flex-1 flex-col items-center justify-center px-6 text-center"
       >
-        <div className="rounded-2xl border border-slate-200/80 bg-white/95 px-8 py-7 shadow-sm backdrop-blur-xs">
-          <BrandWordmark size="lg" />
-          <h2 className="mt-3 text-base font-bold text-slate-900">
+        <div className="rounded-3xl border border-sky-100 bg-white/95 px-8 py-7 shadow-[0_20px_50px_-12px_rgba(10,37,64,0.08)] backdrop-blur-xs">
+          <BrandWordmark size="lg" showMark showTagline />
+          <h2 className="font-display mt-4 text-base font-bold text-[#0A2540]">
             Pilih Obrolan untuk Memulai
           </h2>
-          <p className="mt-1.5 max-w-sm text-sm text-slate-600">
+          <p className="mt-1.5 max-w-sm text-sm text-[#52667A]">
             Pilih kontak atau grup di panel kiri untuk berkomunikasi secara real-time.
           </p>
-          <p className="mt-4 text-xs font-medium text-slate-500">
-            Oleh PT Media Samudera Kepri
-          </p>
-          <p className="mt-0.5 text-[11px] text-slate-400">
+          <p className="mt-4 text-xs font-medium text-[#52667A]">
             Aplikasi komunikasi real-time
           </p>
         </div>
@@ -239,8 +236,8 @@ export function ChatRoomView({
         }
       }}
     >
-      {/* Header maritim gelap khas samuderakepri (selaras referensi 1 & 4) */}
-      <header className="relative flex items-center justify-between gap-3 bg-[#083B6B] px-3 py-2.5 text-white shadow-xs sm:px-5 sm:py-3">
+      {/* Header gelap khas SMessaging (#0A2540) */}
+      <header className="relative flex items-center justify-between gap-3 bg-[#0A2540] px-3 py-2.5 text-white shadow-xs sm:px-5 sm:py-3">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <button
             type="button"
@@ -277,9 +274,9 @@ export function ChatRoomView({
               <p
                 className={`truncate text-xs ${
                   thread.isTyping
-                    ? 'font-semibold text-[#5EEAD4]'
+                    ? 'font-semibold text-[#00D2FF]'
                     : thread.isOnline && thread.type === 'private'
-                      ? 'font-medium text-sky-100'
+                      ? 'font-medium text-emerald-300'
                       : 'text-sky-200/80'
                 }`}
               >
@@ -364,9 +361,9 @@ export function ChatRoomView({
                   setHeaderMenuOpen(false);
                   onOpenThreadManage?.('view');
                 }}
-                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-medium text-[#0A2540] transition-colors hover:bg-sky-50"
               >
-                <Info className="h-4 w-4 text-[#0B4F8A]" aria-hidden="true" />
+                <Info className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
                 <span>{isGroup ? 'Info & Anggota Grup' : 'Info Kontak'}</span>
               </button>
 
@@ -377,9 +374,9 @@ export function ChatRoomView({
                   setHeaderMenuOpen(false);
                   onOpenThreadManage?.('edit');
                 }}
-                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-medium text-[#0A2540] transition-colors hover:bg-sky-50"
               >
-                <Pencil className="h-4 w-4 text-[#0B4F8A]" aria-hidden="true" />
+                <Pencil className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
                 <span>{isGroup ? 'Ganti Nama Grup' : 'Edit Nama Kontak'}</span>
               </button>
 
@@ -415,22 +412,28 @@ export function ChatRoomView({
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed top-16 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#083B6B] px-4 py-2 text-xs font-semibold text-white shadow-lg"
+          className="pointer-events-none fixed top-16 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#0A2540] px-4 py-2 text-xs font-semibold text-white shadow-lg"
         >
           <span className="inline-flex items-center gap-1.5">
-            <Check className="h-3.5 w-3.5 text-[#5EEAD4]" aria-hidden="true" />
+            <Check className="h-3.5 w-3.5 text-[#00D2FF]" aria-hidden="true" />
             <span>{copyToast}</span>
           </span>
         </div>
       )}
 
-      <div className="custom-scrollbar flex-1 space-y-2 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
+      <div className="custom-scrollbar flex-1 space-y-2.5 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
+        <div className="mb-1 text-center">
+          <span className="inline-block rounded-full bg-sky-100/80 px-3 py-1 text-[11px] font-medium text-[#0A2540]/80">
+            Percakapan aman dan tersinkronisasi di SMessaging
+          </span>
+        </div>
+
         {messages.length === 0 ? (
-          <div className="mx-auto my-8 max-w-sm rounded-2xl border border-slate-200/80 bg-white/95 p-5 text-center shadow-xs">
-            <p className="text-sm font-semibold text-slate-800">
+          <div className="mx-auto my-8 max-w-sm rounded-3xl border border-sky-100 bg-white/95 p-5 text-center shadow-2xs">
+            <p className="text-sm font-semibold text-[#0A2540]">
               Belum ada pesan di obrolan ini
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#52667A]">
               Mulai percakapan dengan menulis pesan atau melampirkan foto di bawah.
             </p>
           </div>
@@ -460,14 +463,19 @@ export function ChatRoomView({
         )}
 
         {thread.isTyping && (
-          <div className="flex items-start">
-            <div className="rounded-xl rounded-tl-xs bg-white px-3.5 py-2 text-xs font-medium text-[#0B4F8A] shadow-xs">
+          <div className="flex items-center gap-2 pt-1">
+            <div className="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-white px-3 py-2 shadow-2xs">
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#00B4F0]" />
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#00B4F0]" />
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[#00B4F0]" />
+            </div>
+            <span className="text-xs font-medium text-[#52667A]">
               {thread.type === 'group'
                 ? thread.typingUserName
                   ? `${thread.typingUserName} sedang mengetik...`
                   : 'Anggota grup sedang mengetik...'
                 : `${thread.title} sedang mengetik...`}
-            </div>
+            </span>
           </div>
         )}
 

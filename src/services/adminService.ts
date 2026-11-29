@@ -160,7 +160,7 @@ export function subscribeAllUsersForAdmin(
         const d = docSnap.data();
         return {
           uid: docSnap.id,
-          displayName: typeof d.displayName === 'string' ? d.displayName : 'Anggota SK',
+          displayName: typeof d.displayName === 'string' ? d.displayName : 'Anggota SMessaging',
           email: typeof d.email === 'string' ? d.email : '',
           phoneNumber: typeof d.phoneNumber === 'string' ? d.phoneNumber : '-',
           bio: typeof d.bio === 'string' ? d.bio : '',

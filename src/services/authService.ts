@@ -76,13 +76,13 @@ export function deriveProfileFromFirebaseUser(
   const fallbackName =
     user.displayName?.trim() ||
     (user.email ? deriveDisplayNameFromIdentity('email', user.email) : '') ||
-    'Anggota SK';
+    'Anggota SMessaging';
 
   const displayName = (overrides?.displayName?.trim() || fallbackName).slice(0, 80);
   const bio =
     overrides?.bio !== undefined
       ? overrides.bio.slice(0, 160)
-      : 'Anggota Redaksi · PT Media Samudera Kepri';
+      : 'Anggota SMessaging — Global Connection';
 
   const profile: UserProfile = {
     id: user.uid,
@@ -153,11 +153,11 @@ function mapSnapshotToUserProfile(
     displayName:
       typeof data.displayName === 'string' && data.displayName.trim()
         ? data.displayName.trim().slice(0, 80)
-        : fallbackUser?.displayName?.trim() || 'Anggota SK',
+        : fallbackUser?.displayName?.trim() || 'Anggota SMessaging',
     bio:
       typeof data.bio === 'string'
         ? data.bio.slice(0, 160)
-        : 'Anggota Redaksi · PT Media Samudera Kepri',
+        : 'Anggota SMessaging — Global Connection',
     phoneNumber:
       typeof data.phoneNumber === 'string' && data.phoneNumber.trim()
         ? data.phoneNumber.trim()
@@ -409,7 +409,7 @@ export class AuthService {
     const appConfig = await getAppConfigOnce();
     if (!appConfig.allowRegistration) {
       throw new Error(
-        'Pendaftaran anggota baru sedang ditutup sementara oleh Admin redaksi.'
+        'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola.'
       );
     }
 
@@ -449,7 +449,7 @@ export class AuthService {
   ): AuthResult {
     const cleanedName = displayName.trim().slice(0, 80) || 'Ardiansyah Putra';
     const uid = `usr_local_${cleanedName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'sk'}`;
-    const value = identityLabel?.trim() || `${uid}@samuderakepri.co.id`;
+    const value = identityLabel?.trim() || `${uid}@smessaging.app`;
 
     return {
       session: {
@@ -464,7 +464,7 @@ export class AuthService {
       profile: {
         id: uid,
         displayName: cleanedName,
-        bio: 'Koordinator Produk · PT Media Samudera Kepri',
+        bio: 'Koordinator Produk · SMessaging',
         email: value.includes('@') ? value : undefined,
         phoneNumber: overrides?.phoneNumber ?? '+6281270001000',
         avatarColor: pickAvatarColor(uid),

@@ -91,7 +91,7 @@ function mapChatDoc(
       ? data.ownerId.trim()
       : undefined;
 
-  let title = typeof data.title === 'string' ? data.title : 'Obrolan SK';
+  let title = typeof data.title === 'string' ? data.title : 'Obrolan SMessaging';
   let originalTitle = title;
   let subtitle = typeof data.subtitle === 'string' ? data.subtitle : undefined;
   let avatarColor =
@@ -164,7 +164,7 @@ function mapChatDoc(
       const u = usersById.get(uid);
       return {
         id: uid,
-        displayName: u?.displayName ?? (uid === currentUid ? 'Anda' : 'Pengguna SK'),
+        displayName: u?.displayName ?? (uid === currentUid ? 'Anda' : 'Pengguna SMessaging'),
         avatarColor: u?.avatarColor,
         isOnline: u?.isOnline,
         lastSeenAt: u?.lastSeenAt,
@@ -221,7 +221,7 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
       typeof data.clientTempId === 'string' && data.clientTempId ? data.clientTempId : id,
     threadId: chatId,
     senderId: typeof data.senderId === 'string' ? data.senderId : 'unknown',
-    senderName: typeof data.senderName === 'string' ? data.senderName : 'Pengguna SK',
+    senderName: typeof data.senderName === 'string' ? data.senderName : 'Pengguna SMessaging',
     text: typeof data.text === 'string' ? data.text : '',
     timestamp: toMillis(data.createdAt),
     status,
@@ -250,7 +250,7 @@ export function subscribeDirectoryUsers(
             d.status === 'active' || d.status === 'suspended' ? d.status : 'pending';
           return {
             uid: docSnap.id,
-            displayName: typeof d.displayName === 'string' ? d.displayName : 'Pengguna SK',
+            displayName: typeof d.displayName === 'string' ? d.displayName : 'Pengguna SMessaging',
             email: typeof d.email === 'string' && d.email ? d.email : undefined,
             phoneNumber:
               typeof d.phoneNumber === 'string' && d.phoneNumber ? d.phoneNumber : undefined,
@@ -481,7 +481,7 @@ export async function sendFirestoreMessage(params: {
     clientTempId: message.clientTempId,
     chatId,
     senderId: message.senderId,
-    senderName: message.senderName.slice(0, 80) || 'Pengguna SK',
+    senderName: message.senderName.slice(0, 80) || 'Pengguna SMessaging',
     participantIds: participantIds.slice(0, 50),
     text: message.text.slice(0, 4000),
     status: 'sent',
@@ -545,7 +545,7 @@ export async function setFirestoreTypingStatus(
     }
     await setDoc(typingRef, {
       uid,
-      displayName: displayName.slice(0, 80) || 'Pengguna SK',
+      displayName: displayName.slice(0, 80) || 'Pengguna SMessaging',
       isTyping: true,
       updatedAt: serverTimestamp(),
     });
@@ -670,7 +670,7 @@ export async function createGroupFirestoreThread(
     const created = await addDoc(collection(db, chatsPath), {
       type: 'group',
       title: title.slice(0, 80),
-      subtitle: 'Grup SK · Cloud Firestore',
+      subtitle: 'Grup SMessaging',
       avatarColor: pickAvatarColor(title),
       participantIds,
       createdBy: currentProfile.id,
@@ -713,12 +713,12 @@ export async function ensureStarterFirestoreThread(
 
     const created = await addDoc(collection(db, chatsPath), {
       type: 'group',
-      title: 'Ruang Kerja SK',
-      subtitle: 'PT Media Samudera Kepri · Cloud Firestore Real-Time',
-      avatarColor: 'bg-[#0B4F8A] text-white',
+      title: 'Ruang Kerja SMessaging',
+      subtitle: 'SMessaging · Global Connection',
+      avatarColor: 'bg-[#0A2540] text-white',
       participantIds: [currentProfile.id],
       createdBy: currentProfile.id,
-      lastMessageText: 'Selamat datang di SK Messaging berbasis Cloud Firestore!',
+      lastMessageText: 'Selamat datang di SMessaging!',
       lastMessageSenderId: currentProfile.id,
       lastMessageAt: serverTimestamp(),
       createdAt: serverTimestamp(),
@@ -731,7 +731,7 @@ export async function ensureStarterFirestoreThread(
       senderId: currentProfile.id,
       senderName: currentProfile.displayName.slice(0, 80),
       participantIds: [currentProfile.id],
-      text: 'Selamat datang di SK Messaging! Ruang ini terhubung langsung ke Cloud Firestore real-time.',
+      text: 'Selamat datang di SMessaging — Global Connection! Ruang ini terhubung langsung untuk komunikasi tim Anda.',
       status: 'sent',
       createdAt: serverTimestamp(),
     });

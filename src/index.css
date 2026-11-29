@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -10,8 +11,15 @@
   body {
     font-family: var(--font-sans);
     overflow-x: hidden;
-    background-color: #f4f7fb;
-    color: #0f172a;
+    background-color: #f4faff;
+    color: #0a2540;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
   }
 
   button:not(:disabled),
@@ -22,6 +30,68 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.bg-hero-gradient {
+  background:
+    radial-gradient(
+      circle at 82% 20%,
+      rgba(0, 210, 255, 0.22) 0%,
+      rgba(0, 180, 240, 0.08) 40%,
+      rgba(255, 255, 255, 0.95) 85%
+    ),
+    linear-gradient(135deg, #e8f6ff 0%, #ffffff 55%, #dff3ff 100%);
+}
+
+.btn-sk-primary {
+  background: linear-gradient(135deg, #00c6ff 0%, #0099e5 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 24px -6px rgba(0, 153, 229, 0.45);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-sk-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 30px -6px rgba(0, 153, 229, 0.55);
+}
+
+.btn-sk-primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.btn-sk-outline {
+  border: 1.5px solid #0a2540;
+  color: #0a2540;
+  background: rgba(255, 255, 255, 0.85);
+  transition: all 0.2s ease;
+}
+
+.btn-sk-outline:hover:not(:disabled) {
+  background: #0a2540;
+  color: #ffffff;
+}
+
+@keyframes typingBounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  40% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+.typing-dot {
+  animation: typingBounce 1.2s infinite ease-in-out;
+}
+.typing-dot:nth-child(2) {
+  animation-delay: 0.18s;
+}
+.typing-dot:nth-child(3) {
+  animation-delay: 0.36s;
 }
 
 @keyframes skScreenFadeSlide {
@@ -37,22 +107,6 @@
 
 .sk-screen-enter {
   animation: skScreenFadeSlide 180ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Animasi splash logo S maritim saat pertama kali aplikasi dibuka */
-@keyframes skStrokeDraw {
-  0% {
-    stroke-dashoffset: 320;
-    opacity: 0.2;
-  }
-  65% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
 }
 
 @keyframes skSplashPop {
@@ -72,7 +126,7 @@
 
 @keyframes skWaveRipple {
   0% {
-    opacity: 0.55;
+    opacity: 0.5;
     transform: scale(0.85);
   }
   100% {
@@ -96,12 +150,6 @@
   animation: skSplashPop 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.sk-splash-s-path {
-  stroke-dasharray: 320;
-  stroke-dashoffset: 320;
-  animation: skStrokeDraw 1050ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
-}
-
 .sk-splash-ripple {
   animation: skWaveRipple 1500ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
@@ -112,13 +160,13 @@
 
 .sk-splash-wordmark {
   opacity: 0;
-  animation: skWordmarkReveal 520ms cubic-bezier(0.16, 1, 0.3, 1) 420ms forwards;
+  animation: skWordmarkReveal 520ms cubic-bezier(0.16, 1, 0.3, 1) 360ms forwards;
 }
 
-/* Latar motif maritim halus ruang obrolan samuderakepri */
+/* Latar motif global halus ruang obrolan SMessaging */
 .sk-chat-wallpaper {
-  background-color: #eaeff5;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23083B6B' stroke-opacity='0.055' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M8 22c8-5 16-5 24 0s16 5 24 0 16-5 24 0'/%3E%3Cpath d='M16 68c7-4 14-4 21 0s14 4 21 0 14-4 21 0'/%3E%3Ccircle cx='24' cy='46' r='5'/%3E%3Cpath d='M70 42l6-4-4 6-6 4z'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: #f4faff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%230099E5' stroke-opacity='0.06' stroke-width='1.25' stroke-linecap='round'%3E%3Cpath d='M8 22c8-5 16-5 24 0s16 5 24 0 16-5 24 0'/%3E%3Cpath d='M16 68c7-4 14-4 21 0s14 4 21 0 14-4 21 0'/%3E%3Ccircle cx='24' cy='46' r='5'/%3E%3Ccircle cx='72' cy='44' r='3'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 /* Scrollbar halus untuk daftar percakapan & ruang obrolan */
@@ -132,12 +180,12 @@
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(11, 79, 138, 0.22);
+  background-color: rgba(0, 153, 229, 0.24);
   border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(8, 59, 107, 0.42);
+  background-color: rgba(10, 37, 64, 0.42);
 }
 
 @media (prefers-reduced-motion: reduce) {
