@@ -33,6 +33,8 @@ import type {
 } from '../types/messaging';
 import {
   formatLastSeenStatus,
+  isSamePhoneNumber,
+  normalizeComparablePhone,
   pickAvatarColor,
   sanitizeContactSubtitle,
 } from '../utils/validation';
@@ -236,6 +238,107 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
   };
 }
 
+function mapUserDirectoryDoc(
+  uid: string,
+  d: DocumentData
+): FirestoreUserDirectoryEntry {
+  const role = d.role === 'admin' ? 'admin' : 'member';
+  const status =
+    d.status === 'active' || d.status === 'suspended' ? d.status : 'pending';
+  return {
+    uid,
+    displayName: typeof d.displayName === 'string' ? d.displayName : 'Pengguna SMessaging',
+    email: typeof d.email === 'string' && d.email ? d.email : undefined,
+    phoneNumber:
+      typeof d.phoneNumber === 'string' && d.phoneNumber ? d.phoneNumber : undefined,
+    photoURL: typeof d.photoURL === 'string' && d.photoURL ? d.photoURL : undefined,
+    bio: typeof d.bio === 'string' ? sanitizeContactSubtitle(d.bio) ?? '' : '',
+    avatarColor:
+      typeof d.avatarColor === 'string' && d.avatarColor
+        ? d.avatarColor
+        : pickAvatarColor(uid),
+    role,
+    status,
+    isOnline: Boolean(d.online ?? d.isOnline),
+    lastSeenAt: toIsoString(d.lastSeen ?? d.lastSeenAt),
+  };
+}
+
+export type PhoneLookupResult =
+  | { status: 'found'; user: FirestoreUserDirectoryEntry }
+  | { status: 'self'; user: FirestoreUserDirectoryEntry }
+  | { status: 'not_found' };
+
+export async function findFirestoreUserByPhone(
+  rawOrNormalizedPhone: string,
+  excludeUid?: string
+): Promise<PhoneLookupResult> {
+  const { db } = requireFirebaseServices();
+  const targetPhone = normalizeComparablePhone(rawOrNormalizedPhone);
+  if (!targetPhone) {
+    return { status: 'not_found' };
+  }
+
+  const path = 'users';
+  const pickBestMatch = (entries: FirestoreUserDirectoryEntry[]): PhoneLookupResult => {
+    const matches = entries.filter(
+      (entry) =>
+        entry.status === 'active' &&
+        isSamePhoneNumber(entry.phoneNumber, targetPhone)
+    );
+    if (matches.length === 0) {
+      return { status: 'not_found' };
+    }
+    const nonSelf = excludeUid ? matches.find((m) => m.uid !== excludeUid) : matches[0];
+    if (nonSelf) {
+      return { status: 'found', user: nonSelf };
+    }
+    return { status: 'self', user: matches[0] };
+  };
+
+  try {
+    const exactQuery = query(
+      collection(db, path),
+      where('status', '==', 'active'),
+      where('phoneNumber', '==', targetPhone)
+    );
+    const exactSnap = await getDocs(exactQuery);
+    if (!exactSnap.empty) {
+      const exactEntries = exactSnap.docs.map((d) => mapUserDirectoryDoc(d.id, d.data()));
+      const resolved = pickBestMatch(exactEntries);
+      if (resolved.status !== 'not_found') return resolved;
+    }
+
+    // Fallback jika indeks komposit belum ada atau nomor tersimpan menggunakan format lokal (mis. 08...)
+    const fallbackSnap = await getDocs(
+      query(collection(db, path), where('status', '==', 'active'))
+    );
+    const fallbackEntries = fallbackSnap.docs.map((d) =>
+      mapUserDirectoryDoc(d.id, d.data())
+    );
+    return pickBestMatch(fallbackEntries);
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (code === 'failed-precondition') {
+      try {
+        const fallbackSnap = await getDocs(
+          query(collection(db, path), where('status', '==', 'active'))
+        );
+        const fallbackEntries = fallbackSnap.docs.map((d) =>
+          mapUserDirectoryDoc(d.id, d.data())
+        );
+        return pickBestMatch(fallbackEntries);
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.LIST, path);
+      }
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export function subscribeDirectoryUsers(
   onUsers: (users: FirestoreUserDirectoryEntry[]) => void,
   onError?: (err: Error) => void
@@ -248,29 +351,7 @@ export function subscribeDirectoryUsers(
     q,
     (snapshot) => {
       const users: FirestoreUserDirectoryEntry[] = snapshot.docs
-        .map((docSnap) => {
-          const d = docSnap.data();
-          const role = d.role === 'admin' ? 'admin' : 'member';
-          const status =
-            d.status === 'active' || d.status === 'suspended' ? d.status : 'pending';
-          return {
-            uid: docSnap.id,
-            displayName: typeof d.displayName === 'string' ? d.displayName : 'Pengguna SMessaging',
-            email: typeof d.email === 'string' && d.email ? d.email : undefined,
-            phoneNumber:
-              typeof d.phoneNumber === 'string' && d.phoneNumber ? d.phoneNumber : undefined,
-            photoURL: typeof d.photoURL === 'string' && d.photoURL ? d.photoURL : undefined,
-            bio: typeof d.bio === 'string' ? sanitizeContactSubtitle(d.bio) ?? '' : '',
-            avatarColor:
-              typeof d.avatarColor === 'string' && d.avatarColor
-                ? d.avatarColor
-                : pickAvatarColor(docSnap.id),
-            role,
-            status,
-            isOnline: Boolean(d.online ?? d.isOnline),
-            lastSeenAt: toIsoString(d.lastSeen ?? d.lastSeenAt),
-          } satisfies FirestoreUserDirectoryEntry;
-        })
+        .map((docSnap) => mapUserDirectoryDoc(docSnap.id, docSnap.data()))
         .filter((u) => u.status === 'active')
         .sort((a, b) => a.displayName.localeCompare(b.displayName, 'id-ID'));
       onUsers(users);

@@ -87,6 +87,56 @@ export function validatePhoneInput(
   return { valid: true, normalized };
 }
 
+/**
+ * Menormalkan nomor telepon dari berbagai format (08..., 8..., 628..., +628...)
+ * ke format E.164 yang konsisten untuk pencarian dan perbandingan kontak.
+ */
+export function normalizeComparablePhone(
+  rawPhone?: string | null,
+  defaultCountryCode = '+62'
+): string {
+  if (!rawPhone) return '';
+  const trimmed = rawPhone.trim();
+  if (!trimmed) return '';
+
+  const compact = trimmed.replace(/[\s()-]/g, '');
+  if (compact.startsWith('+')) {
+    const digits = compact.slice(1).replace(/[^\d]/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('620')) {
+      return `+62${digits.slice(3).replace(/^0+/, '')}`;
+    }
+    return `+${digits}`;
+  }
+
+  if (compact.startsWith('00')) {
+    const digits = compact.slice(2).replace(/[^\d]/g, '');
+    return digits ? `+${digits}` : '';
+  }
+
+  const digitsOnly = compact.replace(/[^\d]/g, '');
+  if (!digitsOnly) return '';
+
+  const codeDigits = defaultCountryCode.replace(/[^\d]/g, '') || '62';
+  if (digitsOnly.startsWith(codeDigits) && digitsOnly.length >= codeDigits.length + 7) {
+    return `+${codeDigits}${digitsOnly.slice(codeDigits.length).replace(/^0+/, '')}`;
+  }
+  if (digitsOnly.startsWith('0')) {
+    return `+${codeDigits}${digitsOnly.replace(/^0+/, '')}`;
+  }
+  return `+${codeDigits}${digitsOnly}`;
+}
+
+export function isSamePhoneNumber(
+  first?: string | null,
+  second?: string | null,
+  defaultCountryCode = '+62'
+): boolean {
+  const normA = normalizeComparablePhone(first, defaultCountryCode);
+  const normB = normalizeComparablePhone(second, defaultCountryCode);
+  return Boolean(normA && normB && normA === normB);
+}
+
 export function validateEmailInput(rawEmail: string): {
   valid: boolean;
   normalized: string;

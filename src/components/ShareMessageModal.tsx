@@ -128,13 +128,14 @@ export function ShareMessageModal({
       for (const user of directoryUsers) {
         if (user.uid === currentUserId || user.status !== 'active') continue;
         if (seenPeerIds.has(user.uid)) continue;
-        const nickname = contacts[user.uid]?.nickname?.trim();
+        const saved = contacts[user.uid];
+        if (!saved) continue;
+        const nickname = saved.nickname?.trim();
         const title = nickname || user.displayName;
         const subtitle =
           sanitizeContactSubtitle(user.bio) ||
           user.phoneNumber ||
-          user.email ||
-          'Anggota aktif';
+          'Kontak aktif';
         items.push({
           key: `peer_${user.uid}`,
           title,

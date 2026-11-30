@@ -6,6 +6,8 @@ import {
   formatLastSeenStatus,
   formatThreadTimestamp,
   getInitials,
+  isSamePhoneNumber,
+  normalizeComparablePhone,
   normalizePhoneNumber,
   sanitizeContactSubtitle,
   validateContactName,
@@ -19,6 +21,11 @@ import { validateFirebaseServerConfig } from '../config/serverConfig';
 test('normalisasi dan validasi nomor telepon Indonesia (+62)', () => {
   assert.equal(normalizePhoneNumber('+62', '0812-3456-7890'), '+6281234567890');
   assert.equal(normalizePhoneNumber('+62', '6281234567890'), '+6281234567890');
+  assert.equal(normalizeComparablePhone('0812-3456-7890'), '+6281234567890');
+  assert.equal(normalizeComparablePhone('812 3456 7890'), '+6281234567890');
+  assert.equal(normalizeComparablePhone('+62 0812-3456-7890'), '+6281234567890');
+  assert.equal(isSamePhoneNumber('081234567890', '+6281234567890'), true);
+  assert.equal(isSamePhoneNumber('+60123456789', '+6281234567890'), false);
 
   const ok = validatePhoneInput('+62', '081234567890');
   assert.equal(ok.valid, true);

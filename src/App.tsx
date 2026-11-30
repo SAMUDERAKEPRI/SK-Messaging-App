@@ -1710,6 +1710,67 @@ export default function App() {
     });
   };
 
+  const handleAddLocalContactByPhone = async (
+    phoneNumber: string,
+    nickname?: string
+  ): Promise<string | void> => {
+    const current = stateRef.current;
+    if (!current.session) return;
+
+    const existing = current.threads.find(
+      (t) =>
+        t.type === 'private' &&
+        (t.subtitle === phoneNumber ||
+          current.contacts?.[t.peerUserId ?? t.id]?.phoneNumber === phoneNumber)
+    );
+
+    const contactKey =
+      existing?.peerUserId ?? existing?.id ?? `local_contact_${Date.now()}`;
+    const resolvedName = nickname?.trim() || existing?.title || phoneNumber;
+    const targetThreadId = existing?.id ?? contactKey;
+
+    setState((prev) => {
+      const nextContacts: Record<string, ContactEntry> = {
+        ...(prev.contacts ?? {}),
+        [contactKey]: {
+          contactUid: contactKey,
+          nickname: resolvedName,
+          originalName: existing?.originalTitle ?? resolvedName,
+          phoneNumber,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+
+      let nextThreads = prev.threads;
+      if (!existing) {
+        const now = Date.now();
+        const newThread: ChatThread = {
+          id: targetThreadId,
+          type: 'private',
+          title: resolvedName,
+          originalTitle: resolvedName,
+          subtitle: phoneNumber,
+          peerUserId: contactKey,
+          avatarColor: pickAvatarColor(phoneNumber),
+          isOnline: true,
+          isTyping: false,
+          lastSeenLabel: 'Online',
+          unreadCount: 0,
+          lastMessageAt: now,
+        };
+        nextThreads = [newThread, ...prev.threads];
+      }
+
+      return {
+        ...prev,
+        contacts: nextContacts,
+        threads: applyContactNicknamesToThreads(nextThreads, nextContacts),
+      };
+    });
+
+    return targetThreadId;
+  };
+
   const handleRequestDeleteContact = (
     contactUid: string,
     displayName: string,
@@ -2593,6 +2654,7 @@ export default function App() {
             pendingCount={adminPendingCount}
             onSelectThread={handleSelectThread}
             onSelectContactPeer={handleCreateDirectFirebase}
+            onAddLocalContactByPhone={handleAddLocalContactByPhone}
             onSaveContactName={handleSaveContactName}
             onResetContactName={handleResetContactName}
             onRequestDeleteContact={handleRequestDeleteContact}
@@ -2662,6 +2724,10 @@ export default function App() {
         localPrivateThreads={state.threads.filter((t) => t.type === 'private')}
         onClose={() => setNewChatOpen(false)}
         onSelectExistingThread={(threadId) => handleSelectThread(threadId)}
+        onOpenContactsTab={() => {
+          setActiveMainTab('contacts');
+          setMobileView('list');
+        }}
         onSaveContactName={handleSaveContactName}
         onRequestDeleteContact={handleRequestDeleteContact}
         onCreateDirectFirebase={handleCreateDirectFirebase}

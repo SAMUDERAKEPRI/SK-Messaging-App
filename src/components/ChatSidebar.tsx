@@ -1,4 +1,5 @@
 import {
+  BookUser,
   Camera,
   Check,
   CheckCheck,
@@ -42,11 +43,12 @@ import {
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
 import { CallsView, type CallPeerTarget } from './CallsView';
+import { ContactsView } from './ContactsView';
 import { FeaturesHubView } from './FeaturesHubView';
 import type { HelpAboutModalTopic } from './HelpAndAboutModals';
 import { StatusView } from './StatusView';
 
-export type MainNavTab = 'chats' | 'calls' | 'status' | 'features';
+export type MainNavTab = 'chats' | 'contacts' | 'calls' | 'status' | 'features';
 
 interface ChatSidebarProps {
   activeMainTab: MainNavTab;
@@ -63,6 +65,7 @@ interface ChatSidebarProps {
   filter: ThreadFilter;
   onSelectThread: (threadId: string) => void;
   onSelectContactPeer: (peerUser: FirestoreUserDirectoryEntry) => Promise<void>;
+  onAddLocalContactByPhone?: (phoneNumber: string, nickname?: string) => Promise<string | void>;
   onSaveContactName: (
     contactUid: string,
     nickname: string,
@@ -132,6 +135,7 @@ export function ChatSidebar({
   filter,
   onSelectThread,
   onSelectContactPeer,
+  onAddLocalContactByPhone,
   onSaveContactName,
   onResetContactName,
   onRequestDeleteContact,
@@ -166,8 +170,31 @@ export function ChatSidebar({
       aria-label="Navigasi dan daftar SMessaging"
       className="relative flex h-full w-full flex-col overflow-x-hidden border-r border-slate-200 bg-white"
     >
-      {/* Panel Aktif di Atas Bilah Navigasi 4-Tab */}
+      {/* Panel Aktif di Atas Bilah Navigasi 5-Tab */}
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        {activeMainTab === 'contacts' && (
+          <ContactsView
+            profile={profile}
+            connectionMode={connectionMode}
+            threads={threads}
+            directoryUsers={directoryUsers}
+            contacts={contacts}
+            onSelectThread={(threadId) => {
+              onSelectThread(threadId);
+              onChangeMainTab('chats');
+            }}
+            onSelectContactPeer={async (peer) => {
+              await onSelectContactPeer(peer);
+              onChangeMainTab('chats');
+            }}
+            onAddLocalContactByPhone={onAddLocalContactByPhone}
+            onSaveContactName={onSaveContactName}
+            onResetContactName={onResetContactName}
+            onRequestDeleteContact={onRequestDeleteContact}
+            onStartCallWithPeer={onStartCallWithPeer}
+          />
+        )}
+
         {activeMainTab === 'calls' && (
           <CallsView
             profile={profile}
@@ -475,59 +502,79 @@ export function ChatSidebar({
         )}
       </div>
 
-      {/* Bilah navigasi bawah 4-tab: Chat, Panggilan, Pembaruan, Fitur */}
+      {/* Bilah navigasi bawah 5-tab: Chat, Kontak, Panggilan, Pembaruan, Fitur */}
       <nav
         aria-label="Navigasi utama SMessaging"
-        className="grid min-h-[3.75rem] shrink-0 grid-cols-4 border-t border-sky-100 bg-white px-1.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+        className="grid min-h-[3.75rem] shrink-0 grid-cols-5 border-t border-sky-100 bg-white px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
       >
         <button
           type="button"
           onClick={() => onChangeMainTab('chats')}
           aria-current={activeMainTab === 'chats' ? 'page' : undefined}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold transition-colors sm:text-[11px] ${
             activeMainTab === 'chats'
               ? 'text-[#0A2540]'
               : 'text-[#52667A] hover:text-[#0A2540]'
           }`}
         >
           <span
-            className={`relative flex h-7 w-11 items-center justify-center rounded-full ${
+            className={`relative flex h-7 w-9 items-center justify-center rounded-full sm:w-10 ${
               activeMainTab === 'chats' ? 'bg-[#E0F2FE] text-[#0099E5]' : ''
             }`}
           >
             <MessageSquare className="h-4 w-4" aria-hidden="true" />
             {totalUnread > 0 && (
-              <span className="absolute -top-0.5 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#00B4F0] px-1 text-[9px] font-bold text-white tabular-nums">
+              <span className="absolute -top-0.5 right-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#00B4F0] px-1 text-[9px] font-bold text-white tabular-nums">
                 {totalUnread > 99 ? '99+' : totalUnread}
               </span>
             )}
           </span>
-          <span>Chat</span>
+          <span className="truncate">Chat</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeMainTab('contacts')}
+          aria-current={activeMainTab === 'contacts' ? 'page' : undefined}
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold transition-colors sm:text-[11px] ${
+            activeMainTab === 'contacts'
+              ? 'text-[#0A2540]'
+              : 'text-[#52667A] hover:text-[#0A2540]'
+          }`}
+        >
+          <span
+            className={`flex h-7 w-9 items-center justify-center rounded-full sm:w-10 ${
+              activeMainTab === 'contacts' ? 'bg-[#E0F2FE] text-[#0099E5]' : ''
+            }`}
+          >
+            <BookUser className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="truncate">Kontak</span>
         </button>
 
         <button
           type="button"
           onClick={() => onChangeMainTab('calls')}
           aria-current={activeMainTab === 'calls' ? 'page' : undefined}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold transition-colors sm:text-[11px] ${
             activeMainTab === 'calls'
               ? 'text-[#0A2540]'
               : 'text-[#52667A] hover:text-[#0A2540]'
           }`}
         >
           <span
-            className={`relative flex h-7 w-11 items-center justify-center rounded-full ${
+            className={`relative flex h-7 w-9 items-center justify-center rounded-full sm:w-10 ${
               activeMainTab === 'calls' ? 'bg-[#E0F2FE] text-[#0099E5]' : ''
             }`}
           >
             <Phone className="h-4 w-4" aria-hidden="true" />
             {missedCallCount > 0 && (
-              <span className="absolute -top-0.5 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white tabular-nums">
+              <span className="absolute -top-0.5 right-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white tabular-nums">
                 {missedCallCount > 99 ? '99+' : missedCallCount}
               </span>
             )}
           </span>
-          <span>Panggilan</span>
+          <span className="truncate">Panggilan</span>
         </button>
 
         <button
@@ -535,43 +582,43 @@ export function ChatSidebar({
           onClick={() => onChangeMainTab('status')}
           aria-current={activeMainTab === 'status' ? 'page' : undefined}
           aria-label="Pembaruan Status"
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold transition-colors sm:text-[11px] ${
             activeMainTab === 'status'
               ? 'text-[#0A2540]'
               : 'text-[#52667A] hover:text-[#0A2540]'
           }`}
         >
           <span
-            className={`flex h-7 w-11 items-center justify-center rounded-full ${
+            className={`flex h-7 w-9 items-center justify-center rounded-full sm:w-10 ${
               activeMainTab === 'status' ? 'bg-[#E0F2FE] text-[#0099E5]' : ''
             }`}
           >
             <CircleDashed className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span>Pembaruan</span>
+          <span className="truncate">Pembaruan</span>
         </button>
 
         <button
           type="button"
           onClick={() => onChangeMainTab('features')}
           aria-current={activeMainTab === 'features' ? 'page' : undefined}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold transition-colors sm:text-[11px] ${
             activeMainTab === 'features'
               ? 'text-[#0A2540]'
               : 'text-[#52667A] hover:text-[#0A2540]'
           }`}
         >
           <span
-            className={`relative flex h-7 w-11 items-center justify-center rounded-full ${
+            className={`relative flex h-7 w-9 items-center justify-center rounded-full sm:w-10 ${
               activeMainTab === 'features' ? 'bg-[#E0F2FE] text-[#0099E5]' : ''
             }`}
           >
             <LayoutGrid className="h-4 w-4" aria-hidden="true" />
             {pendingCount > 0 && profile.role === 'admin' && (
-              <span className="absolute top-0.5 right-1.5 h-2 w-2 rounded-full bg-amber-500" />
+              <span className="absolute top-0.5 right-1 h-2 w-2 rounded-full bg-amber-500" />
             )}
           </span>
-          <span>Fitur</span>
+          <span className="truncate">Fitur</span>
         </button>
       </nav>
     </aside>

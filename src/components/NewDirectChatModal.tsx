@@ -21,6 +21,7 @@ interface NewDirectChatModalProps {
   localPrivateThreads?: ChatThread[];
   onClose: () => void;
   onSelectExistingThread?: (threadId: string) => void;
+  onOpenContactsTab?: () => void;
   onSaveContactName: (
     contactUid: string,
     nickname: string,
@@ -50,6 +51,7 @@ export function NewDirectChatModal({
   localPrivateThreads = [],
   onClose,
   onSelectExistingThread,
+  onOpenContactsTab,
   onSaveContactName,
   onRequestDeleteContact,
   onCreateDirectFirebase,
@@ -86,8 +88,21 @@ export function NewDirectChatModal({
   const isSubmittingRef = useRef(isSubmitting);
   isSubmittingRef.current = isSubmitting;
 
+  const allowedPeerIds = new Set<string>(Object.keys(contacts));
+  for (const thread of localPrivateThreads) {
+    if (thread.type !== 'private') continue;
+    const peerId =
+      thread.peerUserId ??
+      thread.participantIds?.find((id) => id !== currentUserId);
+    if (peerId && peerId !== currentUserId) {
+      allowedPeerIds.add(peerId);
+    }
+  }
+
   const activeUsers = directoryUsers.filter((u) => u.status === 'active');
-  const peerUsers = activeUsers.filter((u) => u.uid !== currentUserId);
+  const peerUsers = activeUsers.filter(
+    (u) => u.uid !== currentUserId && allowedPeerIds.has(u.uid)
+  );
   const selfUser = activeUsers.find((u) => u.uid === currentUserId);
 
   useEffect(() => {
@@ -395,27 +410,42 @@ export function NewDirectChatModal({
           connectionMode === 'firebase' ? (
             <div className="mt-5 space-y-3">
               <p className="text-xs font-semibold text-slate-700">
-                Daftar Kontak & Anggota Aktif ({peerUsers.length})
+                Kontak Anda ({peerUsers.length})
               </p>
               <div className="custom-scrollbar max-h-64 space-y-2 overflow-y-auto pr-1">
                 {peerUsers.length === 0 ? (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-600">
                     <p className="font-semibold text-slate-800">
-                      Belum ada pengguna lain yang masuk
+                      Belum ada kontak tersimpan
                     </p>
                     <p className="mt-1">
-                      Buka aplikasi di tab/perangkat lain untuk login akun kedua, atau buka Catatan Pribadi di bawah.
+                      Tambahkan kontak terlebih dahulu melalui nomor telepon di tab Kontak, atau buka Catatan Pribadi di bawah.
                     </p>
-                    {selfUser && (
-                      <button
-                        type="button"
-                        disabled={isSubmitting}
-                        onClick={() => void handleSelectFirebasePeer(selfUser)}
-                        className="btn-sk-primary mt-3 min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-semibold"
-                      >
-                        Buka Catatan Pribadi ({selfUser.displayName})
-                      </button>
-                    )}
+                    <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                      {onOpenContactsTab && (
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            onClose();
+                            onOpenContactsTab();
+                          }}
+                          className="btn-sk-primary min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold"
+                        >
+                          Tambah Kontak
+                        </button>
+                      )}
+                      {selfUser && (
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => void handleSelectFirebasePeer(selfUser)}
+                          className="min-h-[36px] rounded-xl border border-sky-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0099E5] hover:bg-sky-50"
+                        >
+                          Buka Catatan Pribadi
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   peerUsers.map((peer) => {
@@ -792,7 +822,7 @@ export function NewDirectChatModal({
                 <div className="custom-scrollbar mt-1.5 max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-sky-100 bg-[#F4FAFF] p-2">
                   {peerUsers.length === 0 ? (
                     <p className="p-2 text-xs text-slate-500">
-                      Belum ada anggota lain terdaftar. Anda tetap dapat membuat grup ini sebagai ruang kerja awal.
+                      Belum ada kontak tersimpan. Tambahkan kontak terlebih dahulu di tab Kontak, atau buat grup ini sebagai ruang kerja awal.
                     </p>
                   ) : (
                     peerUsers.map((peer) => {

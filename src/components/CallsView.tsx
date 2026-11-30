@@ -188,27 +188,32 @@ export function CallsView({
     };
   }, [profile.id, connectionMode]);
 
-  // Daftar kontak aktif yang bisa dipanggil 1-on-1
+  // Daftar kontak aktif milik akun sendiri yang bisa dipanggil 1-on-1
   const callablePeers = useMemo<CallPeerTarget[]>(() => {
     const map = new Map<string, CallPeerTarget>();
 
     if (connectionMode === 'firebase') {
       const privateByPeer = new Map<string, ChatThread>();
       for (const t of threads) {
-        if (t.type === 'private' && t.peerUserId) {
-          privateByPeer.set(t.peerUserId, t);
+        if (t.type !== 'private') continue;
+        const peerId =
+          t.peerUserId ?? t.participantIds?.find((id) => id !== profile.id);
+        if (peerId && peerId !== profile.id) {
+          privateByPeer.set(peerId, t);
         }
       }
       for (const peer of directoryUsers) {
         if (peer.status !== 'active' || peer.uid === profile.id) continue;
-        const nick = contacts[peer.uid]?.nickname?.trim();
+        const savedContact = contacts[peer.uid];
         const thread = privateByPeer.get(peer.uid);
+        if (!savedContact && !thread) continue;
+        const nick = savedContact?.nickname?.trim();
         map.set(peer.uid, {
           peerId: peer.uid,
           peerName: nick || peer.displayName,
           peerAvatarColor: peer.avatarColor,
           peerPhotoUrl: peer.photoURL,
-          phoneNumber: peer.phoneNumber,
+          phoneNumber: peer.phoneNumber || savedContact?.phoneNumber,
           isOnline: peer.isOnline,
           threadId: thread?.id,
           peerUser: peer,
@@ -1135,18 +1140,24 @@ export function CallsView({
                 <label className="block text-xs font-semibold text-[#0A2540]">
                   Pilih Kontak
                 </label>
-                <select
-                  value={schedulePeerId}
-                  onChange={(e) => setSchedulePeerId(e.target.value)}
-                  required
-                  className="mt-1 min-h-[40px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 text-sm text-[#0A2540] focus:border-[#00B4F0] focus:bg-white focus:outline-none"
-                >
-                  {callablePeers.map((peer) => (
-                    <option key={peer.peerId} value={peer.peerId}>
-                      {peer.peerName}
-                    </option>
-                  ))}
-                </select>
+                {callablePeers.length === 0 ? (
+                  <p className="mt-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    Belum ada kontak tersimpan. Tambahkan kontak terlebih dahulu di tab Kontak sebelum menjadwalkan panggilan.
+                  </p>
+                ) : (
+                  <select
+                    value={schedulePeerId}
+                    onChange={(e) => setSchedulePeerId(e.target.value)}
+                    required
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 text-sm text-[#0A2540] focus:border-[#00B4F0] focus:bg-white focus:outline-none"
+                  >
+                    {callablePeers.map((peer) => (
+                      <option key={peer.peerId} value={peer.peerId}>
+                        {peer.peerName}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div>
@@ -1204,7 +1215,8 @@ export function CallsView({
                 </button>
                 <button
                   type="submit"
-                  className="btn-sk-primary min-h-[40px] flex-1 rounded-full text-xs font-semibold text-white"
+                  disabled={callablePeers.length === 0}
+                  className="btn-sk-primary min-h-[40px] flex-1 rounded-full text-xs font-semibold text-white disabled:opacity-50"
                 >
                   Simpan Jadwal
                 </button>

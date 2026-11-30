@@ -159,19 +159,23 @@ export function FeaturesHubView({
     if (connectionMode === 'firebase') {
       const privateThreadByPeer = new Map<string, ChatThread>();
       for (const t of threads) {
-        if (t.type === 'private' && t.peerUserId) {
-          privateThreadByPeer.set(t.peerUserId, t);
+        if (t.type !== 'private') continue;
+        const peerId =
+          t.peerUserId ?? t.participantIds?.find((id) => id !== profile.id);
+        if (peerId && peerId !== profile.id) {
+          privateThreadByPeer.set(peerId, t);
         }
       }
 
       for (const peer of directoryUsers) {
         if (peer.status !== 'active' || peer.uid === profile.id) continue;
         const saved = contacts[peer.uid];
+        const existingThread = privateThreadByPeer.get(peer.uid);
+        if (!saved && !existingThread) continue;
         const displayName = saved?.nickname || peer.displayName;
         const hasCustomNickname = Boolean(
           saved?.nickname && saved.nickname !== peer.displayName
         );
-        const existingThread = privateThreadByPeer.get(peer.uid);
         const cleanBio = sanitizeContactSubtitle(peer.bio);
         const subtitle = hasCustomNickname
           ? `Asli: ${peer.displayName}`
@@ -236,13 +240,26 @@ export function FeaturesHubView({
 
   const totalContactsCount = useMemo(() => {
     if (connectionMode === 'firebase') {
-      return directoryUsers.filter((u) => u.status === 'active' && u.uid !== profile.id)
-        .length;
+      const privatePeerIds = new Set<string>();
+      for (const t of threads) {
+        if (t.type !== 'private') continue;
+        const peerId =
+          t.peerUserId ?? t.participantIds?.find((id) => id !== profile.id);
+        if (peerId && peerId !== profile.id) {
+          privatePeerIds.add(peerId);
+        }
+      }
+      return directoryUsers.filter(
+        (u) =>
+          u.status === 'active' &&
+          u.uid !== profile.id &&
+          Boolean(contacts[u.uid] || privatePeerIds.has(u.uid))
+      ).length;
     }
     return threads.filter(
       (t) => t.type === 'private' && (t.peerUserId ?? t.id) !== profile.id
     ).length;
-  }, [connectionMode, directoryUsers, threads, profile.id]);
+  }, [connectionMode, directoryUsers, threads, contacts, profile.id]);
 
   const beginEditContact = (row: ResolvedContactRow) => {
     setContactError(null);

@@ -219,11 +219,24 @@ export function StatusView({
     const q = searchQuery.trim().toLowerCase();
 
     if (connectionMode === 'firebase') {
+      const privatePeerIds = new Set<string>();
+      for (const t of threads) {
+        if (t.type !== 'private') continue;
+        const peerId =
+          t.peerUserId ?? t.participantIds?.find((id) => id !== profile.id);
+        if (peerId && peerId !== profile.id) {
+          privatePeerIds.add(peerId);
+        }
+      }
+
       const dirMap = new Map(directoryUsers.map((u) => [u.uid, u]));
       const groupedMap = new Map<string, GroupedStatusFeed>();
 
       for (const item of remoteStatuses) {
         if (item.authorId === profile.id || item.expiresAt <= now) continue;
+        if (!contacts[item.authorId] && !privatePeerIds.has(item.authorId)) {
+          continue;
+        }
         const dirUser = dirMap.get(item.authorId);
         const resolvedName =
           contacts[item.authorId]?.nickname?.trim() ||
