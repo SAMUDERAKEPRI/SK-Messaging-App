@@ -217,6 +217,19 @@ export interface UserStatusItem {
   viewedByMe?: boolean;
 }
 
+export interface FeedbackEntry {
+  id: string;
+  kind: 'bug' | 'suggestion';
+  title: string;
+  details: string;
+  createdAt: string;
+  reporterUid?: string;
+  reporterName: string;
+  appVersion: string;
+  platform: string;
+  syncedToFirebase?: boolean;
+}
+
 export interface PersistedMessagingState {
   version: number;
   session: AuthSession | null;

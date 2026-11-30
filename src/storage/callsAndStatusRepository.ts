@@ -153,6 +153,8 @@ export function saveViewedStatusIds(uid: string, ids: string[]): void {
   );
 }
 
+export const FIRESTORE_MAX_MEDIA_DATAURL_LENGTH = 620_000;
+
 export async function prepareStatusImageDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -166,20 +168,35 @@ export async function prepareStatusImageDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Format gambar tidak didukung.'));
       img.onload = () => {
-        const maxSide = 960;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height, 1));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(result);
-          return;
+        const renderAt = (maxSide: number, quality: number): string => {
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height, 1));
+          const width = Math.max(1, Math.round(img.width * scale));
+          const height = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return result;
+          ctx.drawImage(img, 0, 0, width, height);
+          return canvas.toDataURL('image/jpeg', quality);
+        };
+
+        const attempts: Array<[number, number]> = [
+          [960, 0.78],
+          [960, 0.62],
+          [840, 0.5],
+          [720, 0.42],
+        ];
+
+        let encoded = result;
+        for (const [maxSide, quality] of attempts) {
+          encoded = renderAt(maxSide, quality);
+          if (encoded.length <= FIRESTORE_MAX_MEDIA_DATAURL_LENGTH) {
+            resolve(encoded);
+            return;
+          }
         }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
+        resolve(encoded);
       };
       img.src = result;
     };

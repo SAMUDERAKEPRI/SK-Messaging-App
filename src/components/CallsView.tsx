@@ -18,6 +18,14 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNowTick } from '../hooks/useNowTick';
+import { auth } from '../lib/firebase';
+import {
+  deleteScheduledCallFirestore,
+  saveUserSyncSettingsFirestore,
+  subscribeScheduledCalls,
+  subscribeUserSyncSettings,
+  upsertScheduledCallFirestore,
+} from '../services/firebaseSyncService';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import {
   loadFavoriteCallIds,
@@ -145,7 +153,40 @@ export function CallsView({
   useEffect(() => {
     setScheduledCalls(loadScheduledCalls(profile.id));
     setFavoriteIds(loadFavoriteCallIds(profile.id));
-  }, [profile.id]);
+
+    if (
+      connectionMode !== 'firebase' ||
+      !profile.id ||
+      auth?.currentUser?.uid !== profile.id
+    ) {
+      return;
+    }
+
+    const unsubSchedules = subscribeScheduledCalls(
+      profile.id,
+      (remote) => {
+        setScheduledCalls(remote);
+        saveScheduledCalls(profile.id, remote);
+      },
+      () => {}
+    );
+
+    const unsubSettings = subscribeUserSyncSettings(
+      profile.id,
+      (settings) => {
+        if (settings.favoriteCallIds) {
+          setFavoriteIds(settings.favoriteCallIds);
+          saveFavoriteCallIds(profile.id, settings.favoriteCallIds);
+        }
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubSchedules();
+      unsubSettings();
+    };
+  }, [profile.id, connectionMode]);
 
   // Daftar kontak aktif yang bisa dipanggil 1-on-1
   const callablePeers = useMemo<CallPeerTarget[]>(() => {
@@ -273,6 +314,11 @@ export function CallsView({
       : [...favoriteIds, peerId];
     setFavoriteIds(next);
     saveFavoriteCallIds(profile.id, next);
+    if (connectionMode === 'firebase') {
+      void saveUserSyncSettingsFirestore(profile.id, {
+        favoriteCallIds: next,
+      }).catch(() => {});
+    }
   };
 
   const handleOpenScheduleModal = () => {
@@ -311,12 +357,18 @@ export function CallsView({
     setScheduledCalls(next);
     saveScheduledCalls(profile.id, next);
     setScheduleModalOpen(false);
+    if (connectionMode === 'firebase') {
+      void upsertScheduledCallFirestore(profile.id, newItem).catch(() => {});
+    }
   };
 
   const handleDeleteSchedule = (id: string) => {
     const next = scheduledCalls.filter((item) => item.id !== id);
     setScheduledCalls(next);
     saveScheduledCalls(profile.id, next);
+    if (connectionMode === 'firebase') {
+      void deleteScheduledCallFirestore(profile.id, id).catch(() => {});
+    }
   };
 
   const handleDialKey = (digit: string) => {

@@ -5,6 +5,8 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore';
 import appletConfig from '../../firebase-applet-config.json' with { type: 'json' };
@@ -92,18 +94,32 @@ let firestoreDb: Firestore | null = null;
 let googleAuthProvider: GoogleAuthProvider | null = null;
 
 function createFirestoreInstance(appInstance: FirebaseApp, databaseId: string): Firestore {
-  try {
-    if (typeof window !== 'undefined') {
+  const dbId = databaseId || undefined;
+  if (typeof window !== 'undefined') {
+    try {
       return initializeFirestore(
         appInstance,
-        { experimentalForceLongPolling: true },
-        databaseId || undefined
+        {
+          localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+          }),
+          experimentalAutoDetectLongPolling: true,
+        },
+        dbId
       );
+    } catch {
+      try {
+        return initializeFirestore(
+          appInstance,
+          { experimentalAutoDetectLongPolling: true },
+          dbId
+        );
+      } catch {
+        return dbId ? getFirestore(appInstance, dbId) : getFirestore(appInstance);
+      }
     }
-    return databaseId ? getFirestore(appInstance, databaseId) : getFirestore(appInstance);
-  } catch {
-    return databaseId ? getFirestore(appInstance, databaseId) : getFirestore(appInstance);
   }
+  return dbId ? getFirestore(appInstance, dbId) : getFirestore(appInstance);
 }
 
 if (isFirebaseConfigured) {
@@ -197,14 +213,30 @@ export function requireFirebaseServices(): {
 
 let connectionTested = false;
 
-export async function testFirestoreConnection(): Promise<void> {
-  if (connectionTested || !firestoreDb || !firebaseAuth?.currentUser) return;
+export async function testFirestoreConnection(): Promise<boolean> {
+  if (!firestoreDb || !firebaseAuth?.currentUser) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
+  if (connectionTested) return true;
   connectionTested = true;
   try {
     await getDocFromServer(doc(firestoreDb, 'users', firebaseAuth.currentUser.uid));
+    return true;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    const message = error instanceof Error ? error.message : String(error);
+    if (
+      code === 'unavailable' ||
+      message.includes('the client is offline') ||
+      message.includes('Could not reach Cloud Firestore backend')
+    ) {
+      connectionTested = false;
+      return false;
     }
+    return false;
   }
 }

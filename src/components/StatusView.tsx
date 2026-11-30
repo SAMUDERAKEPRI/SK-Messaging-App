@@ -16,6 +16,14 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNowTick } from '../hooks/useNowTick';
+import { auth } from '../lib/firebase';
+import {
+  deleteFirestoreStatus,
+  publishFirestoreStatus,
+  saveUserSyncSettingsFirestore,
+  subscribeActiveStatuses,
+  subscribeUserSyncSettings,
+} from '../services/firebaseSyncService';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import {
   loadActiveUserStatuses,
@@ -99,6 +107,8 @@ export function StatusView({
   const [ownStatuses, setOwnStatuses] = useState<UserStatusItem[]>(() =>
     loadActiveUserStatuses(profile.id)
   );
+  const [remoteStatuses, setRemoteStatuses] = useState<UserStatusItem[]>([]);
+  const [statusSyncNotice, setStatusSyncNotice] = useState<string | null>(null);
   const [viewedIds, setViewedIds] = useState<string[]>(() =>
     loadViewedStatusIds(profile.id)
   );
@@ -126,16 +136,143 @@ export function StatusView({
   useEffect(() => {
     setOwnStatuses(loadActiveUserStatuses(profile.id));
     setViewedIds(loadViewedStatusIds(profile.id));
-  }, [profile.id]);
+    setStatusSyncNotice(null);
+
+    if (
+      connectionMode !== 'firebase' ||
+      !profile.id ||
+      auth?.currentUser?.uid !== profile.id
+    ) {
+      setRemoteStatuses([]);
+      return;
+    }
+
+    const unsubStatuses = subscribeActiveStatuses(
+      profile.id,
+      (items) => {
+        setRemoteStatuses(items);
+        const ownRemote = items.filter((item) => item.authorId === profile.id);
+        if (ownRemote.length > 0) {
+          setOwnStatuses((prev) => {
+            const mergedMap = new Map<string, UserStatusItem>();
+            for (const item of ownRemote) mergedMap.set(item.id, item);
+            for (const item of prev) {
+              if (!mergedMap.has(item.id) && item.expiresAt > Date.now()) {
+                mergedMap.set(item.id, item);
+              }
+            }
+            const merged = Array.from(mergedMap.values()).sort(
+              (a, b) => b.createdAt - a.createdAt
+            );
+            saveUserStatuses(profile.id, merged);
+            return merged;
+          });
+        }
+      },
+      () => {}
+    );
+
+    const unsubSettings = subscribeUserSyncSettings(
+      profile.id,
+      (settings) => {
+        if (settings.viewedStatusIds && settings.viewedStatusIds.length > 0) {
+          setViewedIds((prev) => {
+            const merged = Array.from(
+              new Set([...prev, ...settings.viewedStatusIds!])
+            ).slice(-200);
+            saveViewedStatusIds(profile.id, merged);
+            return merged;
+          });
+        }
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubStatuses();
+      unsubSettings();
+    };
+  }, [profile.id, connectionMode]);
 
   // Bersihkan otomatis status yang telah melewati batas 24 jam
-  const activeOwnStatuses = useMemo(
-    () => ownStatuses.filter((item) => item.expiresAt > now),
-    [ownStatuses, now]
-  );
+  const activeOwnStatuses = useMemo(() => {
+    const mergedMap = new Map<string, UserStatusItem>();
+    if (connectionMode === 'firebase') {
+      for (const item of remoteStatuses) {
+        if (item.authorId === profile.id && item.expiresAt > now) {
+          mergedMap.set(item.id, item);
+        }
+      }
+    }
+    for (const item of ownStatuses) {
+      if (item.expiresAt > now && !mergedMap.has(item.id)) {
+        mergedMap.set(item.id, item);
+      }
+    }
+    return Array.from(mergedMap.values()).sort(
+      (a, b) => b.createdAt - a.createdAt
+    );
+  }, [ownStatuses, remoteStatuses, connectionMode, profile.id, now]);
 
   // Daftar pembaruan TERBARU pengguna/kontak yang masih aktif dalam 24 jam
   const contactStatusFeed = useMemo<GroupedStatusFeed[]>(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    if (connectionMode === 'firebase') {
+      const dirMap = new Map(directoryUsers.map((u) => [u.uid, u]));
+      const groupedMap = new Map<string, GroupedStatusFeed>();
+
+      for (const item of remoteStatuses) {
+        if (item.authorId === profile.id || item.expiresAt <= now) continue;
+        const dirUser = dirMap.get(item.authorId);
+        const resolvedName =
+          contacts[item.authorId]?.nickname?.trim() ||
+          dirUser?.displayName ||
+          item.authorName;
+        if (q && !resolvedName.toLowerCase().includes(q)) continue;
+
+        const isViewed = viewedIds.includes(item.id);
+        const normalizedItem: UserStatusItem = {
+          ...item,
+          authorName: resolvedName,
+          authorAvatarColor: dirUser?.avatarColor || item.authorAvatarColor,
+          authorPhotoUrl: dirUser?.photoURL || item.authorPhotoUrl,
+          isOwn: false,
+          viewedByMe: isViewed,
+        };
+
+        const existingGroup = groupedMap.get(item.authorId);
+        if (!existingGroup) {
+          groupedMap.set(item.authorId, {
+            authorId: item.authorId,
+            authorName: resolvedName,
+            authorAvatarColor: normalizedItem.authorAvatarColor,
+            authorPhotoUrl: normalizedItem.authorPhotoUrl,
+            items: [normalizedItem],
+            latestAt: normalizedItem.createdAt,
+            hasUnviewed: !isViewed,
+          });
+        } else {
+          existingGroup.items.push(normalizedItem);
+          existingGroup.latestAt = Math.max(
+            existingGroup.latestAt,
+            normalizedItem.createdAt
+          );
+          if (!isViewed) existingGroup.hasUnviewed = true;
+        }
+      }
+
+      return Array.from(groupedMap.values())
+        .map((group) => ({
+          ...group,
+          items: group.items.sort((a, b) => a.createdAt - b.createdAt),
+        }))
+        .sort((a, b) => {
+          if (a.hasUnviewed !== b.hasUnviewed) return a.hasUnviewed ? -1 : 1;
+          return b.latestAt - a.latestAt;
+        });
+    }
+
     const basePeers: Array<{
       uid: string;
       name: string;
@@ -143,30 +280,17 @@ export function StatusView({
       photoUrl?: string;
     }> = [];
 
-    if (connectionMode === 'firebase') {
-      for (const peer of directoryUsers) {
-        if (peer.status !== 'active' || peer.uid === profile.id) continue;
-        basePeers.push({
-          uid: peer.uid,
-          name: contacts[peer.uid]?.nickname?.trim() || peer.displayName,
-          avatarColor: peer.avatarColor,
-          photoUrl: peer.photoURL,
-        });
-      }
-    } else {
-      for (const t of threads) {
-        if (t.type !== 'private') continue;
-        const peerId = t.peerUserId ?? t.id;
-        if (peerId === profile.id) continue;
-        basePeers.push({
-          uid: peerId,
-          name: contacts[peerId]?.nickname?.trim() || t.title,
-          avatarColor: t.avatarColor,
-        });
-      }
+    for (const t of threads) {
+      if (t.type !== 'private') continue;
+      const peerId = t.peerUserId ?? t.id;
+      if (peerId === profile.id) continue;
+      basePeers.push({
+        uid: peerId,
+        name: contacts[peerId]?.nickname?.trim() || t.title,
+        avatarColor: t.avatarColor,
+      });
     }
 
-    const q = searchQuery.trim().toLowerCase();
     const groups: GroupedStatusFeed[] = [];
 
     basePeers.slice(0, 6).forEach((peer, index) => {
@@ -215,6 +339,7 @@ export function StatusView({
     });
   }, [
     connectionMode,
+    remoteStatuses,
     directoryUsers,
     threads,
     contacts,
@@ -226,9 +351,14 @@ export function StatusView({
 
   const markItemViewed = (statusId: string) => {
     if (viewedIds.includes(statusId)) return;
-    const next = [...viewedIds, statusId];
+    const next = [...viewedIds, statusId].slice(-200);
     setViewedIds(next);
     saveViewedStatusIds(profile.id, next);
+    if (connectionMode === 'firebase') {
+      void saveUserSyncSettingsFirestore(profile.id, {
+        viewedStatusIds: next,
+      }).catch(() => {});
+    }
   };
 
   const openViewer = (feed: GroupedStatusFeed, startIndex = 0) => {
@@ -292,6 +422,11 @@ export function StatusView({
     setTextDraft('');
     setComposerMode(null);
     setComposerError(null);
+    setStatusSyncNotice(null);
+
+    if (connectionMode === 'firebase') {
+      void publishFirestoreStatus(newItem).catch(() => {});
+    }
   };
 
   const handleSelectMediaFile = async (
@@ -353,12 +488,28 @@ export function StatusView({
     setMediaCaption('');
     setComposerMode(null);
     setComposerError(null);
+    setStatusSyncNotice(null);
+
+    if (connectionMode === 'firebase') {
+      void publishFirestoreStatus(newItem)
+        .then((res) => {
+          if (!res.synced && res.reason === 'media_too_large') {
+            setStatusSyncNotice(
+              'Media status tersimpan di perangkat ini (ukuran video/foto melebihi batas sinkronisasi cloud 620 KB).'
+            );
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const handleDeleteOwnStatus = (statusId: string) => {
     const next = activeOwnStatuses.filter((item) => item.id !== statusId);
     setOwnStatuses(next);
     saveUserStatuses(profile.id, next);
+    if (connectionMode === 'firebase') {
+      void deleteFirestoreStatus(profile.id, statusId).catch(() => {});
+    }
     if (viewerFeed && viewerFeed.authorId === profile.id) {
       if (next.length === 0) {
         setViewerFeed(null);
@@ -485,6 +636,20 @@ export function StatusView({
 
       {/* Konten Utama Halaman Status */}
       <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto px-4 pt-2 pb-20">
+        {statusSyncNotice && (
+          <div className="flex items-start justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+            <span>{statusSyncNotice}</span>
+            <button
+              type="button"
+              onClick={() => setStatusSyncNotice(null)}
+              aria-label="Tutup pemberitahuan"
+              className="shrink-0 text-amber-700 hover:text-amber-950"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {/* Bagian 1: Status Saya */}
         <section aria-label="Status saya">
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-[#F4FAFF]/75 p-3">
@@ -651,11 +816,23 @@ export function StatusView({
                         </div>
                       </div>
 
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl p-1 text-center text-[8px] leading-tight font-semibold text-white shadow-2xs ${getBgClass(latest.bgStyle)}`}
-                      >
-                        <span className="line-clamp-2">{latest.text}</span>
-                      </div>
+                      {latest.mediaType === 'image' && latest.mediaDataUrl ? (
+                        <img
+                          src={latest.mediaDataUrl}
+                          alt={latest.caption || `Status ${feed.authorName}`}
+                          className="h-10 w-10 shrink-0 rounded-xl border border-sky-100 object-cover shadow-2xs"
+                        />
+                      ) : latest.mediaType === 'video' ? (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0A2540] text-[#00D2FF] shadow-2xs">
+                          <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                        </div>
+                      ) : (
+                        <div
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl p-1 text-center text-[8px] leading-tight font-semibold text-white shadow-2xs ${getBgClass(latest.bgStyle)}`}
+                        >
+                          <span className="line-clamp-2">{latest.text}</span>
+                        </div>
+                      )}
                     </button>
                   </li>
                 );

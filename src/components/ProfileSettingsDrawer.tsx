@@ -18,7 +18,11 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { UserAppPreferences, UserProfile } from '../types/messaging';
+import type {
+  ConnectionMode,
+  UserAppPreferences,
+  UserProfile,
+} from '../types/messaging';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
 import { HelpAndAboutModals, type HelpAboutModalTopic } from './HelpAndAboutModals';
@@ -26,6 +30,7 @@ import { HelpAndAboutModals, type HelpAboutModalTopic } from './HelpAndAboutModa
 interface ProfileSettingsDrawerProps {
   open: boolean;
   profile: UserProfile;
+  connectionMode?: ConnectionMode;
   preferences: UserAppPreferences;
   onClose: () => void;
   onUpdateProfile: (displayName: string, bio: string) => void;
@@ -38,6 +43,7 @@ interface ProfileSettingsDrawerProps {
 export function ProfileSettingsDrawer({
   open,
   profile,
+  connectionMode = 'simulasi_lokal',
   preferences,
   onClose,
   onUpdateProfile,
@@ -582,6 +588,7 @@ export function ProfileSettingsDrawer({
         <HelpAndAboutModals
           topic={modalTopic}
           profile={profile}
+          connectionMode={connectionMode}
           isEnglish={isEnglish}
           onSelectTopic={setModalTopic}
           onClose={() => setModalTopic(null)}

@@ -130,6 +130,95 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["candidate", "senderId", "createdAt"]
+    },
+    "UserStatus": {
+      "title": "UserStatus",
+      "description": "Pembaruan status teks, foto, atau video pengguna yang berlaku selama 24 jam.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorAvatarColor": { "type": "string", "maxLength": 64 },
+        "authorPhotoUrl": { "type": "string", "maxLength": 500 },
+        "mediaType": { "type": "string", "enum": ["text", "image", "video"] },
+        "text": { "type": "string", "maxLength": 280 },
+        "bgStyle": { "type": "string", "maxLength": 32 },
+        "mediaDataUrl": { "type": "string", "maxLength": 650000 },
+        "caption": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "number" }
+      },
+      "required": ["id", "authorId", "authorName", "mediaType", "createdAt", "expiresAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Laporan kendala atau saran fitur dari pengguna SMessaging.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["bug", "suggestion"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "appVersion": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "platform": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAtClient": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reporterUid", "reporterName", "kind", "title", "details", "appVersion", "platform", "createdAt"]
+    },
+    "ScheduledCall": {
+      "title": "ScheduledCall",
+      "description": "Jadwal pengingat panggilan suara atau video pribadi milik pengguna.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "peerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "peerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "peerAvatarColor": { "type": "string", "maxLength": 64 },
+        "peerPhotoUrl": { "type": "string", "maxLength": 500 },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "scheduledFor": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "peerId", "peerName", "callType", "scheduledFor", "createdAt", "updatedAt"]
+    },
+    "UserSyncSettings": {
+      "title": "UserSyncSettings",
+      "description": "Preferensi aplikasi, kontak panggilan favorit, dan daftar ID status yang sudah dilihat.",
+      "type": "object",
+      "properties": {
+        "preferences": { "type": "object" },
+        "favoriteCallIds": { "type": "array" },
+        "viewedStatusIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
+    },
+    "CallLog": {
+      "title": "CallLog",
+      "description": "Riwayat panggilan tersinkron milik pengguna.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "peerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "peerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "peerAvatarColor": { "type": "string", "maxLength": 64 },
+        "peerPhotoUrl": { "type": "string", "maxLength": 500 },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "direction": { "type": "string", "enum": ["outgoing", "incoming"] },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "rejected", "ended", "missed"] },
+        "startedAt": { "type": "number" },
+        "endedAt": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "source": { "type": "string", "enum": ["firebase", "local"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "peerId", "peerName", "callType", "direction", "status", "startedAt", "source", "updatedAt"]
     }
   },
   "firestore": {
@@ -140,6 +229,18 @@
     "/users/{userId}/contacts/{contactId}": {
       "schema": { "$ref": "#/entities/Contact" },
       "description": "Kontak dan nama panggilan pribadi milik pengguna"
+    },
+    "/users/{userId}/scheduledCalls/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ScheduledCall" },
+      "description": "Jadwal panggilan suara & video pribadi milik pengguna"
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSyncSettings" },
+      "description": "Preferensi aplikasi, favorit panggilan, dan riwayat status terlihat milik pengguna"
+    },
+    "/users/{userId}/callLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CallLog" },
+      "description": "Riwayat panggilan pribadi milik pengguna yang tersinkron ke Firestore"
     },
     "/settings/app_config": {
       "schema": { "$ref": "#/entities/AppConfig" },
@@ -164,6 +265,14 @@
     "/calls/{callId}/candidates/{candidateId}": {
       "schema": { "$ref": "#/entities/CallIceCandidate" },
       "description": "Subkoleksi pertukaran kandidat ICE per panggilan"
+    },
+    "/statuses/{statusId}": {
+      "schema": { "$ref": "#/entities/UserStatus" },
+      "description": "Status 24 jam antar anggota aktif SMessaging"
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Masukan, laporan kendala, dan saran fitur dari pengguna"
     }
   }
 }

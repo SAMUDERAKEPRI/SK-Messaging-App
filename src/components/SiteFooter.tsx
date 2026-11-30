@@ -1,4 +1,8 @@
 import { Download, Globe } from 'lucide-react';
+import {
+  SMESSAGING_ANDROID_APK_FILENAME,
+  SMESSAGING_ANDROID_APK_URL,
+} from '../config/appLinks';
 import type { LegalDocumentType, PublicLanguage } from '../data/legalDocuments';
 import { BrandMark, BrandWordmark } from './BrandLogo';
 
@@ -9,7 +13,7 @@ interface SiteFooterProps {
   onChangeLanguage: (lang: PublicLanguage) => void;
   onNavigateHome: () => void;
   onNavigateSection: (sectionId: LandingSectionId) => void;
-  onOpenApk: () => void;
+  onOpenApk?: () => void;
   onOpenHelp: () => void;
   onOpenWebApp: () => void;
   onOpenLegal: (type: LegalDocumentType) => void;
@@ -84,7 +88,6 @@ export function SiteFooter({
   onChangeLanguage,
   onNavigateHome,
   onNavigateSection,
-  onOpenApk,
   onOpenHelp,
   onOpenWebApp,
   onOpenLegal,
@@ -118,14 +121,16 @@ export function SiteFooter({
             </p>
 
             <div>
-              <button
-                type="button"
-                onClick={onOpenApk}
+              <a
+                href={SMESSAGING_ANDROID_APK_URL}
+                download={SMESSAGING_ANDROID_APK_FILENAME}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="btn-sk-primary inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white whitespace-nowrap shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)]"
               >
                 <span>{copy.downloadApp}</span>
                 <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-              </button>
+              </a>
             </div>
           </div>
 
@@ -154,13 +159,15 @@ export function SiteFooter({
                 </button>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={onOpenApk}
+                <a
+                  href={SMESSAGING_ANDROID_APK_URL}
+                  download={SMESSAGING_ANDROID_APK_FILENAME}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="block w-full text-left whitespace-nowrap transition-colors hover:text-[#00D2FF]"
                 >
                   {copy.linkAndroid}
-                </button>
+                </a>
               </li>
               <li>
                 <button

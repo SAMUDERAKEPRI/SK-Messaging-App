@@ -325,6 +325,175 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidStatus(data, statusId) {
+      return data.keys().hasAll([
+        'id',
+        'authorId',
+        'authorName',
+        'mediaType',
+        'createdAt',
+        'expiresAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'authorId',
+        'authorName',
+        'authorAvatarColor',
+        'authorPhotoUrl',
+        'mediaType',
+        'text',
+        'bgStyle',
+        'mediaDataUrl',
+        'caption',
+        'createdAt',
+        'expiresAt'
+      ]) &&
+      data.id is string && data.id == statusId &&
+      data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+      data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+      (!('authorAvatarColor' in data) || (data.authorAvatarColor is string && data.authorAvatarColor.size() <= 64)) &&
+      (!('authorPhotoUrl' in data) || data.authorPhotoUrl == null || (data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 500)) &&
+      data.mediaType in ['text', 'image', 'video'] &&
+      (!('text' in data) || data.text == null || (data.text is string && data.text.size() <= 280)) &&
+      (!('bgStyle' in data) || data.bgStyle == null || (data.bgStyle is string && data.bgStyle.size() <= 32)) &&
+      (!('mediaDataUrl' in data) || data.mediaDataUrl == null || (data.mediaDataUrl is string && data.mediaDataUrl.size() <= 650000)) &&
+      (!('caption' in data) || data.caption == null || (data.caption is string && data.caption.size() <= 180)) &&
+      data.createdAt is timestamp &&
+      data.expiresAt is number && data.expiresAt > 0;
+    }
+
+    function isValidFeedback(data, feedbackId) {
+      return data.keys().hasAll([
+        'id',
+        'reporterUid',
+        'reporterName',
+        'kind',
+        'title',
+        'details',
+        'appVersion',
+        'platform',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'reporterUid',
+        'reporterName',
+        'kind',
+        'title',
+        'details',
+        'appVersion',
+        'platform',
+        'createdAtClient',
+        'createdAt'
+      ]) &&
+      data.id is string && data.id == feedbackId &&
+      data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+      data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80 &&
+      data.kind in ['bug', 'suggestion'] &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+      data.details is string && data.details.size() >= 1 && data.details.size() <= 1000 &&
+      data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 40 &&
+      data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 40 &&
+      (!('createdAtClient' in data) || (data.createdAtClient is string && data.createdAtClient.size() <= 64)) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidScheduledCall(data, scheduleId) {
+      return data.keys().hasAll([
+        'id',
+        'title',
+        'peerId',
+        'peerName',
+        'callType',
+        'scheduledFor',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'title',
+        'peerId',
+        'peerName',
+        'peerAvatarColor',
+        'peerPhotoUrl',
+        'callType',
+        'scheduledFor',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id is string && data.id == scheduleId &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+      data.peerId is string && data.peerId.size() >= 1 && data.peerId.size() <= 128 &&
+      data.peerName is string && data.peerName.size() >= 1 && data.peerName.size() <= 80 &&
+      (!('peerAvatarColor' in data) || (data.peerAvatarColor is string && data.peerAvatarColor.size() <= 64)) &&
+      (!('peerPhotoUrl' in data) || data.peerPhotoUrl == null || (data.peerPhotoUrl is string && data.peerPhotoUrl.size() <= 500)) &&
+      data.callType in ['audio', 'video'] &&
+      data.scheduledFor is number && data.scheduledFor > 0 &&
+      data.createdAt is number && data.createdAt > 0 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferencesMap(prefs) {
+      return prefs is map &&
+        prefs.keys().hasAll(['notificationsAndSound', 'showOnlineStatus', 'dataSaverMode']) &&
+        prefs.keys().hasOnly(['notificationsAndSound', 'showOnlineStatus', 'dataSaverMode', 'language']) &&
+        prefs.notificationsAndSound is bool &&
+        prefs.showOnlineStatus is bool &&
+        prefs.dataSaverMode is bool &&
+        (!('language' in prefs) || prefs.language in ['id', 'en']);
+    }
+
+    function isValidUserSyncSettings(data) {
+      return data.keys().hasAll(['updatedAt']) &&
+        data.keys().hasOnly(['preferences', 'favoriteCallIds', 'viewedStatusIds', 'updatedAt']) &&
+        data.updatedAt is timestamp &&
+        (!('preferences' in data) || isValidUserPreferencesMap(data.preferences)) &&
+        (!('favoriteCallIds' in data) || (data.favoriteCallIds is list && data.favoriteCallIds.size() <= 100 && (data.favoriteCallIds.size() == 0 || data.favoriteCallIds[0] is string))) &&
+        (!('viewedStatusIds' in data) || (data.viewedStatusIds is list && data.viewedStatusIds.size() <= 200 && (data.viewedStatusIds.size() == 0 || data.viewedStatusIds[0] is string)));
+    }
+
+    function isValidCallLog(data, logId) {
+      return data.keys().hasAll([
+        'id',
+        'peerId',
+        'peerName',
+        'callType',
+        'direction',
+        'status',
+        'startedAt',
+        'source',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'peerId',
+        'peerName',
+        'peerAvatarColor',
+        'peerPhotoUrl',
+        'callType',
+        'direction',
+        'status',
+        'startedAt',
+        'endedAt',
+        'durationSeconds',
+        'source',
+        'updatedAt'
+      ]) &&
+      data.id is string && data.id == logId &&
+      data.peerId is string && data.peerId.size() >= 1 && data.peerId.size() <= 128 &&
+      data.peerName is string && data.peerName.size() >= 1 && data.peerName.size() <= 80 &&
+      (!('peerAvatarColor' in data) || (data.peerAvatarColor is string && data.peerAvatarColor.size() <= 64)) &&
+      (!('peerPhotoUrl' in data) || data.peerPhotoUrl == null || (data.peerPhotoUrl is string && data.peerPhotoUrl.size() <= 500)) &&
+      data.callType in ['audio', 'video'] &&
+      data.direction in ['outgoing', 'incoming'] &&
+      data.status in ['ringing', 'accepted', 'rejected', 'ended', 'missed'] &&
+      data.startedAt is number && data.startedAt > 0 &&
+      (!('endedAt' in data) || data.endedAt == null || data.endedAt is number) &&
+      (!('durationSeconds' in data) || data.durationSeconds == null || (data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 86400)) &&
+      data.source in ['firebase', 'local'] &&
+      data.updatedAt is timestamp;
+    }
+
     // Pengaturan global aplikasi (hanya flag non-PII allowRegistration & maintenanceMode)
     match /settings/app_config {
       allow get: if true;
@@ -437,6 +606,78 @@ service cloud.firestore {
         allow delete: if isOwner(userId) &&
           isValidId(userId) &&
           isValidId(contactId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+      }
+
+      // Subkoleksi jadwal panggilan pribadi milik pengguna
+      match /scheduledCalls/{scheduleId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(scheduleId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+        allow list: if isOwner(userId) &&
+          isValidId(userId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+        allow create, update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(scheduleId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          isValidScheduledCall(incoming(), scheduleId) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(scheduleId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+      }
+
+      // Subkoleksi preferensi, favorit panggilan, dan status terlihat milik pengguna
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          settingId == 'app_sync' &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+        allow list: if false;
+        allow create, update: if isOwner(userId) &&
+          isValidId(userId) &&
+          settingId == 'app_sync' &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          isValidUserSyncSettings(incoming()) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) &&
+          isValidId(userId) &&
+          settingId == 'app_sync' &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+      }
+
+      // Subkoleksi riwayat panggilan pribadi milik pengguna
+      match /callLogs/{logId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(logId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+        allow list: if isOwner(userId) &&
+          isValidId(userId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+        allow create, update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(logId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          isValidCallLog(incoming(), logId) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(logId) &&
           isActiveUser() &&
           isNotInMaintenanceOrAdmin();
       }
@@ -639,6 +880,44 @@ service cloud.firestore {
           incoming().createdAt == request.time;
         allow update, delete: if false;
       }
+    }
+
+    // Koleksi status 24 jam antar anggota aktif SMessaging
+    match /statuses/{statusId} {
+      allow get: if isValidId(statusId) &&
+        isActiveUser() &&
+        isNotInMaintenanceOrAdmin();
+      allow list: if isActiveUser() &&
+        isNotInMaintenanceOrAdmin();
+      allow create: if isValidId(statusId) &&
+        isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        isValidStatus(incoming(), statusId) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(statusId) &&
+        isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // Koleksi masukan & laporan kendala pengguna
+    match /feedback/{feedbackId} {
+      allow get: if isSignedIn() &&
+        isValidId(feedbackId) &&
+        (resource == null || existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().reporterUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(feedbackId) &&
+        isValidFeedback(incoming(), feedbackId) &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() &&
+        isValidId(feedbackId) &&
+        (existing().reporterUid == request.auth.uid || isAdmin());
     }
   }
 }

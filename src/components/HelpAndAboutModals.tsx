@@ -5,6 +5,7 @@ import {
   Bug,
   Check,
   Copy,
+  Download,
   FileCode2,
   HelpCircle,
   Info,
@@ -20,7 +21,17 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { UserProfile } from '../types/messaging';
+import {
+  SMESSAGING_ANDROID_APK_FILENAME,
+  SMESSAGING_ANDROID_APK_URL,
+} from '../config/appLinks';
+import { auth } from '../lib/firebase';
+import {
+  clearOwnFeedbackFirestore,
+  submitFeedbackFirestore,
+  subscribeOwnFeedback,
+} from '../services/firebaseSyncService';
+import type { ConnectionMode, FeedbackEntry, UserProfile } from '../types/messaging';
 import { BrandWordmark } from './BrandLogo';
 import { LegalDocumentModalContent } from './LegalDocumentView';
 
@@ -32,20 +43,10 @@ export type HelpAboutModalTopic =
   | 'licenses'
   | null;
 
-interface FeedbackEntry {
-  id: string;
-  kind: 'bug' | 'suggestion';
-  title: string;
-  details: string;
-  createdAt: string;
-  reporterName: string;
-  appVersion: string;
-  platform: string;
-}
-
 interface HelpAndAboutModalsProps {
   topic: HelpAboutModalTopic;
   profile: UserProfile;
+  connectionMode?: ConnectionMode;
   isEnglish?: boolean;
   onSelectTopic: (topic: HelpAboutModalTopic) => void;
   onClose: () => void;
@@ -182,6 +183,7 @@ function formatFeedbackReport(entry: FeedbackEntry): string {
 export function HelpAndAboutModals({
   topic,
   profile,
+  connectionMode = 'simulasi_lokal',
   isEnglish = false,
   onSelectTopic,
   onClose,
@@ -205,7 +207,41 @@ export function HelpAndAboutModals({
     if (topic === 'policy') {
       setPolicyTab('privacy');
     }
-  }, [topic]);
+
+    if (
+      topic !== 'feedback' ||
+      connectionMode !== 'firebase' ||
+      !profile.id ||
+      auth?.currentUser?.uid !== profile.id
+    ) {
+      return;
+    }
+
+    const unsub = subscribeOwnFeedback(
+      profile.id,
+      (remoteEntries) => {
+        setSavedEntries((prev) => {
+          const map = new Map<string, FeedbackEntry>();
+          for (const item of remoteEntries) {
+            map.set(item.id, item);
+          }
+          for (const localItem of prev) {
+            if (!map.has(localItem.id) && !localItem.syncedToFirebase) {
+              map.set(localItem.id, localItem);
+            }
+          }
+          const merged = Array.from(map.values())
+            .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+            .slice(0, 20);
+          saveFeedbackList(merged);
+          return merged;
+        });
+      },
+      () => {}
+    );
+
+    return () => unsub();
+  }, [topic, connectionMode, profile.id]);
 
   if (!topic) return null;
 
@@ -224,6 +260,7 @@ export function HelpAndAboutModals({
       title: cleanTitle,
       details: cleanDetails,
       createdAt: new Date().toISOString(),
+      reporterUid: profile.id,
       reporterName:
         profile.displayName ||
         profile.email ||
@@ -231,26 +268,53 @@ export function HelpAndAboutModals({
         profile.id,
       appVersion: versionFullLabel,
       platform: platformLabel,
+      syncedToFirebase: false,
     };
 
-    const nextEntries = [entry, ...savedEntries].slice(0, 20);
+    let syncedToFirebase = false;
+    if (connectionMode === 'firebase') {
+      try {
+        syncedToFirebase = await submitFeedbackFirestore(profile.id, entry);
+      } catch {
+        syncedToFirebase = false;
+      }
+    }
+
+    const finalizedEntry: FeedbackEntry = {
+      ...entry,
+      syncedToFirebase,
+    };
+
+    const nextEntries = [finalizedEntry, ...savedEntries].slice(0, 20);
     setSavedEntries(nextEntries);
     saveFeedbackList(nextEntries);
-    setLastSubmitted(entry);
+    setLastSubmitted(finalizedEntry);
     setFeedbackTitle('');
     setFeedbackDetails('');
 
-    const formatted = formatFeedbackReport(entry);
+    const formatted = formatFeedbackReport(finalizedEntry);
     const copied = await copyText(formatted);
-    setFeedbackNotice(
-      copied
-        ? isEnglish
-          ? 'Feedback saved locally and copied to clipboard for reporting.'
-          : 'Masukan tersimpan di perangkat dan otomatis disalin ke papan klip.'
-        : isEnglish
-          ? 'Feedback saved on this device. Use Copy or Share below to send it.'
-          : 'Masukan tersimpan di perangkat. Gunakan tombol Salin atau Bagikan di bawah.'
-    );
+    if (syncedToFirebase) {
+      setFeedbackNotice(
+        copied
+          ? isEnglish
+            ? 'Feedback synced to Firebase and copied to clipboard.'
+            : 'Masukan tersinkronisasi ke Firebase dan disalin ke papan klip.'
+          : isEnglish
+            ? 'Feedback synced to Firebase.'
+            : 'Masukan berhasil disimpan dan disinkronkan ke Firebase.'
+      );
+    } else {
+      setFeedbackNotice(
+        copied
+          ? isEnglish
+            ? 'Feedback saved locally and copied to clipboard for reporting.'
+            : 'Masukan tersimpan di perangkat dan otomatis disalin ke papan klip.'
+          : isEnglish
+            ? 'Feedback saved on this device. Use Copy or Share below to send it.'
+            : 'Masukan tersimpan di perangkat. Gunakan tombol Salin atau Bagikan di bawah.'
+      );
+    }
   };
 
   const handleCopyReport = async (entry: FeedbackEntry) => {
@@ -297,8 +361,13 @@ export function HelpAndAboutModals({
     setSavedEntries([]);
     setLastSubmitted(null);
     saveFeedbackList([]);
+    if (connectionMode === 'firebase') {
+      void clearOwnFeedbackFirestore(profile.id).catch(() => {});
+    }
     setFeedbackNotice(
-      isEnglish ? 'Saved feedback history cleared.' : 'Riwayat masukan lokal dibersihkan.'
+      isEnglish
+        ? 'Feedback history cleared.'
+        : 'Riwayat masukan dibersihkan.'
     );
   };
 
@@ -726,7 +795,34 @@ export function HelpAndAboutModals({
                     https://app.smessaging.web.id
                   </a>
                 </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
+                  <span>{isEnglish ? 'Android APK' : 'Unduh APK Android'}</span>
+                  <a
+                    href={SMESSAGING_ANDROID_APK_URL}
+                    download={SMESSAGING_ANDROID_APK_FILENAME}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="truncate font-mono font-semibold text-[#0099E5] hover:underline"
+                  >
+                    {SMESSAGING_ANDROID_APK_FILENAME}
+                  </a>
+                </div>
               </div>
+
+              <a
+                href={SMESSAGING_ANDROID_APK_URL}
+                download={SMESSAGING_ANDROID_APK_FILENAME}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-sk-primary flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-xs"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {isEnglish
+                    ? `Download ${SMESSAGING_ANDROID_APK_FILENAME}`
+                    : `Unduh ${SMESSAGING_ANDROID_APK_FILENAME}`}
+                </span>
+              </a>
 
               <div className="flex flex-col gap-2 sm:flex-row">
                 <button

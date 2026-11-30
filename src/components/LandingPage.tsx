@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
+  SMESSAGING_ANDROID_APK_FILENAME,
+  SMESSAGING_ANDROID_APK_URL,
+} from '../config/appLinks';
+import {
   LEGAL_DOCUMENTS,
   readSavedPublicLanguage,
   resolveLegalDocumentFromLocation,
@@ -922,12 +926,12 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                 <span>{copy.nav.openWeb}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setActiveModal('apk');
-                }}
+              <a
+                href={SMESSAGING_ANDROID_APK_URL}
+                download={SMESSAGING_ANDROID_APK_FILENAME}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
                 className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-[#0A2540]/20 bg-[#F4FAFF] py-3 text-sm font-semibold text-[#0A2540]"
               >
                 <Download
@@ -935,7 +939,7 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                   aria-hidden="true"
                 />
                 <span>{copy.nav.downloadAndroid}</span>
-              </button>
+              </a>
             </div>
           </div>
         )}
@@ -975,9 +979,11 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('apk')}
+                  <a
+                    href={SMESSAGING_ANDROID_APK_URL}
+                    download={SMESSAGING_ANDROID_APK_FILENAME}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="btn-sk-outline flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-[#0A2540]/20 bg-white px-7 py-3.5 text-base font-semibold text-[#0A2540] whitespace-nowrap shadow-sm hover:bg-sky-50"
                   >
                     <Smartphone
@@ -985,7 +991,7 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                       aria-hidden="true"
                     />
                     <span>{copy.hero.ctaAndroid}</span>
-                  </button>
+                  </a>
                 </div>
 
                 <p className="pt-2 text-xs font-medium text-[#52667A] sm:text-sm">
@@ -1616,14 +1622,27 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                   </p>
                 </div>
 
-                <div className="pt-4">
+                <div className="space-y-2.5 pt-4">
+                  <a
+                    href={SMESSAGING_ANDROID_APK_URL}
+                    download={SMESSAGING_ANDROID_APK_FILENAME}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-sk-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)] sm:text-base"
+                  >
+                    <span>
+                      {language === 'en'
+                        ? 'Download Android APK (v1.0.0)'
+                        : 'Unduh APK Android (v1.0.0)'}
+                    </span>
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                  </a>
                   <button
                     type="button"
                     onClick={() => setActiveModal('apk')}
-                    className="btn-sk-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)] sm:text-base"
+                    className="w-full py-1 text-center text-xs font-semibold text-[#0088CC] hover:underline"
                   >
-                    <span>{copy.devicesSection.androidCta}</span>
-                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {copy.devicesSection.androidCta}
                   </button>
                 </div>
               </div>
@@ -1814,25 +1833,41 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveModal(null);
-                    onEnterWebApp();
-                  }}
-                  className="btn-sk-primary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)]"
+              <div className="flex flex-col gap-2.5">
+                <a
+                  href={SMESSAGING_ANDROID_APK_URL}
+                  download={SMESSAGING_ANDROID_APK_FILENAME}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-sk-primary flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)]"
                 >
-                  <span>{copy.modals.apkUseWeb}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveModal(null)}
-                  className="min-h-[44px] rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-[#52667A] hover:bg-slate-50"
-                >
-                  {copy.modals.close}
-                </button>
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {language === 'en'
+                      ? `Download ${SMESSAGING_ANDROID_APK_FILENAME}`
+                      : `Unduh ${SMESSAGING_ANDROID_APK_FILENAME}`}
+                  </span>
+                </a>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveModal(null);
+                      onEnterWebApp();
+                    }}
+                    className="flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full border border-[#0A2540]/20 bg-[#F4FAFF] px-5 py-2.5 text-xs font-semibold text-[#0A2540] hover:bg-sky-50"
+                  >
+                    <span>{copy.modals.apkUseWeb}</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal(null)}
+                    className="min-h-[42px] rounded-full border border-slate-200 px-5 py-2.5 text-xs font-semibold text-[#52667A] hover:bg-slate-50"
+                  >
+                    {copy.modals.close}
+                  </button>
+                </div>
               </div>
             </div>
           )}

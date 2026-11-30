@@ -76,8 +76,10 @@ export function sortAdminUsers(users: AdminUserRecord[]): AdminUserRecord[] {
 
 export async function getAppConfigOnce(): Promise<AppGlobalConfig> {
   if (!isFirebaseConfigured) return DEFAULT_APP_CONFIG;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return DEFAULT_APP_CONFIG;
+  }
   const { db } = requireFirebaseServices();
-  const path = 'settings/app_config';
   try {
     const snap = await getDoc(doc(db, 'settings', 'app_config'));
     if (!snap.exists()) {

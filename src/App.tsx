@@ -45,6 +45,14 @@ import {
   notifyIncomingMessage,
 } from './services/notificationService';
 import {
+  clearLocalSourceCallLogsFirestore,
+  saveUserSyncSettingsFirestore,
+  subscribeUserCallLogs,
+  subscribeUserSyncSettings,
+  syncAllLocalDataToFirebase,
+  upsertCallLogFirestore,
+} from './services/firebaseSyncService';
+import {
   createGroupFirestoreThread,
   createOrOpenDirectFirestoreThread,
   deleteFirestoreChatThread,
@@ -63,6 +71,8 @@ import {
   appendLocalCallHistory,
   clearLocalCallHistory,
   loadLocalCallHistory,
+  saveFavoriteCallIds,
+  saveViewedStatusIds,
 } from './storage/callsAndStatusRepository';
 import { chatRepository, DEFAULT_USER_PREFERENCES } from './storage/chatRepository';
 import type {
@@ -290,6 +300,7 @@ export default function App() {
   const [incomingCallRecord, setIncomingCallRecord] = useState<CallRecord | null>(null);
   const [activeCall, setActiveCall] = useState<ActiveCallModalView | null>(null);
   const [remoteCallRecords, setRemoteCallRecords] = useState<CallRecord[]>([]);
+  const [syncedCallLogs, setSyncedCallLogs] = useState<CallHistoryEntry[]>([]);
   const [localCallHistory, setLocalCallHistory] = useState<CallHistoryEntry[]>(() =>
     initialBoot.initial.session?.userId
       ? loadLocalCallHistory(initialBoot.initial.session.userId)
@@ -311,6 +322,8 @@ export default function App() {
   const browserOfflineRef = useRef<boolean>(false);
   const sessionConnectedAtRef = useRef<number>(Date.now());
   const hasInitialThreadsSyncedRef = useRef<boolean>(false);
+  const hasRanInitialFirebaseSyncRef = useRef<string | null>(null);
+  const mirroredCallIdsRef = useRef<Set<string>>(new Set());
   const previousThreadTimestampsRef = useRef<Map<string, number>>(new Map());
   const notifiedMessageIdsRef = useRef<Set<string>>(new Set());
   const notifiedCallIdsRef = useRef<Set<string>>(new Set());
@@ -343,6 +356,7 @@ export default function App() {
     if (state.session?.mode === 'simulasi_lokal') return;
 
     if (!firebaseUid) {
+      if (!enterAppRequested) return;
       let active = true;
       void getAppConfigOnce().then((config) => {
         if (active) setAppConfig(config);
@@ -355,7 +369,7 @@ export default function App() {
     return subscribeAppConfig((config) => {
       setAppConfig(config);
     });
-  }, [state.session?.mode, firebaseUid]);
+  }, [state.session?.mode, firebaseUid, enterAppRequested]);
 
   // Sinkronkan status sesi Firebase Auth secara real-time (onAuthStateChanged).
   useEffect(() => {
@@ -554,16 +568,158 @@ export default function App() {
       state.profile?.status !== 'active'
     ) {
       setRemoteCallRecords([]);
+      setSyncedCallLogs([]);
       return;
     }
-    return subscribeCallHistory(firebaseUid, (records) => {
+
+    const unsubCalls = subscribeCallHistory(firebaseUid, (records) => {
       setRemoteCallRecords(records);
     });
+    const unsubCallLogs = subscribeUserCallLogs(
+      firebaseUid,
+      (logs) => {
+        setSyncedCallLogs(logs);
+      },
+      () => {}
+    );
+    const unsubSyncSettings = subscribeUserSyncSettings(
+      firebaseUid,
+      (settings) => {
+        if (settings.favoriteCallIds) {
+          saveFavoriteCallIds(firebaseUid, settings.favoriteCallIds);
+        }
+        if (settings.viewedStatusIds) {
+          saveViewedStatusIds(firebaseUid, settings.viewedStatusIds);
+        }
+        if (settings.preferences) {
+          const remotePrefs = settings.preferences;
+          setState((prev) => {
+            const curr = prev.preferences;
+            if (
+              curr &&
+              curr.notificationsAndSound === remotePrefs.notificationsAndSound &&
+              curr.showOnlineStatus === remotePrefs.showOnlineStatus &&
+              curr.dataSaverMode === remotePrefs.dataSaverMode &&
+              (curr.language ?? 'id') === (remotePrefs.language ?? 'id')
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              preferences: remotePrefs,
+            };
+          });
+        }
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubCalls();
+      unsubCallLogs();
+      unsubSyncSettings();
+    };
   }, [
     state.serverConfig.mode,
     state.session?.mode,
     state.profile?.status,
     firebaseUid,
+  ]);
+
+  // Migrasi idempoten seluruh data lokal yang pernah tersimpan ke Cloud Firestore saat online & terautentikasi.
+  useEffect(() => {
+    if (
+      state.serverConfig.mode !== 'firebase' ||
+      !isFirebaseConfigured ||
+      !firebaseUid ||
+      state.session?.mode !== 'firebase' ||
+      state.profile?.status !== 'active' ||
+      state.networkState !== 'online'
+    ) {
+      return;
+    }
+
+    if (hasRanInitialFirebaseSyncRef.current === firebaseUid) return;
+    hasRanInitialFirebaseSyncRef.current = firebaseUid;
+
+    void syncAllLocalDataToFirebase({
+      uid: firebaseUid,
+      preferences: stateRef.current.preferences,
+      localContacts: stateRef.current.contacts,
+    }).catch(() => {});
+  }, [
+    state.serverConfig.mode,
+    state.session?.mode,
+    state.profile?.status,
+    state.networkState,
+    firebaseUid,
+  ]);
+
+  // Cerminkan panggilan terminal (/calls) ke /users/{uid}/callLogs agar tersimpan lintas sesi.
+  useEffect(() => {
+    if (
+      state.serverConfig.mode !== 'firebase' ||
+      !isFirebaseConfigured ||
+      !firebaseUid ||
+      state.session?.mode !== 'firebase' ||
+      state.profile?.status !== 'active'
+    ) {
+      return;
+    }
+
+    const savedContacts = stateRef.current.contacts ?? {};
+    for (const rec of remoteCallRecords) {
+      if (
+        rec.status !== 'ended' &&
+        rec.status !== 'rejected' &&
+        rec.status !== 'missed'
+      ) {
+        continue;
+      }
+      const mirrorKey = `${rec.id}:${rec.status}:${rec.endedAt ?? 0}`;
+      if (mirroredCallIdsRef.current.has(mirrorKey)) continue;
+      mirroredCallIdsRef.current.add(mirrorKey);
+
+      const isOutgoing = rec.callerId === firebaseUid;
+      const peerId = isOutgoing ? rec.calleeId : rec.callerId;
+      const dirPeer = directoryUsersRef.current.find((u) => u.uid === peerId);
+      const rawName = isOutgoing ? rec.calleeName : rec.callerName;
+      const peerName =
+        savedContacts[peerId]?.nickname?.trim() ||
+        dirPeer?.displayName ||
+        rawName ||
+        'Kontak SMessaging';
+      const startedAt = rec.createdAt ?? rec.updatedAt ?? Date.now();
+      const durationSeconds =
+        rec.endedAt &&
+        rec.createdAt &&
+        rec.endedAt > rec.createdAt &&
+        rec.status === 'ended'
+          ? Math.max(1, Math.round((rec.endedAt - rec.createdAt) / 1000))
+          : undefined;
+
+      void upsertCallLogFirestore(firebaseUid, {
+        id: rec.id,
+        peerId,
+        peerName,
+        peerAvatarColor: dirPeer?.avatarColor || pickAvatarColor(peerId),
+        peerPhotoUrl:
+          dirPeer?.photoURL || (!isOutgoing ? rec.callerPhotoURL : undefined),
+        callType: rec.callType,
+        direction: isOutgoing ? 'outgoing' : 'incoming',
+        status: rec.status,
+        startedAt,
+        endedAt: rec.endedAt,
+        durationSeconds,
+        source: 'firebase',
+      }).catch(() => {});
+    }
+  }, [
+    remoteCallRecords,
+    firebaseUid,
+    state.serverConfig.mode,
+    state.session?.mode,
+    state.profile?.status,
   ]);
 
   const clearLocalDemoCallTimers = useCallback(() => {
@@ -851,6 +1007,11 @@ export default function App() {
             previousThreadTimestampsRef.current.set(t.id, t.lastMessageAt);
           }
           hasInitialThreadsSyncedRef.current = true;
+          if (stateRef.current.networkState === 'online') {
+            window.setTimeout(() => {
+              flushQueuedOutbox();
+            }, 0);
+          }
         } else {
           const currentUid = stateRef.current.session?.userId;
           const currentContacts = stateRef.current.contacts ?? {};
@@ -1408,6 +1569,11 @@ export default function App() {
         current.session.userId,
         nextPreferences.showOnlineStatus && !document.hidden
       );
+      if (current.profile?.status === 'active') {
+        void saveUserSyncSettingsFirestore(current.session.userId, {
+          preferences: nextPreferences,
+        }).catch(() => {});
+      }
     }
   };
 
@@ -1476,7 +1642,10 @@ export default function App() {
     setNetworkNotice(null);
     setMobileView('list');
     setRemoteCallRecords([]);
+    setSyncedCallLogs([]);
     setLocalCallHistory([]);
+    hasRanInitialFirebaseSyncRef.current = null;
+    mirroredCallIdsRef.current.clear();
     setState((prev) => ({
       ...prev,
       session: null,
@@ -1821,18 +1990,35 @@ export default function App() {
     });
 
     const seenIds = new Set(remoteEntries.map((r) => r.id));
+    const syncedFiltered = syncedCallLogs.filter((item) => {
+      if (seenIds.has(item.id)) return false;
+      seenIds.add(item.id);
+      return true;
+    });
     const combined = [
       ...remoteEntries,
+      ...syncedFiltered,
       ...localCallHistory.filter((item) => !seenIds.has(item.id)),
     ];
     return combined.sort((a, b) => b.startedAt - a.startedAt).slice(0, 60);
-  }, [remoteCallRecords, localCallHistory, state.session?.userId, state.contacts, directoryUsers]);
+  }, [
+    remoteCallRecords,
+    syncedCallLogs,
+    localCallHistory,
+    state.session?.userId,
+    state.contacts,
+    directoryUsers,
+  ]);
 
   const handleClearLocalCallHistory = useCallback(() => {
     const uid = stateRef.current.session?.userId;
     if (!uid) return;
     clearLocalCallHistory(uid);
     setLocalCallHistory([]);
+    if (stateRef.current.serverConfig.mode === 'firebase') {
+      setSyncedCallLogs((prev) => prev.filter((item) => item.source !== 'local'));
+      void clearLocalSourceCallLogsFirestore(uid).catch(() => {});
+    }
   }, []);
 
   const handleStartCallWithPeer = (target: CallPeerTarget, callType: CallType) => {
@@ -2507,6 +2693,7 @@ export default function App() {
       <ProfileSettingsDrawer
         open={settingsOpen}
         profile={state.profile}
+        connectionMode={state.serverConfig.mode}
         preferences={preferences}
         onClose={() => setSettingsOpen(false)}
         onUpdateProfile={handleUpdateProfile}
@@ -2528,6 +2715,8 @@ export default function App() {
           <HelpAndAboutModals
             topic={directHelpTopic}
             profile={state.profile}
+            connectionMode={state.serverConfig.mode}
+            isEnglish={(preferences.language ?? 'id') === 'en'}
             onSelectTopic={(topic) => setDirectHelpTopic(topic)}
             onClose={() => setDirectHelpTopic(null)}
           />

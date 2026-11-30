@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Download,
   ExternalLink,
   Globe,
   HelpCircle,
@@ -18,6 +19,7 @@ import {
   Settings,
   Share2,
   ShieldCheck,
+  Smartphone,
   Trash2,
   UserPlus,
   Users,
@@ -25,6 +27,10 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import {
+  SMESSAGING_ANDROID_APK_FILENAME,
+  SMESSAGING_ANDROID_APK_URL,
+} from '../config/appLinks';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type {
   CallType,
@@ -799,6 +805,51 @@ export function FeaturesHubView({
                 </div>
               </div>
             ))}
+
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-white px-3 py-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Smartphone className="h-4 w-4 shrink-0 text-[#0099E5]" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-[#52667A]">
+                    Unduh APK Android (v1.0.0 Build 1)
+                  </p>
+                  <a
+                    href={SMESSAGING_ANDROID_APK_URL}
+                    download={SMESSAGING_ANDROID_APK_FILENAME}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block truncate font-mono text-xs font-bold text-[#0A2540] hover:text-[#0099E5] hover:underline"
+                  >
+                    {SMESSAGING_ANDROID_APK_FILENAME}
+                  </a>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyOfficialUrl(SMESSAGING_ANDROID_APK_URL)}
+                  aria-label="Salin tautan unduh APK Android"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 text-[#52667A] hover:bg-sky-50 hover:text-[#0099E5]"
+                >
+                  {copiedUrl === SMESSAGING_ANDROID_APK_URL ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+                <a
+                  href={SMESSAGING_ANDROID_APK_URL}
+                  download={SMESSAGING_ANDROID_APK_FILENAME}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Unduh APK Android SMessaging"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 text-[#0099E5] hover:bg-sky-50"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
 
             <button
               type="button"
