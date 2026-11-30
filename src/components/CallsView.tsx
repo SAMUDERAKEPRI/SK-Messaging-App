@@ -222,6 +222,23 @@ export function CallsView({
           peerUser: peer,
         });
       }
+
+      for (const [contactUid, savedContact] of Object.entries(contacts)) {
+        if (!contactUid || contactUid === profile.id || map.has(contactUid)) continue;
+        const thread = privateByPeer.get(contactUid);
+        map.set(contactUid, {
+          peerId: contactUid,
+          peerName:
+            savedContact.nickname?.trim() ||
+            savedContact.originalName ||
+            savedContact.phoneNumber ||
+            'Kontak SMessaging',
+          peerAvatarColor: thread?.avatarColor || pickAvatarColor(contactUid),
+          phoneNumber: savedContact.phoneNumber,
+          isOnline: Boolean(thread?.isOnline),
+          threadId: thread?.id,
+        });
+      }
     } else {
       for (const t of threads) {
         if (t.type !== 'private') continue;

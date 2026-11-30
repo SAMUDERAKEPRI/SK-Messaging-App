@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { WifiOff, X } from 'lucide-react';
+import { CheckCircle2, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthGateScreen } from './components/AuthGateScreen';
@@ -2636,6 +2636,39 @@ export default function App() {
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
+        </div>
+      )}
+
+      {contactNotice && activeMainTab !== 'contacts' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-900"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="truncate font-medium">{contactNotice}</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMainTab('contacts');
+                setMobileView('list');
+              }}
+              className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+            >
+              Lihat Kontak
+            </button>
+            <button
+              type="button"
+              onClick={() => setContactNotice(null)}
+              aria-label="Tutup pemberitahuan kontak"
+              className="rounded-md p-1 text-emerald-700 hover:bg-emerald-100"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
 

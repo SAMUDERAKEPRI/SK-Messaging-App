@@ -270,6 +270,16 @@ export function ChatSidebar({
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onChangeMainTab('contacts')}
+                  aria-label="Buka Daftar Kontak"
+                  title="Kontak"
+                  className="flex h-9.5 w-9.5 items-center justify-center rounded-full text-[#0A2540] transition-colors hover:bg-sky-50"
+                >
+                  <BookUser className="h-4.5 w-4.5" aria-hidden="true" />
+                </button>
+
                 {profile.role === 'admin' && onOpenAdmin && (
                   <button
                     type="button"

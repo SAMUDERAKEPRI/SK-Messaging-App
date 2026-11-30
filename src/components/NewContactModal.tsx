@@ -267,11 +267,39 @@ export function NewContactModal({
         onClose();
       }
     } catch (err) {
-      setErrorMessage(
+      let message =
         err instanceof Error
           ? err.message
-          : 'Gagal menyimpan kontak. Periksa koneksi Anda lalu coba lagi.'
-      );
+          : 'Gagal menyimpan kontak. Periksa koneksi Anda lalu coba lagi.';
+      if (message.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(message) as { error?: string };
+          if (typeof parsed.error === 'string' && parsed.error.trim()) {
+            message = parsed.error;
+          }
+        } catch {
+          // Gunakan pesan asli bila bukan JSON valid.
+        }
+      }
+      const lower = message.toLowerCase();
+      if (
+        lower.includes('permission') ||
+        lower.includes('insufficient permissions')
+      ) {
+        message =
+          'Izin akses Firestore ditolak. Pastikan akun Anda aktif dan terhubung ke Firebase.';
+      } else if (
+        lower.includes('unavailable') ||
+        lower.includes('offline') ||
+        lower.includes('could not reach')
+      ) {
+        message =
+          'Tidak dapat terhubung ke server Firebase. Periksa koneksi internet Anda lalu coba lagi.';
+      } else if (lower.includes('failed-precondition')) {
+        message =
+          'Indeks pencarian Firestore sedang disiapkan. Silakan coba lagi beberapa saat.';
+      }
+      setErrorMessage(message);
     } finally {
       setIsSaving(false);
     }
