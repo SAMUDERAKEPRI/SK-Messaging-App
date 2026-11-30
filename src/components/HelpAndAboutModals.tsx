@@ -704,6 +704,28 @@ export function HelpAndAboutModals({
                     PT Media Samudera Kepri
                   </span>
                 </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
+                  <span>{isEnglish ? 'Official Website' : 'Situs Resmi'}</span>
+                  <a
+                    href="https://smessaging.web.id"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="truncate font-mono font-semibold text-[#0099E5] hover:underline"
+                  >
+                    https://smessaging.web.id
+                  </a>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
+                  <span>{isEnglish ? 'Web App' : 'Aplikasi Web'}</span>
+                  <a
+                    href="https://app.smessaging.web.id"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="truncate font-mono font-semibold text-[#0099E5] hover:underline"
+                  >
+                    https://app.smessaging.web.id
+                  </a>
+                </div>
               </div>
 
               <div className="flex flex-col gap-2 sm:flex-row">

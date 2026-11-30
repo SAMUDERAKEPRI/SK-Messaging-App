@@ -56,7 +56,7 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
       lastUpdated: '29 November 2026',
       publisher: 'PT Media Samudera Kepri',
       intro:
-        'Kebijakan Privasi ini menjelaskan bagaimana SMessaging (aplikasi Android com.samuderakepri.messaging dan layanan web https://com-samuderakepri.web.app) mengumpulkan, menggunakan, menyimpan, dan melindungi data akun serta aktivitas komunikasi Anda.',
+        'Kebijakan Privasi ini menjelaskan bagaimana SMessaging (aplikasi Android com.samuderakepri.messaging, portal resmi https://smessaging.web.id, dan aplikasi web https://app.smessaging.web.id / https://com-samuderakepri.web.app) mengumpulkan, menggunakan, menyimpan, dan melindungi data akun serta aktivitas komunikasi Anda.',
       sections: [
         {
           id: 'privasi-01',
@@ -138,7 +138,7 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
       lastUpdated: '29 November 2026',
       publisher: 'PT Media Samudera Kepri',
       intro:
-        'Ketentuan Layanan ini mengatur penggunaan platform komunikasi SMessaging pada situs Web (https://com-samuderakepri.web.app) dan aplikasi Android (com.samuderakepri.messaging) yang dikelola oleh PT Media Samudera Kepri.',
+        'Ketentuan Layanan ini mengatur penggunaan platform komunikasi SMessaging pada situs resmi (https://smessaging.web.id), aplikasi Web (https://app.smessaging.web.id / https://com-samuderakepri.web.app), dan aplikasi Android (com.samuderakepri.messaging) yang dikelola oleh PT Media Samudera Kepri.',
       sections: [
         {
           id: 'ketentuan-01',
@@ -214,7 +214,7 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
       lastUpdated: 'November 29, 2026',
       publisher: 'PT Media Samudera Kepri',
       intro:
-        'This Privacy Policy explains how SMessaging (Android application com.samuderakepri.messaging and web service https://com-samuderakepri.web.app) collects, uses, stores, and protects your account data and communication activity.',
+        'This Privacy Policy explains how SMessaging (Android application com.samuderakepri.messaging, official portal https://smessaging.web.id, and web app https://app.smessaging.web.id / https://com-samuderakepri.web.app) collects, uses, stores, and protects your account data and communication activity.',
       sections: [
         {
           id: 'privasi-01',
@@ -296,7 +296,7 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
       lastUpdated: 'November 29, 2026',
       publisher: 'PT Media Samudera Kepri',
       intro:
-        'These Terms of Service govern your use of the SMessaging communication platform on the Web (https://com-samuderakepri.web.app) and Android application (com.samuderakepri.messaging) operated by PT Media Samudera Kepri.',
+        'These Terms of Service govern your use of the SMessaging communication platform on our official portal (https://smessaging.web.id), Web app (https://app.smessaging.web.id / https://com-samuderakepri.web.app), and Android application (com.samuderakepri.messaging) operated by PT Media Samudera Kepri.',
       sections: [
         {
           id: 'ketentuan-01',

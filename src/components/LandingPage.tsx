@@ -1463,7 +1463,7 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                         {copy.feature3.browserLabel}
                       </span>
                       <span className="truncate font-mono">
-                        com-samuderakepri.web.app
+                        app.smessaging.web.id
                       </span>
                     </div>
                     <div className="space-y-2.5">
@@ -1642,12 +1642,28 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                   <h3 className="font-display mb-2 text-2xl font-bold text-[#0A2540]">
                     {copy.devicesSection.webTitle}
                   </h3>
-                  <p className="mb-4 text-sm leading-relaxed text-[#52667A]">
+                  <p className="mb-3 text-sm leading-relaxed text-[#52667A]">
                     {copy.devicesSection.webDescBefore}
-                    <span className="rounded bg-[#F4FAFF] px-2 py-0.5 font-mono text-xs text-[#0A2540]">
-                      https://com-samuderakepri.web.app
-                    </span>
+                    <a
+                      href="https://app.smessaging.web.id"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded bg-[#F4FAFF] px-2 py-0.5 font-mono text-xs text-[#0099E5] hover:underline"
+                    >
+                      https://app.smessaging.web.id
+                    </a>
                     {copy.devicesSection.webDescAfter}
+                  </p>
+                  <p className="mb-4 text-xs text-[#52667A]">
+                    {language === 'en' ? 'Official portal: ' : 'Portal resmi: '}
+                    <a
+                      href="https://smessaging.web.id"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono font-semibold text-[#0A2540] hover:text-[#0099E5] hover:underline"
+                    >
+                      https://smessaging.web.id
+                    </a>
                   </p>
                 </div>
 
@@ -1714,13 +1730,33 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                 <strong className="text-[#0A2540]">SMessaging</strong>
                 {copy.modals.webDescAfter}
               </p>
-              <div className="mb-6 flex items-center justify-between gap-2 rounded-2xl border border-sky-200/80 bg-[#F4FAFF] p-3.5">
-                <span className="truncate font-mono text-xs text-[#0A2540]">
-                  https://com-samuderakepri.web.app
-                </span>
-                <span className="shrink-0 text-[11px] font-bold text-emerald-700">
-                  {copy.modals.httpsSafe}
-                </span>
+              <div className="mb-6 space-y-2 rounded-2xl border border-sky-200/80 bg-[#F4FAFF] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <a
+                    href="https://app.smessaging.web.id"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="truncate font-mono text-xs font-semibold text-[#0A2540] hover:text-[#0099E5] hover:underline"
+                  >
+                    https://app.smessaging.web.id
+                  </a>
+                  <span className="shrink-0 text-[11px] font-bold text-emerald-700">
+                    {copy.modals.httpsSafe}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-sky-200/60 pt-2">
+                  <span className="text-[11px] text-[#52667A]">
+                    {language === 'en' ? 'Official portal' : 'Portal resmi'}
+                  </span>
+                  <a
+                    href="https://smessaging.web.id"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="truncate font-mono text-[11px] font-semibold text-[#0099E5] hover:underline"
+                  >
+                    https://smessaging.web.id
+                  </a>
+                </div>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <button

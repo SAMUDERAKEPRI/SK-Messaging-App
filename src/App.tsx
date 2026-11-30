@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthGateScreen } from './components/AuthGateScreen';
 import { CallModal, type ActiveCallModalView } from './components/CallModal';
+import type { CallPeerTarget } from './components/CallsView';
 import { ChatManageModal } from './components/ChatManageModal';
 import { ChatRoomView } from './components/ChatRoomView';
-import { ChatSidebar } from './components/ChatSidebar';
+import { ChatSidebar, type MainNavTab } from './components/ChatSidebar';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { HelpAndAboutModals, type HelpAboutModalTopic } from './components/HelpAndAboutModals';
 import { LandingPage } from './components/LandingPage';
 import { NewDirectChatModal } from './components/NewDirectChatModal';
 import { PendingApprovalScreen } from './components/PendingApprovalScreen';
@@ -32,6 +34,7 @@ import { authService } from './services/authService';
 import {
   createNewCallId,
   rejectIncomingCall,
+  subscribeCallHistory,
   subscribeIncomingCalls,
   WebRTCCallSession,
 } from './services/callService';
@@ -56,10 +59,16 @@ import {
   LocalSimulatedTransport,
   type MessageTransport,
 } from './services/messageTransport';
+import {
+  appendLocalCallHistory,
+  clearLocalCallHistory,
+  loadLocalCallHistory,
+} from './storage/callsAndStatusRepository';
 import { chatRepository, DEFAULT_USER_PREFERENCES } from './storage/chatRepository';
 import type {
   AppGlobalConfig,
   AuthSession,
+  CallHistoryEntry,
   CallRecord,
   CallType,
   ChatMessage,
@@ -252,6 +261,7 @@ export default function App() {
   const [firebaseUid, setFirebaseUid] = useState<string | null>(
     () => auth?.currentUser?.uid ?? null
   );
+  const [activeMainTab, setActiveMainTab] = useState<MainNavTab>('chats');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filter, setFilter] = useState<ThreadFilter>('all');
   const [mobileView, setMobileView] = useState<MobileView>('list');
@@ -263,6 +273,7 @@ export default function App() {
   const [adminPendingCount, setAdminPendingCount] = useState<number>(0);
 
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [directHelpTopic, setDirectHelpTopic] = useState<HelpAboutModalTopic>(null);
   const [newChatOpen, setNewChatOpen] = useState<boolean>(false);
   const [roadmapOpen, setRoadmapOpen] = useState<boolean>(false);
   const [adminOpen, setAdminOpen] = useState<boolean>(false);
@@ -278,6 +289,12 @@ export default function App() {
 
   const [incomingCallRecord, setIncomingCallRecord] = useState<CallRecord | null>(null);
   const [activeCall, setActiveCall] = useState<ActiveCallModalView | null>(null);
+  const [remoteCallRecords, setRemoteCallRecords] = useState<CallRecord[]>([]);
+  const [localCallHistory, setLocalCallHistory] = useState<CallHistoryEntry[]>(() =>
+    initialBoot.initial.session?.userId
+      ? loadLocalCallHistory(initialBoot.initial.session.userId)
+      : []
+  );
 
   const transportRef = useRef<MessageTransport | null>(null);
   const callSessionRef = useRef<WebRTCCallSession | null>(null);
@@ -519,6 +536,33 @@ export default function App() {
     state.profile?.status,
     state.profile?.role,
     appConfig.maintenanceMode,
+    firebaseUid,
+  ]);
+
+  // Sinkronkan riwayat panggilan lokal per pengguna & langganan riwayat panggilan Firestore.
+  useEffect(() => {
+    const uid = state.session?.userId;
+    setLocalCallHistory(uid ? loadLocalCallHistory(uid) : []);
+  }, [state.session?.userId]);
+
+  useEffect(() => {
+    if (
+      state.serverConfig.mode !== 'firebase' ||
+      !isFirebaseConfigured ||
+      !firebaseUid ||
+      state.session?.mode !== 'firebase' ||
+      state.profile?.status !== 'active'
+    ) {
+      setRemoteCallRecords([]);
+      return;
+    }
+    return subscribeCallHistory(firebaseUid, (records) => {
+      setRemoteCallRecords(records);
+    });
+  }, [
+    state.serverConfig.mode,
+    state.session?.mode,
+    state.profile?.status,
     firebaseUid,
   ]);
 
@@ -1421,14 +1465,18 @@ export default function App() {
     setConfirmAction(null);
     setNewChatOpen(false);
     setSettingsOpen(false);
+    setDirectHelpTopic(null);
     setAdminOpen(false);
     setRoadmapOpen(false);
     setManageModalFocus(null);
     setDeleteTarget(null);
+    setActiveMainTab('chats');
     setSearchQuery('');
     setFilter('all');
     setNetworkNotice(null);
     setMobileView('list');
+    setRemoteCallRecords([]);
+    setLocalCallHistory([]);
     setState((prev) => ({
       ...prev,
       session: null,
@@ -1738,17 +1786,65 @@ export default function App() {
     activePeerUser,
   ]);
 
-  const handleStartCall = (callType: CallType) => {
+  const mergedCallHistory = useMemo<CallHistoryEntry[]>(() => {
+    const uid = state.session?.userId;
+    const savedContacts = state.contacts ?? {};
+    const remoteEntries: CallHistoryEntry[] = remoteCallRecords.map((rec) => {
+      const isOutgoing = rec.callerId === uid;
+      const peerId = isOutgoing ? rec.calleeId : rec.callerId;
+      const dirPeer = directoryUsers.find((u) => u.uid === peerId);
+      const rawName = isOutgoing ? rec.calleeName : rec.callerName;
+      const peerName =
+        savedContacts[peerId]?.nickname?.trim() ||
+        dirPeer?.displayName ||
+        rawName ||
+        'Kontak SMessaging';
+      const startedAt = rec.createdAt ?? rec.updatedAt ?? Date.now();
+      const durationSeconds =
+        rec.endedAt && rec.createdAt && rec.endedAt > rec.createdAt && rec.status === 'ended'
+          ? Math.max(1, Math.round((rec.endedAt - rec.createdAt) / 1000))
+          : undefined;
+      return {
+        id: rec.id,
+        peerId,
+        peerName,
+        peerAvatarColor: dirPeer?.avatarColor || pickAvatarColor(peerId),
+        peerPhotoUrl: dirPeer?.photoURL || (!isOutgoing ? rec.callerPhotoURL : undefined),
+        callType: rec.callType,
+        direction: isOutgoing ? 'outgoing' : 'incoming',
+        status: rec.status,
+        startedAt,
+        endedAt: rec.endedAt,
+        durationSeconds,
+        source: 'firebase',
+      };
+    });
+
+    const seenIds = new Set(remoteEntries.map((r) => r.id));
+    const combined = [
+      ...remoteEntries,
+      ...localCallHistory.filter((item) => !seenIds.has(item.id)),
+    ];
+    return combined.sort((a, b) => b.startedAt - a.startedAt).slice(0, 60);
+  }, [remoteCallRecords, localCallHistory, state.session?.userId, state.contacts, directoryUsers]);
+
+  const handleClearLocalCallHistory = useCallback(() => {
+    const uid = stateRef.current.session?.userId;
+    if (!uid) return;
+    clearLocalCallHistory(uid);
+    setLocalCallHistory([]);
+  }, []);
+
+  const handleStartCallWithPeer = (target: CallPeerTarget, callType: CallType) => {
     const current = stateRef.current;
-    if (
-      !activeThread ||
-      activeThread.type !== 'private' ||
-      !current.session ||
-      !current.profile ||
-      current.networkState !== 'online' ||
-      activeCallRef.current ||
-      incomingCallRecord
-    ) {
+    if (!current.session || !current.profile) return;
+
+    if (current.networkState !== 'online') {
+      setNetworkNotice('Panggilan tidak tersedia saat perangkat sedang offline.');
+      return;
+    }
+    if (activeCallRef.current || incomingCallRecord) {
+      setNetworkNotice('Sedang ada panggilan lain yang berlangsung.');
       return;
     }
 
@@ -1756,14 +1852,31 @@ export default function App() {
 
     if (current.serverConfig.mode !== 'firebase') {
       const demoCallId = `demo_call_${Date.now()}`;
+      const startedAt = Date.now();
       const defaultSpeaker = callType === 'video';
       configureCallAudioRouting(callType === 'video', defaultSpeaker);
+
+      const updatedLocal = appendLocalCallHistory(current.session.userId, {
+        id: demoCallId,
+        peerId: target.peerId,
+        peerName: target.peerName,
+        peerAvatarColor: target.peerAvatarColor,
+        peerPhotoUrl: target.peerPhotoUrl,
+        callType,
+        direction: 'outgoing',
+        status: 'ended',
+        startedAt,
+        source: 'local',
+      });
+      setLocalCallHistory(updatedLocal);
+
       setActiveCall({
         mode: 'active',
         callId: demoCallId,
         callType,
-        peerName: activeThread.title,
-        peerAvatarColor: activeThread.avatarColor,
+        peerName: target.peerName,
+        peerPhotoUrl: target.peerPhotoUrl,
+        peerAvatarColor: target.peerAvatarColor,
         isOutgoing: true,
         phase: 'ringing',
         localStream: null,
@@ -1793,15 +1906,22 @@ export default function App() {
       return;
     }
 
-    if (!activePeerUser) {
+    const peerUser =
+      target.peerUser ??
+      directoryUsersRef.current.find(
+        (u) => u.uid === target.peerId && u.status === 'active'
+      ) ??
+      null;
+
+    if (!peerUser) {
       setNetworkNotice('Lawan bicara tidak aktif atau belum tersedia untuk panggilan.');
       return;
     }
 
     const callId = createNewCallId();
-    const peerName = activePeerUser.displayName || activeThread.title;
-    const peerAvatarColor = activePeerUser.avatarColor || activeThread.avatarColor;
-    const peerPhotoUrl = activePeerUser.photoURL;
+    const peerName = target.peerName || peerUser.displayName;
+    const peerAvatarColor = target.peerAvatarColor || peerUser.avatarColor;
+    const peerPhotoUrl = target.peerPhotoUrl || peerUser.photoURL;
     const defaultSpeaker = callType === 'video';
 
     setActiveCall({
@@ -1853,7 +1973,7 @@ export default function App() {
     void session
       .startOutgoing({
         caller: current.profile,
-        calleeId: activePeerUser.uid,
+        calleeId: peerUser.uid,
         calleeName: peerName,
       })
       .catch((err) => {
@@ -1874,6 +1994,134 @@ export default function App() {
             : prev
         );
       });
+  };
+
+  const handleStartCall = (callType: CallType) => {
+    const current = stateRef.current;
+    if (
+      !activeThread ||
+      activeThread.type !== 'private' ||
+      !current.session ||
+      !current.profile
+    ) {
+      return;
+    }
+
+    const peerId =
+      activePeerUser?.uid ??
+      activeThread.peerUserId ??
+      activeThread.participantIds?.find((id) => id !== current.session?.userId) ??
+      activeThread.id;
+
+    handleStartCallWithPeer(
+      {
+        peerId,
+        peerName: activePeerUser?.displayName || activeThread.title,
+        peerAvatarColor: activePeerUser?.avatarColor || activeThread.avatarColor,
+        peerPhotoUrl: activePeerUser?.photoURL,
+        phoneNumber: activePeerUser?.phoneNumber,
+        isOnline: activePeerUser?.isOnline ?? activeThread.isOnline,
+        threadId: activeThread.id,
+        peerUser: activePeerUser ?? undefined,
+      },
+      callType
+    );
+  };
+
+  const handleReplyToStatus = async (params: {
+    authorId: string;
+    authorName: string;
+    authorAvatarColor: string;
+    statusSummary: string;
+    replyText: string;
+  }) => {
+    const current = stateRef.current;
+    if (!current.session || !current.profile) return;
+
+    const existing = current.threads.find(
+      (t) =>
+        t.type === 'private' &&
+        (t.peerUserId === params.authorId ||
+          t.participantIds?.includes(params.authorId) ||
+          t.id === params.authorId)
+    );
+
+    let targetThreadId: string | undefined = existing?.id;
+    let targetThread: ChatThread | undefined = existing;
+
+    if (!targetThreadId && current.serverConfig.mode === 'firebase') {
+      const dirPeer = directoryUsersRef.current.find(
+        (u) => u.uid === params.authorId && u.status === 'active'
+      );
+      if (dirPeer) {
+        targetThreadId = await createOrOpenDirectFirestoreThread(current.profile, dirPeer);
+        targetThread = {
+          id: targetThreadId,
+          type: 'private',
+          title: params.authorName,
+          peerUserId: dirPeer.uid,
+          participantIds: [current.session.userId, dirPeer.uid],
+          avatarColor: dirPeer.avatarColor,
+          isOnline: dirPeer.isOnline,
+          isTyping: false,
+          lastSeenLabel: dirPeer.isOnline ? 'Online' : 'Offline',
+          unreadCount: 0,
+          lastMessageAt: Date.now(),
+        };
+      }
+    } else if (!targetThreadId) {
+      const nowTs = Date.now();
+      const newThread: ChatThread = {
+        id: `thread-status-${nowTs}`,
+        type: 'private',
+        peerUserId: params.authorId,
+        title: params.authorName,
+        avatarColor: params.authorAvatarColor || pickAvatarColor(params.authorId),
+        isOnline: true,
+        isTyping: false,
+        lastSeenLabel: 'Online',
+        unreadCount: 0,
+        lastMessageAt: nowTs,
+      };
+      targetThreadId = newThread.id;
+      targetThread = newThread;
+      setState((prev) => ({
+        ...prev,
+        threads: [newThread, ...prev.threads],
+      }));
+    }
+
+    if (!targetThreadId) return;
+
+    const nowTs = Date.now();
+    const clientTempId = `stat_rep_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
+    const initialStatus: MessageStatus =
+      current.networkState === 'online' ? 'sending' : 'queued';
+    const messageBody = `[Membalas Status: "${params.statusSummary.slice(0, 60)}"]\n${params.replyText}`;
+
+    const replyMessage: ChatMessage = {
+      id: clientTempId,
+      clientTempId,
+      threadId: targetThreadId,
+      senderId: current.session.userId,
+      senderName: current.profile.displayName,
+      text: messageBody,
+      timestamp: nowTs,
+      status: initialStatus,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      activeThreadId: targetThreadId,
+      messages: upsertMessageSafely(prev.messages, replyMessage),
+      threads: prev.threads.map((t) =>
+        t.id === targetThreadId
+          ? { ...t, lastMessageAt: nowTs, lastMessageText: messageBody, unreadCount: 0 }
+          : t
+      ),
+    }));
+
+    transportRef.current?.sendMessage(replyMessage, targetThread);
   };
 
   const handleAcceptIncomingCall = () => {
@@ -2144,12 +2392,15 @@ export default function App() {
           }`}
         >
           <ChatSidebar
+            activeMainTab={activeMainTab}
+            onChangeMainTab={setActiveMainTab}
             profile={state.profile}
             connectionMode={state.serverConfig.mode}
             threads={state.threads}
             messages={state.messages}
             directoryUsers={directoryUsers}
             contacts={state.contacts ?? {}}
+            callHistory={mergedCallHistory}
             activeThreadId={state.activeThreadId}
             searchQuery={searchQuery}
             filter={filter}
@@ -2159,6 +2410,9 @@ export default function App() {
             onSaveContactName={handleSaveContactName}
             onResetContactName={handleResetContactName}
             onRequestDeleteContact={handleRequestDeleteContact}
+            onStartCallWithPeer={handleStartCallWithPeer}
+            onClearLocalCallHistory={handleClearLocalCallHistory}
+            onReplyToStatus={handleReplyToStatus}
             onChangeSearch={setSearchQuery}
             onChangeFilter={setFilter}
             onOpenNewChat={() => setNewChatOpen(true)}
@@ -2166,6 +2420,7 @@ export default function App() {
             onOpenAdmin={
               state.profile.role === 'admin' ? () => setAdminOpen(true) : undefined
             }
+            onOpenHelpTopic={(topic) => setDirectHelpTopic(topic)}
           />
         </div>
 
@@ -2267,6 +2522,17 @@ export default function App() {
         onRequestResetData={() => setConfirmAction('reset')}
         onRequestLogout={() => setConfirmAction('logout')}
       />
+
+      {directHelpTopic && (
+        <div className="fixed inset-0 z-50">
+          <HelpAndAboutModals
+            topic={directHelpTopic}
+            profile={state.profile}
+            onSelectTopic={(topic) => setDirectHelpTopic(topic)}
+            onClose={() => setDirectHelpTopic(null)}
+          />
+        </div>
+      )}
 
       <AdminPanel
         open={adminOpen && state.profile.role === 'admin'}

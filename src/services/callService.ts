@@ -426,6 +426,80 @@ export async function rejectIncomingCall(callId: string): Promise<void> {
   }
 }
 
+export function subscribeCallHistory(
+  currentUid: string,
+  onHistory: (calls: CallRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !currentUid) {
+    return () => {};
+  }
+  const { db } = requireFirebaseServices();
+  const path = 'calls';
+  const outgoingMap = new Map<string, CallRecord>();
+  const incomingMap = new Map<string, CallRecord>();
+
+  const emitMerged = () => {
+    const merged = new Map<string, CallRecord>();
+    for (const [id, rec] of outgoingMap.entries()) {
+      merged.set(id, rec);
+    }
+    for (const [id, rec] of incomingMap.entries()) {
+      merged.set(id, rec);
+    }
+    const list = Array.from(merged.values()).sort(
+      (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)
+    );
+    onHistory(list.slice(0, 60));
+  };
+
+  const handleErr = (error: unknown) => {
+    try {
+      handleFirestoreError(error, OperationType.LIST, path);
+    } catch (wrapped) {
+      onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+    }
+  };
+
+  const outgoingQ = query(collection(db, path), where('callerId', '==', currentUid));
+  const incomingQ = query(collection(db, path), where('calleeId', '==', currentUid));
+
+  const unsubOut = onSnapshot(
+    outgoingQ,
+    (snapshot) => {
+      outgoingMap.clear();
+      for (const docSnap of snapshot.docs) {
+        outgoingMap.set(
+          docSnap.id,
+          mapCallDoc(docSnap.id, docSnap.data() as Record<string, unknown>)
+        );
+      }
+      emitMerged();
+    },
+    handleErr
+  );
+
+  const unsubIn = onSnapshot(
+    incomingQ,
+    (snapshot) => {
+      incomingMap.clear();
+      for (const docSnap of snapshot.docs) {
+        incomingMap.set(
+          docSnap.id,
+          mapCallDoc(docSnap.id, docSnap.data() as Record<string, unknown>)
+        );
+      }
+      emitMerged();
+    },
+    handleErr
+  );
+
+  return () => {
+    unsubOut();
+    unsubIn();
+  };
+}
+
 export class WebRTCCallSession {
   readonly callId: string;
   readonly callType: CallType;

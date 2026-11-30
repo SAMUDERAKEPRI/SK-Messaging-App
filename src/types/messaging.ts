@@ -169,6 +169,54 @@ export interface CallIceCandidate {
   senderId: string;
 }
 
+export type CallDirection = 'outgoing' | 'incoming';
+
+export interface CallHistoryEntry {
+  id: string;
+  callType: CallType;
+  direction: CallDirection;
+  status: CallStatus;
+  peerId: string;
+  peerName: string;
+  peerAvatarColor: string;
+  peerPhotoUrl?: string;
+  startedAt: number;
+  endedAt?: number;
+  durationSeconds?: number;
+  source: 'firebase' | 'local';
+}
+
+export interface ScheduledCallEntry {
+  id: string;
+  title: string;
+  peerId: string;
+  peerName: string;
+  peerAvatarColor: string;
+  peerPhotoUrl?: string;
+  callType: CallType;
+  scheduledFor: number;
+  createdAt: number;
+}
+
+export type StatusMediaType = 'text' | 'image' | 'video';
+
+export interface UserStatusItem {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatarColor: string;
+  authorPhotoUrl?: string;
+  mediaType: StatusMediaType;
+  text?: string;
+  bgStyle?: string;
+  mediaDataUrl?: string;
+  caption?: string;
+  createdAt: number;
+  expiresAt: number;
+  isOwn?: boolean;
+  viewedByMe?: boolean;
+}
+
 export interface PersistedMessagingState {
   version: number;
   session: AuthSession | null;
