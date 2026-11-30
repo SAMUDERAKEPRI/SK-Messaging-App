@@ -7,6 +7,7 @@ import {
   CornerUpLeft,
   ImageOff,
   Loader2,
+  Share2,
   SmilePlus,
   Trash2,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ interface MessageBubbleProps {
   onCloseMenu: () => void;
   onReply: (message: ChatMessage) => void;
   onCopy: (message: ChatMessage) => void;
+  onShare: (message: ChatMessage) => void;
   onDelete: (message: ChatMessage) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onPreviewAttachment?: (attachment: MessageAttachment) => void;
@@ -84,6 +86,7 @@ export function MessageBubble({
   onCloseMenu,
   onReply,
   onCopy,
+  onShare,
   onDelete,
   onToggleReaction,
   onPreviewAttachment,
@@ -178,6 +181,21 @@ export function MessageBubble({
               <span className="hidden sm:inline">Salin</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onShare(message);
+              onCloseMenu();
+            }}
+            aria-label="Bagikan pesan"
+            title="Bagikan pesan"
+            className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
+          >
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Bagikan</span>
+          </button>
 
           <button
             type="button"

@@ -30,7 +30,11 @@ import type {
   UserProfile,
   UserRole,
 } from '../types/messaging';
-import { deriveDisplayNameFromIdentity, pickAvatarColor } from '../utils/validation';
+import {
+  deriveDisplayNameFromIdentity,
+  pickAvatarColor,
+  sanitizeContactSubtitle,
+} from '../utils/validation';
 import { getAppConfigOnce } from './adminService';
 
 export interface AuthResult {
@@ -81,8 +85,8 @@ export function deriveProfileFromFirebaseUser(
   const displayName = (overrides?.displayName?.trim() || fallbackName).slice(0, 80);
   const bio =
     overrides?.bio !== undefined
-      ? overrides.bio.slice(0, 160)
-      : 'Anggota SMessaging — Global Connection';
+      ? sanitizeContactSubtitle(overrides.bio)?.slice(0, 160) ?? ''
+      : '';
 
   const profile: UserProfile = {
     id: user.uid,
@@ -156,8 +160,8 @@ function mapSnapshotToUserProfile(
         : fallbackUser?.displayName?.trim() || 'Anggota SMessaging',
     bio:
       typeof data.bio === 'string'
-        ? data.bio.slice(0, 160)
-        : 'Anggota SMessaging — Global Connection',
+        ? sanitizeContactSubtitle(data.bio)?.slice(0, 160) ?? ''
+        : '',
     phoneNumber:
       typeof data.phoneNumber === 'string' && data.phoneNumber.trim()
         ? data.phoneNumber.trim()
@@ -226,7 +230,9 @@ async function syncUserDocumentToFirestore(
           ? existing.displayName.trim().slice(0, 80)
           : base.profile.displayName;
       const resolvedBio =
-        typeof existing.bio === 'string' ? existing.bio.slice(0, 160) : base.profile.bio;
+        typeof existing.bio === 'string'
+          ? sanitizeContactSubtitle(existing.bio)?.slice(0, 160) ?? ''
+          : base.profile.bio;
       const resolvedColor =
         typeof existing.avatarColor === 'string' && existing.avatarColor.trim()
           ? existing.avatarColor

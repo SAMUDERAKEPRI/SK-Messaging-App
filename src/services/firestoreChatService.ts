@@ -31,7 +31,11 @@ import type {
   MessageStatus,
   UserProfile,
 } from '../types/messaging';
-import { formatLastSeenStatus, pickAvatarColor } from '../utils/validation';
+import {
+  formatLastSeenStatus,
+  pickAvatarColor,
+  sanitizeContactSubtitle,
+} from '../utils/validation';
 
 export interface FirestoreUserDirectoryEntry {
   uid: string;
@@ -110,12 +114,13 @@ function mapChatDoc(
     if (peer) {
       originalTitle = peer.displayName;
       title = contactOverride?.nickname || peer.displayName;
-      subtitle = peer.bio || subtitle;
+      subtitle = sanitizeContactSubtitle(peer.bio) || sanitizeContactSubtitle(subtitle);
       avatarColor = peer.avatarColor || avatarColor;
       isOnline = peer.isOnline;
       lastSeenAt = peer.lastSeenAt;
       lastSeenLabel = formatLastSeenStatus(peer.isOnline, peer.lastSeenAt, 'Offline');
     } else {
+      subtitle = sanitizeContactSubtitle(subtitle);
       if (contactOverride?.nickname) {
         title = contactOverride.nickname;
       }
@@ -255,7 +260,7 @@ export function subscribeDirectoryUsers(
             phoneNumber:
               typeof d.phoneNumber === 'string' && d.phoneNumber ? d.phoneNumber : undefined,
             photoURL: typeof d.photoURL === 'string' && d.photoURL ? d.photoURL : undefined,
-            bio: typeof d.bio === 'string' ? d.bio : '',
+            bio: typeof d.bio === 'string' ? sanitizeContactSubtitle(d.bio) ?? '' : '',
             avatarColor:
               typeof d.avatarColor === 'string' && d.avatarColor
                 ? d.avatarColor
@@ -638,7 +643,7 @@ export async function createOrOpenDirectFirestoreThread(
     const created = await addDoc(collection(db, chatsPath), {
       type: 'private',
       title: peerUser.displayName.slice(0, 80),
-      subtitle: peerUser.bio.slice(0, 160),
+      subtitle: (sanitizeContactSubtitle(peerUser.bio) ?? '').slice(0, 160),
       avatarColor: peerUser.avatarColor || pickAvatarColor(peerUser.uid),
       participantIds,
       createdBy: currentProfile.id,

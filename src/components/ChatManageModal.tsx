@@ -2,7 +2,11 @@ import { Check, Pencil, RotateCcw, Trash2, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ChatThread, ContactEntry, UserAccountStatus } from '../types/messaging';
 import { canDeleteGroupThread } from '../utils/messagingLogic';
-import { validateContactName, validateGroupTitle } from '../utils/validation';
+import {
+  sanitizeContactSubtitle,
+  validateContactName,
+  validateGroupTitle,
+} from '../utils/validation';
 import { Avatar } from './Avatar';
 
 interface ChatManageModalProps {
@@ -94,6 +98,9 @@ export function ChatManageModal({
     role: isAdmin ? 'admin' : 'member',
     status: currentUserStatus,
   });
+  const displaySubtitle = isGroup
+    ? thread.subtitle
+    : sanitizeContactSubtitle(thread.subtitle);
 
   const handleSubmitName = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -217,9 +224,9 @@ export function ChatManageModal({
             </div>
           )}
 
-          {thread.subtitle && (
+          {displaySubtitle && (
             <div className="rounded-xl border border-sky-100 bg-[#F4FAFF] px-3.5 py-2.5 text-xs text-slate-600">
-              {thread.subtitle}
+              {displaySubtitle}
             </div>
           )}
 

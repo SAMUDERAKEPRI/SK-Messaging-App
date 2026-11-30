@@ -13,6 +13,7 @@ import type {
   UserAppPreferences,
   UserProfile,
 } from '../types/messaging';
+import { sanitizeContactSubtitle } from '../utils/validation';
 
 export const DEFAULT_USER_PREFERENCES: UserAppPreferences = {
   notificationsAndSound: true,
@@ -169,7 +170,10 @@ function sanitizeThreads(raw: unknown, fallback: ChatThread[]): ChatThread[] {
       title: item.title,
       originalTitle:
         typeof item.originalTitle === 'string' ? item.originalTitle : undefined,
-      subtitle: typeof item.subtitle === 'string' ? item.subtitle : undefined,
+      subtitle:
+        typeof item.subtitle === 'string'
+          ? sanitizeContactSubtitle(item.subtitle)
+          : undefined,
       participantCount:
         typeof item.participantCount === 'number' ? item.participantCount : undefined,
       participantIds: Array.isArray(item.participantIds)

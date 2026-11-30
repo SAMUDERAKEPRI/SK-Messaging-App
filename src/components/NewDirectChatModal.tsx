@@ -4,6 +4,7 @@ import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatServi
 import type { ChatThread, ConnectionMode, ContactEntry } from '../types/messaging';
 import {
   COUNTRY_CODES,
+  sanitizeContactSubtitle,
   validateContactName,
   validateGroupTitle,
   validatePhoneInput,
@@ -493,9 +494,9 @@ export function NewDirectChatModal({
                               {savedContact?.nickname &&
                               savedContact.nickname !== peer.displayName
                                 ? `Asli: ${peer.displayName}`
-                                : peer.isOnline
-                                  ? 'Online'
-                                  : peer.bio || 'Pengguna SMessaging'}
+                                : peer.phoneNumber ||
+                                  sanitizeContactSubtitle(peer.bio) ||
+                                  (peer.isOnline ? 'Online' : 'Offline')}
                             </p>
                           </div>
                         </button>
@@ -633,7 +634,7 @@ export function NewDirectChatModal({
                                 {thread.title}
                               </p>
                               <p className="truncate text-[11px] text-slate-500">
-                                {thread.subtitle ?? thread.lastSeenLabel}
+                                {sanitizeContactSubtitle(thread.subtitle) ?? thread.lastSeenLabel}
                               </p>
                             </div>
                           </button>

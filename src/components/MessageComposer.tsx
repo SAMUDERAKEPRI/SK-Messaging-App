@@ -65,7 +65,7 @@ export function MessageComposer({
 
   const resizeTextarea = (el: HTMLTextAreaElement) => {
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
+    el.style.height = `${Math.max(44, Math.min(el.scrollHeight, 128))}px`;
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -129,7 +129,7 @@ export function MessageComposer({
     !isProcessingImage && (draft.trim().length > 0 || pendingAttachment !== null);
 
   return (
-    <div className="px-2.5 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="px-2.5 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(0.875rem,env(safe-area-inset-bottom))]">
       {networkState !== 'online' && (
         <div className="mb-2 flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/95 px-3 py-2 text-xs text-amber-900 shadow-2xs">
           <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
@@ -230,14 +230,14 @@ export function MessageComposer({
           aria-label="Pilih lampiran gambar"
         />
 
-        <div className="flex min-h-[48px] min-w-0 flex-1 items-end gap-1 rounded-[26px] bg-white px-2 py-1 shadow-sm ring-1 ring-sky-200/80 focus-within:ring-2 focus-within:ring-[#00B4F0]/45">
+        <div className="flex min-h-[50px] min-w-0 flex-1 items-end gap-1 rounded-[26px] bg-white px-2 py-1 shadow-sm ring-1 ring-sky-200/80 focus-within:ring-2 focus-within:ring-[#00B4F0]/45">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isProcessingImage}
             aria-label="Lampirkan gambar"
             title="Lampirkan gambar"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5] disabled:opacity-50"
+            className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5] disabled:opacity-50"
           >
             {isProcessingImage ? (
               <Loader2 className="h-4.5 w-4.5 animate-spin text-[#0099E5]" aria-hidden="true" />
@@ -260,11 +260,9 @@ export function MessageComposer({
             }}
             onKeyDown={handleKeyDown}
             placeholder={
-              pendingAttachment
-                ? 'Tambahkan keterangan gambar...'
-                : 'Ketik pesan di SMessaging...'
+              pendingAttachment ? 'Keterangan foto...' : 'Ketik pesan...'
             }
-            className="min-h-[40px] max-h-[124px] min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-sm text-[#0A2540] placeholder:text-[#52667A]/70 focus:outline-none"
+            className="min-h-[44px] max-h-[128px] min-w-0 flex-1 resize-none bg-transparent px-1 py-[11px] text-sm leading-[1.4] text-[#0A2540] placeholder:truncate placeholder:text-[#52667A]/70 focus:outline-none"
           />
 
           <button
@@ -273,7 +271,7 @@ export function MessageComposer({
             disabled={isProcessingImage}
             aria-label="Ambil atau pilih foto"
             title="Pilih foto"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5] disabled:opacity-50"
+            className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5] disabled:opacity-50"
           >
             <Camera className="h-5 w-5" aria-hidden="true" />
           </button>

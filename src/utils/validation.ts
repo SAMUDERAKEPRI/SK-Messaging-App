@@ -260,3 +260,20 @@ export function deriveDisplayNameFromIdentity(
   }
   return 'Pengguna SMessaging';
 }
+
+/**
+ * Membersihkan label bio/subjudul bawaan lama ("Anggota Redaksi · PT Media Samudera Kepri")
+ * agar tidak muncul otomatis di daftar kontak maupun Info & Pengaturan Kontak.
+ */
+export function sanitizeContactSubtitle(value?: string | null): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (/anggota\s+redaksi\s*[·•\-|]?\s*(pt\.?\s*)?media\s+samudera\s+kepri/i.test(trimmed)) {
+    return undefined;
+  }
+  if (/^anggota\s+redaksi$/i.test(trimmed)) {
+    return undefined;
+  }
+  return trimmed;
+}
+

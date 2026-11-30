@@ -9,8 +9,9 @@ import {
   ShieldCheck,
   User,
   UserPlus,
+  X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { isFirebaseConfigured, missingFirebaseEnvVars } from '../lib/firebase';
 import { authService } from '../services/authService';
 import type { AppGlobalConfig, AuthSession, UserProfile } from '../types/messaging';
@@ -19,7 +20,9 @@ import {
   validateEmailInput,
   validatePhoneInput,
 } from '../utils/validation';
+import type { LegalDocumentType } from '../data/legalDocuments';
 import { BrandWordmark } from './BrandLogo';
+import { LegalDocumentModalContent } from './LegalDocumentView';
 
 interface AuthGateScreenProps {
   appConfig: AppGlobalConfig;
@@ -54,6 +57,18 @@ export function AuthGateScreen({
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [legalModalType, setLegalModalType] = useState<LegalDocumentType | null>(null);
+
+  useEffect(() => {
+    if (!legalModalType) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLegalModalType(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [legalModalType]);
 
   const selectedCountry = useMemo(
     () => COUNTRY_CODES.find((c) => c.code === countryCode) ?? COUNTRY_CODES[0],
@@ -554,9 +569,28 @@ export function AuthGateScreen({
             </form>
           )}
 
-          <div className="mt-5 flex items-center justify-center gap-1.5 border-t border-sky-100 pt-4 text-[11px] font-medium text-[#52667A]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
-            <span>Koneksi aman &amp; terverifikasi · SMessaging</span>
+          <div className="mt-5 space-y-2 border-t border-sky-100 pt-4 text-center text-[11px] font-medium text-[#52667A]">
+            <div className="flex items-center justify-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
+              <span>Koneksi aman &amp; terverifikasi · SMessaging</span>
+            </div>
+            <div className="flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setLegalModalType('privacy')}
+                className="font-semibold text-[#0099E5] hover:underline"
+              >
+                Kebijakan Privasi
+              </button>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => setLegalModalType('terms')}
+                className="font-semibold text-[#0099E5] hover:underline"
+              >
+                Ketentuan Layanan
+              </button>
+            </div>
           </div>
         </div>
       </main>
@@ -569,6 +603,81 @@ export function AuthGateScreen({
           Aplikasi komunikasi real-time
         </p>
       </footer>
+
+      {legalModalType && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="auth-legal-modal-title"
+          onClick={() => setLegalModalType(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#071D36]/65 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-sky-100 bg-white shadow-2xl"
+          >
+            <header className="flex items-center justify-between gap-2 bg-[#0A2540] px-4 py-3.5 text-white">
+              <h2
+                id="auth-legal-modal-title"
+                className="font-display text-base font-bold text-white"
+              >
+                {legalModalType === 'privacy'
+                  ? 'Kebijakan Privasi SMessaging'
+                  : 'Ketentuan Layanan SMessaging'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setLegalModalType(null)}
+                aria-label="Tutup"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-sky-200 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4.5 w-4.5" aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="custom-scrollbar flex-1 overflow-y-auto p-4 sm:p-5">
+              <div className="mb-3 grid grid-cols-2 gap-2 rounded-2xl bg-[#F4FAFF] p-1">
+                <button
+                  type="button"
+                  onClick={() => setLegalModalType('privacy')}
+                  aria-pressed={legalModalType === 'privacy'}
+                  className={`min-h-[36px] rounded-xl px-3 text-xs font-semibold transition-colors ${
+                    legalModalType === 'privacy'
+                      ? 'bg-white text-[#0A2540] shadow-xs'
+                      : 'text-[#52667A] hover:text-[#0A2540]'
+                  }`}
+                >
+                  Kebijakan Privasi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLegalModalType('terms')}
+                  aria-pressed={legalModalType === 'terms'}
+                  className={`min-h-[36px] rounded-xl px-3 text-xs font-semibold transition-colors ${
+                    legalModalType === 'terms'
+                      ? 'bg-white text-[#0A2540] shadow-xs'
+                      : 'text-[#52667A] hover:text-[#0A2540]'
+                  }`}
+                >
+                  Ketentuan Layanan
+                </button>
+              </div>
+
+              <LegalDocumentModalContent initialType={legalModalType} />
+            </div>
+
+            <footer className="border-t border-slate-100 bg-[#F4FAFF]/60 px-4 py-3">
+              <button
+                type="button"
+                onClick={() => setLegalModalType(null)}
+                className="btn-sk-primary w-full rounded-full py-2.5 text-sm font-semibold text-white"
+              >
+                Tutup
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

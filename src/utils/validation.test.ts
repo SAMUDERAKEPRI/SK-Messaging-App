@@ -7,6 +7,7 @@ import {
   formatThreadTimestamp,
   getInitials,
   normalizePhoneNumber,
+  sanitizeContactSubtitle,
   validateContactName,
   validateEmailInput,
   validateGroupTitle,
@@ -99,5 +100,18 @@ test('formatChatTimestamp dan formatThreadTimestamp menampilkan waktu relatif ha
   assert.match(formatThreadTimestamp(lastMonth, now), /^05\s+Okt\s+2026$/i);
   assert.match(formatFullDateTime(lastMonth), /^05\s+Okt\s+2026,\s+\d{2}[.:]\d{2}$/i);
   assert.equal(formatChatTimestamp(Number.NaN, now), '');
+});
+
+test('sanitizeContactSubtitle menghapus label warisan Anggota Redaksi PT Media Samudera Kepri dan mempertahankan bio khusus pengguna', () => {
+  assert.equal(
+    sanitizeContactSubtitle('Anggota Redaksi · PT Media Samudera Kepri'),
+    undefined
+  );
+  assert.equal(sanitizeContactSubtitle('Anggota Redaksi'), undefined);
+  assert.equal(sanitizeContactSubtitle('   '), undefined);
+  assert.equal(
+    sanitizeContactSubtitle('Product Lead · Batam'),
+    'Product Lead · Batam'
+  );
 });
 

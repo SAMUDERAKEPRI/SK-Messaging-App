@@ -3,18 +3,20 @@ import { AnimatedSplashLogo, BrandWordmark } from './BrandLogo';
 
 interface SplashScreenProps {
   onComplete: () => void;
+  durationMs?: number;
 }
 
 /**
- * Layar pembuka aplikasi SMessaging — Global Connection pada latar biru tua #071D36.
+ * Layar pembuka singkat SMessaging — Global Connection pada latar biru tua #071D36.
+ * Otomatis berlanjut tanpa tombol sambutan setelah durasi singkat atau saat sesi siap.
  */
-export function SplashScreen({ onComplete }: SplashScreenProps) {
+export function SplashScreen({ onComplete, durationMs = 750 }: SplashScreenProps) {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       onComplete();
-    }, 1500);
+    }, durationMs);
     return () => window.clearTimeout(timer);
-  }, [onComplete]);
+  }, [onComplete, durationMs]);
 
   return (
     <div
@@ -35,13 +37,14 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
             Aplikasi komunikasi real-time
           </p>
 
-          <button
-            type="button"
-            onClick={onComplete}
-            className="mt-8 min-h-[42px] rounded-full border border-[#00D2FF]/40 bg-white/10 px-6 py-2 text-xs font-semibold text-white shadow-sm backdrop-blur-xs transition-colors hover:bg-white/20"
+          <div
+            aria-hidden="true"
+            className="mt-7 flex items-center gap-1.5"
           >
-            Lanjutkan
-          </button>
+            <span className="typing-dot h-2 w-2 rounded-full bg-[#00D2FF]" />
+            <span className="typing-dot h-2 w-2 rounded-full bg-[#00D2FF]" />
+            <span className="typing-dot h-2 w-2 rounded-full bg-[#00D2FF]" />
+          </div>
         </div>
       </div>
 

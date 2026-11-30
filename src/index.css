@@ -147,20 +147,20 @@
 }
 
 .sk-splash-emblem {
-  animation: skSplashPop 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: skSplashPop 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .sk-splash-ripple {
-  animation: skWaveRipple 1500ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: skWaveRipple 1200ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 .sk-splash-ripple-delay {
-  animation: skWaveRipple 1500ms cubic-bezier(0.16, 1, 0.3, 1) 450ms infinite;
+  animation: skWaveRipple 1200ms cubic-bezier(0.16, 1, 0.3, 1) 360ms infinite;
 }
 
 .sk-splash-wordmark {
   opacity: 0;
-  animation: skWordmarkReveal 520ms cubic-bezier(0.16, 1, 0.3, 1) 360ms forwards;
+  animation: skWordmarkReveal 340ms cubic-bezier(0.16, 1, 0.3, 1) 160ms forwards;
 }
 
 /* Latar motif global halus ruang obrolan SMessaging */

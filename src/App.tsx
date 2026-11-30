@@ -13,6 +13,7 @@ import { NewDirectChatModal } from './components/NewDirectChatModal';
 import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { ProfileSettingsDrawer } from './components/ProfileSettingsDrawer';
 import { ServerRoadmapModal } from './components/ServerRoadmapModal';
+import type { ForwardTarget } from './components/ShareMessageModal';
 import { SplashScreen } from './components/SplashScreen';
 import { auth, isFirebaseConfigured, testFirestoreConnection } from './lib/firebase';
 import {
@@ -112,8 +113,10 @@ function shouldBypassLanding(): boolean {
   }
 }
 
-function createInitialState(): PersistedMessagingState {
-  const loaded = chatRepository.loadState();
+function createInitialState(
+  preloaded?: PersistedMessagingState
+): PersistedMessagingState {
+  const loaded = preloaded ?? chatRepository.loadState();
 
   try {
     if (isAutostartEnabled() && (!loaded.session || !loaded.profile)) {
@@ -213,18 +216,38 @@ const INITIAL_DEMO_ADMIN_USERS: AdminUserRecord[] = [
 ];
 
 export default function App() {
-  const [hadStoredFirebaseSession] = useState<boolean>(
-    () => chatRepository.loadState().session?.mode === 'firebase'
-  );
-  const [state, setState] = useState<PersistedMessagingState>(() => createInitialState());
+  const [initialBoot] = useState(() => {
+    const raw = chatRepository.loadState();
+    const hadStoredFirebase = raw.session?.mode === 'firebase';
+    const initial = createInitialState(raw);
+    const hasActiveStoredSession = Boolean(initial.session && initial.profile);
+    return {
+      hadStoredFirebase,
+      initial,
+      hasActiveStoredSession,
+    };
+  });
+  const hadStoredFirebaseSession = initialBoot.hadStoredFirebase;
+  const [state, setState] = useState<PersistedMessagingState>(() => initialBoot.initial);
   const [enterAppRequested, setEnterAppRequested] = useState<boolean>(
-    () => shouldBypassLanding() || Boolean(createInitialState().session)
+    () =>
+      shouldBypassLanding() ||
+      hadStoredFirebaseSession ||
+      initialBoot.hasActiveStoredSession
   );
   const [showSplash, setShowSplash] = useState<boolean>(
-    () => (shouldBypassLanding() || hadStoredFirebaseSession) && !isAutostartEnabled()
+    () =>
+      (shouldBypassLanding() ||
+        hadStoredFirebaseSession ||
+        initialBoot.hasActiveStoredSession) &&
+      !isAutostartEnabled()
   );
   const [authReady, setAuthReady] = useState<boolean>(
-    () => !isFirebaseConfigured || isAutostartEnabled() || Boolean(auth?.currentUser)
+    () =>
+      !isFirebaseConfigured ||
+      isAutostartEnabled() ||
+      initialBoot.initial.session?.mode === 'simulasi_lokal' ||
+      Boolean(auth?.currentUser)
   );
   const [firebaseUid, setFirebaseUid] = useState<string | null>(
     () => auth?.currentUser?.uid ?? null
@@ -1165,6 +1188,82 @@ export default function App() {
     transportRef.current?.sendMessage(newMessage, targetThread);
   };
 
+  const handleForwardMessage = async (
+    target: ForwardTarget,
+    sourceMessage: ChatMessage
+  ) => {
+    const current = stateRef.current;
+    if (!current.session || !current.profile) return;
+
+    let targetThreadId: string;
+    let targetThread: ChatThread | undefined;
+
+    if (target.kind === 'thread') {
+      targetThreadId = target.threadId;
+      targetThread = current.threads.find((t) => t.id === targetThreadId);
+    } else {
+      const existing = current.threads.find(
+        (t) =>
+          t.type === 'private' &&
+          (t.peerUserId === target.peer.uid ||
+            t.participantIds?.includes(target.peer.uid))
+      );
+      if (existing) {
+        targetThreadId = existing.id;
+        targetThread = existing;
+      } else if (current.serverConfig.mode === 'firebase') {
+        targetThreadId = await createOrOpenDirectFirestoreThread(
+          current.profile,
+          target.peer
+        );
+        targetThread = {
+          id: targetThreadId,
+          type: 'private',
+          title: target.title,
+          peerUserId: target.peer.uid,
+          participantIds: [current.session.userId, target.peer.uid],
+          avatarColor: target.peer.avatarColor,
+          isOnline: target.peer.isOnline,
+          isTyping: false,
+          lastSeenLabel: target.peer.isOnline ? 'Online' : 'Offline',
+          unreadCount: 0,
+          lastMessageAt: Date.now(),
+        };
+      } else {
+        return;
+      }
+    }
+
+    const now = Date.now();
+    const clientTempId = `fwd_${now}_${Math.random().toString(36).slice(2, 8)}`;
+    const initialStatus: MessageStatus =
+      current.networkState === 'online' ? 'sending' : 'queued';
+
+    const forwardedMessage: ChatMessage = {
+      id: clientTempId,
+      clientTempId,
+      threadId: targetThreadId,
+      senderId: current.session.userId,
+      senderName: current.profile.displayName,
+      text: sourceMessage.text,
+      timestamp: now,
+      status: initialStatus,
+      ...(sourceMessage.attachment ? { attachment: sourceMessage.attachment } : {}),
+    };
+
+    setState((prev) => ({
+      ...prev,
+      messages: upsertMessageSafely(prev.messages, forwardedMessage),
+      threads: prev.threads.map((t) =>
+        t.id === targetThreadId
+          ? { ...t, lastMessageAt: now, lastMessageText: forwardedMessage.text }
+          : t
+      ),
+    }));
+
+    transportRef.current?.sendMessage(forwardedMessage, targetThread);
+  };
+
   const handleToggleReaction = useCallback((messageId: string, emoji: string) => {
     const userId = stateRef.current.session?.userId;
     if (!userId) return;
@@ -2078,6 +2177,10 @@ export default function App() {
           <ChatRoomView
             thread={activeThread}
             messages={activeMessages}
+            allThreads={state.threads}
+            directoryUsers={directoryUsers}
+            contacts={state.contacts ?? {}}
+            connectionMode={state.serverConfig.mode}
             currentUserId={state.session.userId}
             currentUserStatus={state.profile.status}
             isAdmin={state.profile.role === 'admin'}
@@ -2101,6 +2204,7 @@ export default function App() {
               }
             }}
             onSendMessage={handleSendMessage}
+            onForwardMessage={handleForwardMessage}
             onToggleReaction={handleToggleReaction}
             onDeleteMessage={handleDeleteMessage}
           />

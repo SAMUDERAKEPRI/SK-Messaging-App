@@ -4,12 +4,13 @@ import {
   Check,
   ChevronRight,
   Eye,
-  FileText,
   Gauge,
   Globe,
   HelpCircle,
+  Info,
   Lock,
   LogOut,
+  MessageSquarePlus,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -20,6 +21,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { UserAppPreferences, UserProfile } from '../types/messaging';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
+import { HelpAndAboutModals, type HelpAboutModalTopic } from './HelpAndAboutModals';
 
 interface ProfileSettingsDrawerProps {
   open: boolean;
@@ -32,26 +34,6 @@ interface ProfileSettingsDrawerProps {
   onRequestResetData: () => void;
   onRequestLogout: () => void;
 }
-
-type InfoTopic = 'privacy' | 'terms' | 'help' | null;
-
-const INFO_CONTENT: Record<
-  Exclude<InfoTopic, null>,
-  { title: string; body: string }
-> = {
-  privacy: {
-    title: 'Kebijakan Privasi SMessaging',
-    body: 'SMessaging melindungi privasi Anda. Alamat email, nomor telepon, dan daftar kontak hanya digunakan untuk verifikasi akun, sinkronisasi percakapan, dan pengiriman notifikasi resmi di dalam aplikasi.',
-  },
-  terms: {
-    title: 'Syarat Layanan SMessaging',
-    body: 'Dengan menggunakan SMessaging pada platform Web maupun Android, Anda menyetujui untuk berkomunikasi secara etis, menjaga kerahasiaan akun pribadi, dan mematuhi ketentuan hukum yang berlaku di Republik Indonesia.',
-  },
-  help: {
-    title: 'Pusat Bantuan SMessaging',
-    body: 'Mengalami kendala menerima panggilan, sinkronisasi pesan, atau persetujuan akun? Pastikan koneksi internet stabil dan izin kamera/mikrofon serta notifikasi perangkat aktif, lalu hubungi tim pengelola SMessaging.',
-  },
-};
 
 export function ProfileSettingsDrawer({
   open,
@@ -67,7 +49,7 @@ export function ProfileSettingsDrawer({
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
   const [profileSaved, setProfileSaved] = useState(false);
-  const [infoTopic, setInfoTopic] = useState<InfoTopic>(null);
+  const [modalTopic, setModalTopic] = useState<HelpAboutModalTopic>(null);
 
   const profileTimerRef = useRef<number | null>(null);
 
@@ -76,15 +58,15 @@ export function ProfileSettingsDrawer({
     setDisplayName(profile.displayName);
     setBio(profile.bio);
     setProfileSaved(false);
-    setInfoTopic(null);
+    setModalTopic(null);
   }, [open, profile]);
 
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (infoTopic) {
-          setInfoTopic(null);
+        if (modalTopic) {
+          setModalTopic(null);
         } else {
           onClose();
         }
@@ -98,7 +80,7 @@ export function ProfileSettingsDrawer({
         profileTimerRef.current = null;
       }
     };
-  }, [open, infoTopic, onClose]);
+  }, [open, modalTopic, onClose]);
 
   if (!open) return null;
 
@@ -416,7 +398,107 @@ export function ProfileSettingsDrawer({
             </div>
           </section>
 
-          {/* Kartu 4: Penyimpanan, Keamanan & Bantuan */}
+          {/* Kartu 4: Bantuan & Masukan */}
+          <section
+            aria-label={isEnglish ? 'Help and Feedback' : 'Bantuan & Masukan'}
+            className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xs"
+          >
+            <div className="border-b border-slate-100 px-4 py-3 sm:px-5">
+              <h3 className="text-sm font-bold text-[#0A2540]">
+                {isEnglish ? 'Help & Feedback' : 'Bantuan & Masukan'}
+              </h3>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              <button
+                type="button"
+                onClick={() => setModalTopic('help')}
+                className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
+              >
+                <span className="flex items-center gap-3.5">
+                  <HelpCircle className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-[#0A2540]">
+                      {isEnglish ? 'Help Center' : 'Pusat Bantuan'}
+                    </p>
+                    <p className="text-xs text-[#52667A]">
+                      {isEnglish
+                        ? 'Guides for messaging, calls, groups, & approval'
+                        : 'Panduan penggunaan pesan, panggilan, grup, & persetujuan akun'}
+                    </p>
+                  </div>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModalTopic('feedback')}
+                className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
+              >
+                <span className="flex items-center gap-3.5">
+                  <MessageSquarePlus className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-[#0A2540]">
+                      {isEnglish ? 'Send Feedback' : 'Kirim Masukan'}
+                    </p>
+                    <p className="text-xs text-[#52667A]">
+                      {isEnglish
+                        ? 'Report a bug or suggest a feature improvement'
+                        : 'Laporkan bug atau kirim saran fitur baru'}
+                    </p>
+                  </div>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModalTopic('policy')}
+                className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
+              >
+                <span className="flex items-center gap-3.5">
+                  <Lock className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-[#0A2540]">
+                      {isEnglish
+                        ? 'Privacy Policy & Terms of Service'
+                        : 'Kebijakan Privasi & Ketentuan Layanan'}
+                    </p>
+                    <p className="text-xs text-[#52667A]">
+                      {isEnglish
+                        ? 'Data protection and service usage guidelines'
+                        : 'Perlindungan data & aturan penggunaan layanan SMessaging'}
+                    </p>
+                  </div>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModalTopic('about')}
+                className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
+              >
+                <span className="flex items-center gap-3.5">
+                  <Info className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-[#0A2540]">
+                      {isEnglish ? 'App Info' : 'Info Aplikasi'}
+                    </p>
+                    <p className="text-xs text-[#52667A]">
+                      {isEnglish
+                        ? 'Version 1.0.0 (Build 1) & open-source licenses'
+                        : 'Versi 1.0.0 (Build 1), profil aplikasi, & lisensi'}
+                    </p>
+                  </div>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+
+          {/* Kartu 5: Penyimpanan, Admin & Akun */}
           <section className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xs">
             {profile.role === 'admin' && onOpenAdmin && (
               <button
@@ -438,69 +520,6 @@ export function ProfileSettingsDrawer({
                 <ChevronRight className="h-4 w-4 text-[#0A2540]" aria-hidden="true" />
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => setInfoTopic('privacy')}
-              className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
-            >
-              <span className="flex items-center gap-3.5">
-                <Lock className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-semibold text-[#0A2540]">
-                    {isEnglish ? 'Privacy Policy' : 'Kebijakan Privasi'}
-                  </p>
-                  <p className="text-xs text-[#52667A]">
-                    {isEnglish
-                      ? 'How SMessaging protects your account data'
-                      : 'Perlindungan data dan identitas akun Anda'}
-                  </p>
-                </div>
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setInfoTopic('terms')}
-              className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
-            >
-              <span className="flex items-center gap-3.5">
-                <FileText className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-semibold text-[#0A2540]">
-                    {isEnglish ? 'Terms of Service' : 'Syarat Layanan'}
-                  </p>
-                  <p className="text-xs text-[#52667A]">
-                    {isEnglish
-                      ? 'Community guidelines and service terms'
-                      : 'Ketentuan penggunaan layanan SMessaging'}
-                  </p>
-                </div>
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setInfoTopic('help')}
-              className="flex min-h-[52px] w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-sky-50/50 sm:px-5"
-            >
-              <span className="flex items-center gap-3.5">
-                <HelpCircle className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-semibold text-[#0A2540]">
-                    {isEnglish ? 'Help Center' : 'Pusat Bantuan'}
-                  </p>
-                  <p className="text-xs text-[#52667A]">
-                    {isEnglish
-                      ? 'Support for calls, sync, and notifications'
-                      : 'Panduan cepat panggilan, pesan, & notifikasi'}
-                  </p>
-                </div>
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            </button>
 
             <button
               type="button"
@@ -545,56 +564,28 @@ export function ProfileSettingsDrawer({
             </button>
           </section>
 
-          <section
-            aria-label="Tentang Aplikasi SMessaging"
-            className="rounded-2xl border border-sky-100 bg-white px-5 py-5 text-center shadow-2xs"
+          <button
+            type="button"
+            onClick={() => setModalTopic('about')}
+            aria-label={isEnglish ? 'Open App Info' : 'Buka Info Aplikasi SMessaging'}
+            className="w-full rounded-2xl border border-sky-100 bg-white px-5 py-5 text-center shadow-2xs transition-colors hover:bg-sky-50/40"
           >
             <BrandWordmark size="md" showMark showTagline />
             <p className="mt-2.5 text-xs leading-relaxed text-[#52667A]">
               {isEnglish
-                ? 'Real-time communication application'
-                : 'Aplikasi komunikasi real-time'}
+                ? 'Real-time communication application · v1.0.0'
+                : 'Aplikasi komunikasi real-time · v1.0.0 (Build 1)'}
             </p>
-          </section>
+          </button>
         </div>
 
-        {infoTopic && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setInfoTopic(null)}
-            className="absolute inset-0 z-20 flex items-center justify-center bg-[#071D36]/65 p-5 backdrop-blur-xs"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-3xl border border-sky-100 bg-white p-6 shadow-2xl"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="font-display text-lg font-bold text-[#0A2540]">
-                  {INFO_CONTENT[infoTopic].title}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setInfoTopic(null)}
-                  aria-label="Tutup informasi"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4FAFF] text-[#0A2540] hover:bg-sky-100"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-              <p className="mt-3 text-sm leading-relaxed text-[#52667A]">
-                {INFO_CONTENT[infoTopic].body}
-              </p>
-              <button
-                type="button"
-                onClick={() => setInfoTopic(null)}
-                className="btn-sk-primary mt-5 w-full rounded-full py-2.5 text-sm font-semibold text-white"
-              >
-                Mengerti
-              </button>
-            </div>
-          </div>
-        )}
+        <HelpAndAboutModals
+          topic={modalTopic}
+          profile={profile}
+          isEnglish={isEnglish}
+          onSelectTopic={setModalTopic}
+          onClose={() => setModalTopic(null)}
+        />
       </div>
     </div>
   );

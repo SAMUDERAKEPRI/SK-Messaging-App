@@ -11,10 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type {
   CallType,
   ChatMessage,
   ChatThread,
+  ConnectionMode,
+  ContactEntry,
   MessageAttachment,
   NetworkState,
   UserAccountStatus,
@@ -22,15 +25,20 @@ import type {
 import { useNowTick } from '../hooks/useNowTick';
 import { formatFileSizeLabel } from '../utils/imageAttachment';
 import { canDeleteGroupThread } from '../utils/messagingLogic';
-import { formatLastSeenStatus } from '../utils/validation';
+import { formatLastSeenStatus, sanitizeContactSubtitle } from '../utils/validation';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
 import { MessageBubble } from './MessageBubble';
 import { MessageComposer } from './MessageComposer';
+import { ShareMessageModal, type ForwardTarget } from './ShareMessageModal';
 
 interface ChatRoomViewProps {
   thread: ChatThread | null;
   messages: ChatMessage[];
+  allThreads?: ChatThread[];
+  directoryUsers?: FirestoreUserDirectoryEntry[];
+  contacts?: Record<string, ContactEntry>;
+  connectionMode?: ConnectionMode;
   currentUserId: string;
   currentUserStatus?: UserAccountStatus;
   isAdmin?: boolean;
@@ -49,6 +57,10 @@ interface ChatRoomViewProps {
     replyToId?: string,
     attachment?: MessageAttachment
   ) => void;
+  onForwardMessage?: (
+    target: ForwardTarget,
+    sourceMessage: ChatMessage
+  ) => Promise<void>;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onDeleteMessage: (messageId: string) => void;
 }
@@ -83,6 +95,10 @@ async function copyTextSafely(text: string): Promise<boolean> {
 export function ChatRoomView({
   thread,
   messages,
+  allThreads = [],
+  directoryUsers = [],
+  contacts = {},
+  connectionMode = 'firebase',
   currentUserId,
   currentUserStatus = 'active',
   isAdmin = false,
@@ -96,6 +112,7 @@ export function ChatRoomView({
   onOpenThreadManage,
   onRequestDeleteThread,
   onSendMessage,
+  onForwardMessage,
   onToggleReaction,
   onDeleteMessage,
 }: ChatRoomViewProps) {
@@ -105,6 +122,7 @@ export function ChatRoomView({
   const [previewAttachment, setPreviewAttachment] = useState<MessageAttachment | null>(
     null
   );
+  const [shareTargetMessage, setShareTargetMessage] = useState<ChatMessage | null>(null);
   const [copyToast, setCopyToast] = useState<string | null>(null);
   const now = useNowTick();
 
@@ -116,6 +134,7 @@ export function ChatRoomView({
     setActiveMenuMessageId(null);
     setHeaderMenuOpen(false);
     setPreviewAttachment(null);
+    setShareTargetMessage(null);
   }, [thread?.id, resetVersion]);
 
   useEffect(() => {
@@ -155,18 +174,22 @@ export function ChatRoomView({
     return map;
   }, [messages]);
 
-  const handleCopyMessage = async (target: ChatMessage) => {
-    const content = target.text.trim() || target.attachment?.fileName || '';
-    if (!content) return;
-    const ok = await copyTextSafely(content);
-    setCopyToast(ok ? 'Teks pesan disalin ke papan klip' : 'Gagal menyalin teks');
+  const showToast = (messageText: string) => {
+    setCopyToast(messageText);
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
     }
     copyTimerRef.current = window.setTimeout(() => {
       setCopyToast(null);
       copyTimerRef.current = null;
-    }, 2200);
+    }, 2400);
+  };
+
+  const handleCopyMessage = async (target: ChatMessage) => {
+    const content = target.text.trim() || target.attachment?.fileName || '';
+    if (!content) return;
+    const ok = await copyTextSafely(content);
+    showToast(ok ? 'Teks pesan disalin ke papan klip' : 'Gagal menyalin teks');
   };
 
   const handleDelete = (target: ChatMessage) => {
@@ -214,6 +237,7 @@ export function ChatRoomView({
       : thread.lastSeenLabel;
 
   const isGroup = thread.type === 'group';
+  const roomSubtitle = isGroup ? thread.subtitle : sanitizeContactSubtitle(thread.subtitle);
   const contactUid = thread.peerUserId ?? thread.id;
   const isSelfNotes = thread.type === 'private' && contactUid === currentUserId;
   const canDeleteGroup = canDeleteGroupThread(thread, {
@@ -281,7 +305,7 @@ export function ChatRoomView({
                 }`}
               >
                 {presenceText}
-                {thread.subtitle ? ` · ${thread.subtitle}` : ''}
+                {roomSubtitle ? ` · ${roomSubtitle}` : ''}
               </p>
             </div>
           </button>
@@ -453,6 +477,7 @@ export function ChatRoomView({
               onCloseMenu={() => setActiveMenuMessageId(null)}
               onReply={(target) => setReplyTo(target)}
               onCopy={(target) => void handleCopyMessage(target)}
+              onShare={(target) => setShareTargetMessage(target)}
               onDelete={handleDelete}
               onToggleReaction={onToggleReaction}
               onPreviewAttachment={(att) => setPreviewAttachment(att)}
@@ -536,6 +561,26 @@ export function ChatRoomView({
           </div>
         </div>
       )}
+
+      <ShareMessageModal
+        message={shareTargetMessage}
+        threads={allThreads}
+        currentThreadId={thread.id}
+        currentUserId={currentUserId}
+        connectionMode={connectionMode}
+        directoryUsers={directoryUsers}
+        contacts={contacts}
+        onClose={() => setShareTargetMessage(null)}
+        onForward={async (target, sourceMessage) => {
+          if (onForwardMessage) {
+            await onForwardMessage(target, sourceMessage);
+          }
+        }}
+        onCopyFallback={async (text) => {
+          await copyTextSafely(text);
+        }}
+        onNotifyToast={showToast}
+      />
     </section>
   );
 }

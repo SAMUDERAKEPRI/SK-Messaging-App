@@ -39,6 +39,7 @@ import { useNowTick } from '../hooks/useNowTick';
 import {
   formatFullDateTime,
   formatThreadTimestamp,
+  sanitizeContactSubtitle,
   validateContactName,
 } from '../utils/validation';
 import { Avatar } from './Avatar';
@@ -169,9 +170,10 @@ export function ChatSidebar({
           saved?.nickname && saved.nickname !== peer.displayName
         );
         const existingThread = privateThreadByPeer.get(peer.uid);
+        const cleanBio = sanitizeContactSubtitle(peer.bio);
         const subtitle = hasCustomNickname
           ? `Asli: ${peer.displayName}`
-          : peer.phoneNumber || peer.bio || (peer.isOnline ? 'Online' : 'Anggota SMessaging');
+          : peer.phoneNumber || cleanBio || (peer.isOnline ? 'Online' : 'Offline');
 
         list.push({
           contactKey: peer.uid,
@@ -198,9 +200,10 @@ export function ChatSidebar({
         const hasCustomNickname = Boolean(
           saved?.nickname && saved.nickname !== originalName
         );
+        const cleanSubtitle = sanitizeContactSubtitle(thread.subtitle);
         const subtitle = hasCustomNickname
           ? `Asli: ${originalName}`
-          : thread.subtitle || thread.lastSeenLabel;
+          : cleanSubtitle || thread.lastSeenLabel;
 
         list.push({
           contactKey,
@@ -302,27 +305,14 @@ export function ChatSidebar({
       aria-label="Daftar obrolan dan kontak"
       className="relative flex h-full w-full flex-col overflow-x-hidden border-r border-slate-200 bg-white"
     >
-      {/* Header bersih: ikon maskot + wordmark SMessaging + ikon aksi */}
+      {/* Header bersih: ikon maskot + wordmark SMessaging + akses admin bila relevan */}
       <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
         <div className="min-w-0">
           <BrandWordmark size="sm" showMark showTagline />
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setSidebarTab((prev) => (prev === 'contacts' ? 'chats' : 'contacts'))}
-            aria-label={sidebarTab === 'contacts' ? 'Kembali ke daftar obrolan' : 'Buka daftar kontak'}
-            title="Daftar Kontak"
-            className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
-              sidebarTab === 'contacts'
-                ? 'bg-[#E0F2FE] text-[#0A2540]'
-                : 'text-[#52667A] hover:bg-sky-50 hover:text-[#0A2540]'
-            }`}
-          >
-            <BookUser className="h-4.5 w-4.5" aria-hidden="true" />
-          </button>
-          {profile.role === 'admin' && onOpenAdmin && (
+        {profile.role === 'admin' && onOpenAdmin && (
+          <div className="flex shrink-0 items-center">
             <button
               type="button"
               onClick={onOpenAdmin}
@@ -337,17 +327,8 @@ export function ChatSidebar({
                 </span>
               )}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Pengaturan dan profil"
-            title="Pengaturan & Profil"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0A2540]"
-          >
-            <Settings className="h-4.5 w-4.5" aria-hidden="true" />
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Bilah pencarian kapsul + chip filter atau judul daftar kontak */}
