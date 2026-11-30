@@ -1,4 +1,4 @@
-import { Check, MessageSquarePlus, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { Check, MessageSquarePlus, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type { ChatThread, ConnectionMode, ContactEntry } from '../types/messaging';
@@ -21,6 +21,7 @@ interface NewDirectChatModalProps {
   localPrivateThreads?: ChatThread[];
   onClose: () => void;
   onSelectExistingThread?: (threadId: string) => void;
+  onOpenNewContact?: () => void;
   onOpenContactsTab?: () => void;
   onSaveContactName: (
     contactUid: string,
@@ -51,6 +52,7 @@ export function NewDirectChatModal({
   localPrivateThreads = [],
   onClose,
   onSelectExistingThread,
+  onOpenNewContact,
   onOpenContactsTab,
   onSaveContactName,
   onRequestDeleteContact,
@@ -409,9 +411,25 @@ export function NewDirectChatModal({
         {mode === 'direct' ? (
           connectionMode === 'firebase' ? (
             <div className="mt-5 space-y-3">
-              <p className="text-xs font-semibold text-slate-700">
-                Kontak Anda ({peerUsers.length})
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-slate-700">
+                  Kontak Anda ({peerUsers.length})
+                </p>
+                {onOpenNewContact && (
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      onClose();
+                      onOpenNewContact();
+                    }}
+                    className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-[#BAE6FD] bg-[#E0F2FE]/80 px-2.5 text-[11px] font-semibold text-[#0A2540] hover:bg-[#E0F2FE]"
+                  >
+                    <UserPlus className="h-3 w-3 text-[#0099E5]" aria-hidden="true" />
+                    <span>Kontak baru</span>
+                  </button>
+                )}
+              </div>
               <div className="custom-scrollbar max-h-64 space-y-2 overflow-y-auto pr-1">
                 {peerUsers.length === 0 ? (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-600">
@@ -419,16 +437,20 @@ export function NewDirectChatModal({
                       Belum ada kontak tersimpan
                     </p>
                     <p className="mt-1">
-                      Tambahkan kontak terlebih dahulu melalui nomor telepon di tab Kontak, atau buka Catatan Pribadi di bawah.
+                      Tambahkan kontak terlebih dahulu melalui nomor telepon di layar Kontak baru, atau buka Catatan Pribadi di bawah.
                     </p>
                     <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                      {onOpenContactsTab && (
+                      {(onOpenNewContact || onOpenContactsTab) && (
                         <button
                           type="button"
                           disabled={isSubmitting}
                           onClick={() => {
                             onClose();
-                            onOpenContactsTab();
+                            if (onOpenNewContact) {
+                              onOpenNewContact();
+                            } else {
+                              onOpenContactsTab?.();
+                            }
                           }}
                           className="btn-sk-primary min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold"
                         >

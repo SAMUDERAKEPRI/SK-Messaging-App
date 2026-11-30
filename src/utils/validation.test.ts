@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  combineContactFullName,
+  detectCountryCodeForPhoneInput,
   formatChatTimestamp,
   formatFullDateTime,
   formatLastSeenStatus,
@@ -122,3 +124,10 @@ test('sanitizeContactSubtitle menghapus label warisan Anggota Redaksi PT Media S
   );
 });
 
+test('combineContactFullName menggabungkan nama depan dan belakang dengan rapi serta mendukung deteksi kode negara', () => {
+  assert.equal(combineContactFullName('  Raka ', ' Pratama  '), 'Raka Pratama');
+  assert.equal(combineContactFullName('Nadia', ''), 'Nadia');
+  assert.equal(combineContactFullName('  ', '  '), '');
+  assert.equal(detectCountryCodeForPhoneInput('+62', '+6591234567'), '+65');
+  assert.equal(detectCountryCodeForPhoneInput('+62', '081234567890'), '+62');
+});

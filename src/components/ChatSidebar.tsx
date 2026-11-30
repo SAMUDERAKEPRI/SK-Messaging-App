@@ -91,6 +91,9 @@ interface ChatSidebarProps {
   onChangeFilter: (filter: ThreadFilter) => void;
   pendingCount?: number;
   onOpenNewChat: () => void;
+  onOpenNewContact: () => void;
+  contactNotice?: string | null;
+  onDismissContactNotice?: () => void;
   onOpenSettings: () => void;
   onOpenAdmin?: () => void;
   onOpenHelpTopic: (topic: HelpAboutModalTopic) => void;
@@ -146,6 +149,9 @@ export function ChatSidebar({
   onChangeFilter,
   pendingCount = 0,
   onOpenNewChat,
+  onOpenNewContact,
+  contactNotice,
+  onDismissContactNotice,
   onOpenSettings,
   onOpenAdmin,
   onOpenHelpTopic,
@@ -179,6 +185,9 @@ export function ChatSidebar({
             threads={threads}
             directoryUsers={directoryUsers}
             contacts={contacts}
+            contactNotice={contactNotice}
+            onDismissContactNotice={onDismissContactNotice}
+            onOpenNewContact={onOpenNewContact}
             onSelectThread={(threadId) => {
               onSelectThread(threadId);
               onChangeMainTab('chats');
@@ -205,6 +214,7 @@ export function ChatSidebar({
             callHistory={callHistory}
             onStartCallWithPeer={onStartCallWithPeer}
             onClearLocalCallHistory={onClearLocalCallHistory}
+            onOpenNewContact={onOpenNewContact}
           />
         )}
 
@@ -244,6 +254,7 @@ export function ChatSidebar({
               onChangeMainTab('chats');
             }}
             onOpenNewChat={onOpenNewChat}
+            onOpenNewContact={onOpenNewContact}
             onOpenSettings={onOpenSettings}
             onOpenAdmin={onOpenAdmin}
             onOpenHelpTopic={onOpenHelpTopic}

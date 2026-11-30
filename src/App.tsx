@@ -11,6 +11,7 @@ import { ChatSidebar, type MainNavTab } from './components/ChatSidebar';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { HelpAndAboutModals, type HelpAboutModalTopic } from './components/HelpAndAboutModals';
 import { LandingPage } from './components/LandingPage';
+import { NewContactModal } from './components/NewContactModal';
 import { NewDirectChatModal } from './components/NewDirectChatModal';
 import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { ProfileSettingsDrawer } from './components/ProfileSettingsDrawer';
@@ -285,6 +286,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [directHelpTopic, setDirectHelpTopic] = useState<HelpAboutModalTopic>(null);
   const [newChatOpen, setNewChatOpen] = useState<boolean>(false);
+  const [newContactOpen, setNewContactOpen] = useState<boolean>(false);
+  const [contactNotice, setContactNotice] = useState<string | null>(null);
   const [roadmapOpen, setRoadmapOpen] = useState<boolean>(false);
   const [adminOpen, setAdminOpen] = useState<boolean>(false);
   const [manageModalFocus, setManageModalFocus] = useState<'edit' | 'view' | null>(null);
@@ -1614,6 +1617,8 @@ export default function App() {
     setNetworkNotice(null);
     setConfirmAction(null);
     setNewChatOpen(false);
+    setNewContactOpen(false);
+    setContactNotice(null);
     setSettingsOpen(false);
     setManageModalFocus(null);
     setDeleteTarget(null);
@@ -1630,6 +1635,8 @@ export default function App() {
     setShowSplash(false);
     setConfirmAction(null);
     setNewChatOpen(false);
+    setNewContactOpen(false);
+    setContactNotice(null);
     setSettingsOpen(false);
     setDirectHelpTopic(null);
     setAdminOpen(false);
@@ -2664,6 +2671,12 @@ export default function App() {
             onChangeSearch={setSearchQuery}
             onChangeFilter={setFilter}
             onOpenNewChat={() => setNewChatOpen(true)}
+            onOpenNewContact={() => {
+              setContactNotice(null);
+              setNewContactOpen(true);
+            }}
+            contactNotice={contactNotice}
+            onDismissContactNotice={() => setContactNotice(null)}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenAdmin={
               state.profile.role === 'admin' ? () => setAdminOpen(true) : undefined
@@ -2728,12 +2741,29 @@ export default function App() {
           setActiveMainTab('contacts');
           setMobileView('list');
         }}
+        onOpenNewContact={() => {
+          setContactNotice(null);
+          setNewContactOpen(true);
+        }}
         onSaveContactName={handleSaveContactName}
         onRequestDeleteContact={handleRequestDeleteContact}
         onCreateDirectFirebase={handleCreateDirectFirebase}
         onCreateGroupFirebase={handleCreateGroupFirebase}
         onCreateChatLocal={handleStartDirectChatLocal}
         onCreateGroupLocal={handleStartGroupChatLocal}
+      />
+
+      <NewContactModal
+        open={newContactOpen}
+        profile={state.profile}
+        connectionMode={state.serverConfig.mode}
+        contacts={state.contacts ?? {}}
+        onClose={() => setNewContactOpen(false)}
+        onSaveContactName={handleSaveContactName}
+        onAddLocalContactByPhone={handleAddLocalContactByPhone}
+        onContactSaved={(message) => {
+          setContactNotice(message);
+        }}
       />
 
       <ChatManageModal

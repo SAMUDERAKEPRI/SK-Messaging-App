@@ -13,6 +13,7 @@ import {
   Search,
   Star,
   Trash2,
+  UserPlus,
   Video,
   X,
 } from 'lucide-react';
@@ -65,6 +66,7 @@ interface CallsViewProps {
   callHistory: CallHistoryEntry[];
   onStartCallWithPeer: (target: CallPeerTarget, callType: CallType) => void;
   onClearLocalCallHistory?: () => void;
+  onOpenNewContact?: () => void;
 }
 
 type CallsSubTab = 'phone' | 'schedule' | 'keypad' | 'favorites';
@@ -120,6 +122,7 @@ export function CallsView({
   callHistory,
   onStartCallWithPeer,
   onClearLocalCallHistory,
+  onOpenNewContact,
 }: CallsViewProps) {
   const now = useNowTick();
   const [subTab, setSubTab] = useState<CallsSubTab>('phone');
@@ -1023,21 +1026,53 @@ export function CallsView({
               </button>
             </header>
 
-            <div className="border-b border-sky-100 p-3">
+            <div className="flex items-center gap-2 border-b border-sky-100 p-3">
               <input
                 type="search"
                 value={pickerSearch}
                 onChange={(e) => setPickerSearch(e.target.value)}
-                placeholder="Cari kontak aktif..."
-                className="min-h-[40px] w-full rounded-full bg-[#F4FAFF] px-4 text-sm text-[#0A2540] ring-1 ring-sky-200/80 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/35"
+                placeholder="Cari kontak tersimpan..."
+                className="min-h-[40px] min-w-0 flex-1 rounded-full bg-[#F4FAFF] px-4 text-sm text-[#0A2540] ring-1 ring-sky-200/80 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/35"
               />
+              {onOpenNewContact && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewCallPickerOpen(false);
+                    onOpenNewContact();
+                  }}
+                  aria-label="Tambah kontak baru"
+                  title="Kontak baru"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-3 text-xs font-semibold text-[#0A2540] hover:bg-sky-200/70"
+                >
+                  <UserPlus className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
+                  <span>Baru</span>
+                </button>
+              )}
             </div>
 
             <div className="custom-scrollbar flex-1 divide-y divide-slate-100 overflow-y-auto">
               {pickerPeers.length === 0 ? (
-                <p className="px-4 py-8 text-center text-xs text-[#52667A]">
-                  Belum ada kontak aktif yang tersedia untuk dihubungi.
-                </p>
+                <div className="px-4 py-8 text-center">
+                  <p className="text-xs text-[#52667A]">
+                    {pickerSearch
+                      ? 'Kontak tidak ditemukan pada daftar tersimpan Anda.'
+                      : 'Belum ada kontak tersimpan yang tersedia untuk dihubungi.'}
+                  </p>
+                  {onOpenNewContact && !pickerSearch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewCallPickerOpen(false);
+                        onOpenNewContact();
+                      }}
+                      className="btn-sk-primary mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Tambah Kontak</span>
+                    </button>
+                  )}
+                </div>
               ) : (
                 pickerPeers.map((peer) => (
                   <div
@@ -1141,9 +1176,24 @@ export function CallsView({
                   Pilih Kontak
                 </label>
                 {callablePeers.length === 0 ? (
-                  <p className="mt-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                    Belum ada kontak tersimpan. Tambahkan kontak terlebih dahulu di tab Kontak sebelum menjadwalkan panggilan.
-                  </p>
+                  <div className="mt-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+                    <p>
+                      Belum ada kontak tersimpan. Tambahkan kontak terlebih dahulu sebelum menjadwalkan panggilan.
+                    </p>
+                    {onOpenNewContact && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setScheduleModalOpen(false);
+                          onOpenNewContact();
+                        }}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#00B4F0] px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-[#009AD0]"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Tambah Kontak Baru
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   <select
                     value={schedulePeerId}
@@ -1254,9 +1304,24 @@ export function CallsView({
 
             <div className="custom-scrollbar flex-1 divide-y divide-slate-100 overflow-y-auto">
               {callablePeers.length === 0 ? (
-                <p className="px-4 py-8 text-center text-xs text-[#52667A]">
-                  Belum ada kontak aktif.
-                </p>
+                <div className="px-4 py-8 text-center">
+                  <p className="text-xs text-[#52667A]">
+                    Belum ada kontak tersimpan.
+                  </p>
+                  {onOpenNewContact && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddFavoriteOpen(false);
+                        onOpenNewContact();
+                      }}
+                      className="btn-sk-primary mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Tambah Kontak</span>
+                    </button>
+                  )}
+                </div>
               ) : (
                 callablePeers.map((peer) => {
                   const isFav = favoriteIds.includes(peer.peerId);

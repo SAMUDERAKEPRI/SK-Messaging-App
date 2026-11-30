@@ -327,3 +327,29 @@ export function sanitizeContactSubtitle(value?: string | null): string | undefin
   return trimmed;
 }
 
+export function combineContactFullName(
+  firstName: string,
+  lastName: string
+): string {
+  return [firstName.trim(), lastName.trim()]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, 80);
+}
+
+const SORTED_COUNTRY_CODES = [...COUNTRY_CODES].sort(
+  (a, b) => b.code.length - a.code.length
+);
+
+export function detectCountryCodeForPhoneInput(
+  fallbackCountryCode: string,
+  rawInput: string
+): string {
+  const compact = rawInput.trim().replace(/[\s()-]/g, '');
+  if (!compact.startsWith('+')) return fallbackCountryCode;
+  const matched = SORTED_COUNTRY_CODES.find((item) =>
+    compact.startsWith(item.code)
+  );
+  return matched ? matched.code : fallbackCountryCode;
+}

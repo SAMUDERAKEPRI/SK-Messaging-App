@@ -24,15 +24,13 @@ import type {
   UserProfile,
 } from '../types/messaging';
 import {
-  COUNTRY_CODES,
-  isSamePhoneNumber,
   pickAvatarColor,
   sanitizeContactSubtitle,
   validateContactName,
-  validatePhoneInput,
 } from '../utils/validation';
 import { Avatar } from './Avatar';
 import type { CallPeerTarget } from './CallsView';
+import { loadContactAliasMap } from './NewContactModal';
 
 interface ContactsViewProps {
   profile: UserProfile;
@@ -40,6 +38,9 @@ interface ContactsViewProps {
   threads: ChatThread[];
   directoryUsers: FirestoreUserDirectoryEntry[];
   contacts: Record<string, ContactEntry>;
+  contactNotice?: string | null;
+  onDismissContactNotice?: () => void;
+  onOpenNewContact: () => void;
   onSelectThread: (threadId: string) => void;
   onSelectContactPeer: (peerUser: FirestoreUserDirectoryEntry) => Promise<void>;
   onAddLocalContactByPhone?: (phoneNumber: string, nickname?: string) => Promise<string | void>;
@@ -72,28 +73,15 @@ interface ResolvedContactRow {
   peerUser?: FirestoreUserDirectoryEntry;
 }
 
-const SORTED_COUNTRY_CODES = [...COUNTRY_CODES].sort(
-  (a, b) => b.code.length - a.code.length
-);
-
-function detectCountryCodeForInput(
-  fallbackCountryCode: string,
-  rawInput: string
-): string {
-  const compact = rawInput.trim().replace(/[\s()-]/g, '');
-  if (!compact.startsWith('+')) return fallbackCountryCode;
-  const matched = SORTED_COUNTRY_CODES.find((item) =>
-    compact.startsWith(item.code)
-  );
-  return matched ? matched.code : fallbackCountryCode;
-}
-
 export function ContactsView({
   profile,
   connectionMode,
   threads,
   directoryUsers,
   contacts,
+  contactNotice,
+  onDismissContactNotice,
+  onOpenNewContact,
   onSelectThread,
   onSelectContactPeer,
   onAddLocalContactByPhone,
@@ -103,15 +91,6 @@ export function ContactsView({
   onStartCallWithPeer,
 }: ContactsViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [showAddForm, setShowAddForm] = useState(false);
-
-  // State form Tambah Kontak (berbasis nomor telepon saja)
-  const [countryCode, setCountryCode] = useState('+62');
-  const [phoneInput, setPhoneInput] = useState('');
-  const [nicknameInput, setNicknameInput] = useState('');
-  const [isAddingContact, setIsAddingContact] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
-  const [addSuccess, setAddSuccess] = useState<string | null>(null);
 
   // State edit nama kontak inline
   const [editingContactKey, setEditingContactKey] = useState<string | null>(null);
@@ -125,6 +104,7 @@ export function ContactsView({
 
   const resolvedContacts = useMemo<ResolvedContactRow[]>(() => {
     const q = searchQuery.trim().toLowerCase();
+    const aliasMap = loadContactAliasMap(profile.id);
     const list: ResolvedContactRow[] = [];
 
     if (connectionMode === 'firebase') {
@@ -178,12 +158,15 @@ export function ContactsView({
         );
         const resolvedPhone =
           peer?.phoneNumber || saved?.phoneNumber || undefined;
+        const alias = aliasMap[peerId];
         const cleanBio = sanitizeContactSubtitle(peer?.bio ?? existingThread?.subtitle);
         const subtitle = hasCustomNickname
           ? resolvedPhone
             ? `${resolvedPhone} · Asli: ${originalName}`
-            : `Asli: ${originalName}`
-          : resolvedPhone || cleanBio || (peer?.isOnline ? 'Online' : 'Offline');
+            : alias
+              ? `${alias} · Asli: ${originalName}`
+              : `Asli: ${originalName}`
+          : resolvedPhone || alias || cleanBio || (peer?.isOnline ? 'Online' : 'Offline');
 
         list.push({
           contactKey: peerId,
@@ -219,10 +202,13 @@ export function ContactsView({
         const resolvedPhone =
           saved?.phoneNumber ||
           (thread.subtitle?.startsWith('+') ? thread.subtitle : undefined);
+        const alias = aliasMap[contactKey];
         const cleanSubtitle = sanitizeContactSubtitle(thread.subtitle);
         const subtitle = hasCustomNickname
-          ? `Asli: ${originalName}`
-          : resolvedPhone || cleanSubtitle || thread.lastSeenLabel;
+          ? resolvedPhone
+            ? `${resolvedPhone} · Asli: ${originalName}`
+            : `Asli: ${originalName}`
+          : resolvedPhone || alias || cleanSubtitle || thread.lastSeenLabel;
 
         list.push({
           contactKey,
@@ -239,6 +225,7 @@ export function ContactsView({
 
       for (const [contactKey, saved] of Object.entries(contacts)) {
         if (seenKeys.has(contactKey) || contactKey === profile.id) continue;
+        const alias = aliasMap[contactKey];
         list.push({
           contactKey,
           displayName: saved.nickname,
@@ -246,7 +233,7 @@ export function ContactsView({
           hasCustomNickname: Boolean(
             saved.originalName && saved.nickname !== saved.originalName
           ),
-          subtitle: saved.phoneNumber || 'Kontak Lokal',
+          subtitle: saved.phoneNumber || alias || 'Kontak Lokal',
           phoneNumber: saved.phoneNumber,
           avatarColor: pickAvatarColor(contactKey),
           isOnline: true,
@@ -266,104 +253,6 @@ export function ContactsView({
       })
       .sort((a, b) => a.displayName.localeCompare(b.displayName, 'id-ID'));
   }, [connectionMode, directoryUsers, threads, contacts, profile.id, searchQuery]);
-
-  const resetAddForm = () => {
-    setPhoneInput('');
-    setNicknameInput('');
-    setAddError(null);
-  };
-
-  const handleToggleAddForm = () => {
-    setAddSuccess(null);
-    setAddError(null);
-    setShowAddForm((prev) => !prev);
-  };
-
-  const handleSubmitAddContact = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAddError(null);
-    setAddSuccess(null);
-
-    const effectiveCode = detectCountryCodeForInput(countryCode, phoneInput);
-    const phoneCheck = validatePhoneInput(effectiveCode, phoneInput);
-    if (!phoneCheck.valid) {
-      setAddError(phoneCheck.error ?? 'Format nomor telepon tidak valid.');
-      return;
-    }
-
-    let cleanedNickname: string | undefined;
-    if (nicknameInput.trim()) {
-      const nickCheck = validateContactName(nicknameInput);
-      if (!nickCheck.valid) {
-        setAddError(nickCheck.error ?? 'Nama panggilan kontak tidak valid.');
-        return;
-      }
-      cleanedNickname = nickCheck.cleaned;
-    }
-
-    if (isSamePhoneNumber(phoneCheck.normalized, profile.phoneNumber, effectiveCode)) {
-      setAddError('Anda tidak dapat menambahkan nomor telepon akun Anda sendiri.');
-      return;
-    }
-
-    setIsAddingContact(true);
-    try {
-      if (connectionMode === 'firebase') {
-        const lookup = await findFirestoreUserByPhone(
-          phoneCheck.normalized,
-          profile.id
-        );
-        if (lookup.status === 'self') {
-          setAddError('Nomor telepon ini terhubung ke akun Anda sendiri.');
-          return;
-        }
-        if (lookup.status === 'not_found') {
-          setAddError(
-            `Nomor ${phoneCheck.normalized} tidak ditemukan atau belum berstatus aktif di SMessaging.`
-          );
-          return;
-        }
-
-        const targetUser = lookup.user;
-        const alreadySaved = Boolean(contacts[targetUser.uid]);
-        const finalNickname =
-          cleanedNickname ||
-          targetUser.displayName?.trim() ||
-          targetUser.phoneNumber ||
-          phoneCheck.normalized;
-
-        await onSaveContactName(
-          targetUser.uid,
-          finalNickname,
-          targetUser.displayName,
-          targetUser.phoneNumber || phoneCheck.normalized
-        );
-
-        resetAddForm();
-        setShowAddForm(false);
-        setAddSuccess(
-          alreadySaved
-            ? `Kontak "${finalNickname}" diperbarui.`
-            : `Kontak "${finalNickname}" (${targetUser.phoneNumber || phoneCheck.normalized}) berhasil ditambahkan.`
-        );
-      } else {
-        await onAddLocalContactByPhone?.(phoneCheck.normalized, cleanedNickname);
-        resetAddForm();
-        setShowAddForm(false);
-        setAddSuccess(
-          `Kontak "${cleanedNickname || phoneCheck.normalized}" berhasil ditambahkan.`
-        );
-      }
-    } catch (err) {
-      setAddError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal mencari atau menyimpan kontak. Periksa koneksi Anda.'
-      );
-    } finally {
-      setIsAddingContact(false);
-    }
-  };
 
   const beginEditContact = (row: ResolvedContactRow) => {
     setListError(null);
@@ -454,152 +343,40 @@ export function ContactsView({
             Kontak
           </h1>
           <p className="truncate text-[11px] text-[#52667A]">
-            {resolvedContacts.length} kontak tersimpan · tambah via nomor telepon
+            {resolvedContacts.length} kontak tersimpan · khusus akun Anda
           </p>
         </div>
 
         <button
           type="button"
-          onClick={handleToggleAddForm}
-          aria-expanded={showAddForm}
+          onClick={onOpenNewContact}
           className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[#0099E5] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0082C8]"
         >
-          {showAddForm ? (
-            <>
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tutup</span>
-            </>
-          ) : (
-            <>
-              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tambah Kontak</span>
-            </>
-          )}
+          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Kontak Baru</span>
         </button>
       </div>
 
-      {/* Form Tambah Kontak Berbasis Nomor Telepon */}
-      {showAddForm && (
-        <form
-          onSubmit={(e) => void handleSubmitAddContact(e)}
-          className="space-y-3 border-b border-sky-100 bg-[#F4FAFF] px-4 py-3.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold text-[#0A2540]">
-              Tambah Kontak dengan Nomor Telepon
-            </p>
-            <span className="text-[10.5px] font-medium text-[#52667A]">
-              Khusus akun terdaftar
-            </span>
-          </div>
-
-          <div>
-            <label
-              htmlFor="contacts-add-phone"
-              className="block text-[11px] font-semibold text-[#0A2540]"
-            >
-              Nomor Telepon / WhatsApp
-            </label>
-            <div className="mt-1 flex gap-2">
-              <label htmlFor="contacts-add-country-code" className="sr-only">
-                Kode negara
-              </label>
-              <select
-                id="contacts-add-country-code"
-                value={countryCode}
-                onChange={(e) => setCountryCode(e.target.value)}
-                disabled={isAddingContact}
-                className="min-h-[40px] rounded-xl border border-sky-200 bg-white px-2.5 text-xs font-semibold text-[#0A2540] focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/25"
-              >
-                {COUNTRY_CODES.map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.code}
-                  </option>
-                ))}
-              </select>
-              <input
-                id="contacts-add-phone"
-                type="tel"
-                inputMode="tel"
-                autoFocus
-                value={phoneInput}
-                onChange={(e) => setPhoneInput(e.target.value)}
-                placeholder="0812 3456 7890"
-                disabled={isAddingContact}
-                className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-sky-200 bg-white px-3 text-sm text-[#0A2540] placeholder:text-[#52667A]/60 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/25"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="contacts-add-nickname"
-              className="block text-[11px] font-semibold text-[#0A2540]"
-            >
-              Nama Panggilan (Opsional)
-            </label>
-            <input
-              id="contacts-add-nickname"
-              type="text"
-              maxLength={80}
-              value={nicknameInput}
-              onChange={(e) => setNicknameInput(e.target.value)}
-              placeholder="Kosongkan untuk pakai nama profil akun"
-              disabled={isAddingContact}
-              className="mt-1 min-h-[38px] w-full rounded-xl border border-sky-200 bg-white px-3 text-xs text-[#0A2540] placeholder:text-[#52667A]/60 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/25"
-            />
-          </div>
-
-          {addError && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
-            >
-              {addError}
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              disabled={isAddingContact}
-              onClick={() => {
-                resetAddForm();
-                setShowAddForm(false);
-              }}
-              className="min-h-[36px] rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={isAddingContact}
-              className="btn-sk-primary min-h-[36px] rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-60"
-            >
-              {isAddingContact ? 'Mencari...' : 'Simpan Kontak'}
-            </button>
-          </div>
-        </form>
-      )}
-
       {/* Notifikasi sukses tambah kontak */}
-      {addSuccess && (
+      {contactNotice && (
         <div
           role="status"
           className="mx-4 mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
         >
           <div className="flex min-w-0 items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-            <span className="truncate font-medium">{addSuccess}</span>
+            <span className="truncate font-medium">{contactNotice}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setAddSuccess(null)}
-            aria-label="Tutup pemberitahuan"
-            className="rounded p-0.5 text-emerald-700 hover:bg-emerald-100"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          {onDismissContactNotice && (
+            <button
+              type="button"
+              onClick={onDismissContactNotice}
+              aria-label="Tutup pemberitahuan"
+              className="rounded p-0.5 text-emerald-700 hover:bg-emerald-100"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
 
@@ -631,7 +408,7 @@ export function ContactsView({
       </div>
 
       {/* Daftar Kontak Milik Akun Sendiri */}
-      <div className="custom-scrollbar flex-1 overflow-y-auto pb-6">
+      <div className="custom-scrollbar flex-1 overflow-y-auto pb-20">
         {listError && (
           <div
             role="alert"
@@ -652,7 +429,7 @@ export function ContactsView({
             <p className="mt-1 max-w-xs text-xs text-[#52667A]">
               {searchQuery
                 ? 'Coba kata kunci nama atau nomor telepon lain dari kontak Anda.'
-                : 'Daftar kontak Anda bersifat privat. Tambahkan kontak menggunakan nomor telepon yang terdaftar di SMessaging.'}
+                : 'Daftar kontak akun baru dimulai kosong. Tambahkan kontak melalui nomor telepon terdaftar di SMessaging.'}
             </p>
             <button
               type="button"
@@ -660,9 +437,7 @@ export function ContactsView({
                 if (searchQuery) {
                   setSearchQuery('');
                 } else {
-                  setAddSuccess(null);
-                  setAddError(null);
-                  setShowAddForm(true);
+                  onOpenNewContact();
                 }
               }}
               className="btn-sk-primary mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white"
@@ -840,6 +615,17 @@ export function ContactsView({
           </ul>
         )}
       </div>
+
+      {/* Tombol Aksi Melayang Tambah Kontak Baru */}
+      <button
+        type="button"
+        onClick={onOpenNewContact}
+        aria-label="Tambah kontak baru"
+        title="Kontak baru"
+        className="btn-sk-primary absolute right-4 bottom-4 z-20 flex h-13 w-13 items-center justify-center rounded-2xl text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.4)] transition-transform duration-150 active:scale-[0.97] focus:outline-none focus:ring-2 focus:ring-[#00B4F0] focus:ring-offset-2"
+      >
+        <UserPlus className="h-5.5 w-5.5" aria-hidden="true" />
+      </button>
     </div>
   );
 }

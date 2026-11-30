@@ -39,7 +39,7 @@ import type {
   ContactEntry,
   UserProfile,
 } from '../types/messaging';
-import { sanitizeContactSubtitle, validateContactName } from '../utils/validation';
+import { pickAvatarColor, sanitizeContactSubtitle, validateContactName } from '../utils/validation';
 import { Avatar } from './Avatar';
 import type { CallPeerTarget } from './CallsView';
 import type { HelpAboutModalTopic } from './HelpAndAboutModals';
@@ -68,6 +68,7 @@ interface FeaturesHubViewProps {
   onStartCallWithPeer: (target: CallPeerTarget, callType: CallType) => void;
   onSwitchToGroupChats: () => void;
   onOpenNewChat: () => void;
+  onOpenNewContact: () => void;
   onOpenSettings: () => void;
   onOpenAdmin?: () => void;
   onOpenHelpTopic: (topic: HelpAboutModalTopic) => void;
@@ -129,6 +130,7 @@ export function FeaturesHubView({
   onStartCallWithPeer,
   onSwitchToGroupChats,
   onOpenNewChat,
+  onOpenNewContact,
   onOpenSettings,
   onOpenAdmin,
   onOpenHelpTopic,
@@ -167,30 +169,62 @@ export function FeaturesHubView({
         }
       }
 
+      const activeDirById = new Map<string, FirestoreUserDirectoryEntry>();
       for (const peer of directoryUsers) {
-        if (peer.status !== 'active' || peer.uid === profile.id) continue;
-        const saved = contacts[peer.uid];
-        const existingThread = privateThreadByPeer.get(peer.uid);
-        if (!saved && !existingThread) continue;
-        const displayName = saved?.nickname || peer.displayName;
+        if (peer.status === 'active' && peer.uid !== profile.id) {
+          activeDirById.set(peer.uid, peer);
+        }
+      }
+
+      const allowedPeerIds = new Set<string>();
+      for (const contactUid of Object.keys(contacts)) {
+        if (contactUid && contactUid !== profile.id) {
+          allowedPeerIds.add(contactUid);
+        }
+      }
+      for (const peerId of privateThreadByPeer.keys()) {
+        if (peerId && peerId !== profile.id) {
+          allowedPeerIds.add(peerId);
+        }
+      }
+
+      for (const peerId of allowedPeerIds) {
+        const peer = activeDirById.get(peerId);
+        const saved = contacts[peerId];
+        const existingThread = privateThreadByPeer.get(peerId);
+        if (!peer && !saved && !existingThread) continue;
+
+        const originalName =
+          peer?.displayName ||
+          saved?.originalName ||
+          existingThread?.originalTitle ||
+          saved?.nickname ||
+          saved?.phoneNumber ||
+          'Kontak SMessaging';
+        const displayName =
+          saved?.nickname?.trim() || peer?.displayName || existingThread?.title || originalName;
         const hasCustomNickname = Boolean(
-          saved?.nickname && saved.nickname !== peer.displayName
+          saved?.nickname?.trim() && saved.nickname.trim() !== originalName
         );
-        const cleanBio = sanitizeContactSubtitle(peer.bio);
+        const resolvedPhone = peer?.phoneNumber || saved?.phoneNumber || undefined;
+        const cleanBio = sanitizeContactSubtitle(peer?.bio ?? existingThread?.subtitle);
         const subtitle = hasCustomNickname
-          ? `Asli: ${peer.displayName}`
-          : peer.phoneNumber || cleanBio || (peer.isOnline ? 'Online' : 'Offline');
+          ? `Asli: ${originalName}`
+          : resolvedPhone || cleanBio || (peer?.isOnline ? 'Online' : 'Offline');
 
         list.push({
-          contactKey: peer.uid,
+          contactKey: peerId,
           displayName,
-          originalName: peer.displayName,
+          originalName,
           hasCustomNickname,
           subtitle,
-          phoneNumber: peer.phoneNumber,
-          avatarColor: peer.avatarColor,
-          photoURL: peer.photoURL,
-          isOnline: peer.isOnline,
+          phoneNumber: resolvedPhone,
+          avatarColor:
+            peer?.avatarColor ||
+            existingThread?.avatarColor ||
+            pickAvatarColor(peerId),
+          photoURL: peer?.photoURL,
+          isOnline: Boolean(peer?.isOnline ?? existingThread?.isOnline),
           existingThreadId: existingThread?.id,
           peerUser: peer,
         });
@@ -240,26 +274,26 @@ export function FeaturesHubView({
 
   const totalContactsCount = useMemo(() => {
     if (connectionMode === 'firebase') {
-      const privatePeerIds = new Set<string>();
+      const allowedPeerIds = new Set<string>();
+      for (const contactUid of Object.keys(contacts)) {
+        if (contactUid && contactUid !== profile.id) {
+          allowedPeerIds.add(contactUid);
+        }
+      }
       for (const t of threads) {
         if (t.type !== 'private') continue;
         const peerId =
           t.peerUserId ?? t.participantIds?.find((id) => id !== profile.id);
         if (peerId && peerId !== profile.id) {
-          privatePeerIds.add(peerId);
+          allowedPeerIds.add(peerId);
         }
       }
-      return directoryUsers.filter(
-        (u) =>
-          u.status === 'active' &&
-          u.uid !== profile.id &&
-          Boolean(contacts[u.uid] || privatePeerIds.has(u.uid))
-      ).length;
+      return allowedPeerIds.size;
     }
     return threads.filter(
       (t) => t.type === 'private' && (t.peerUserId ?? t.id) !== profile.id
     ).length;
-  }, [connectionMode, directoryUsers, threads, contacts, profile.id]);
+  }, [connectionMode, threads, contacts, profile.id]);
 
   const beginEditContact = (row: ResolvedContactRow) => {
     setContactError(null);
@@ -385,7 +419,7 @@ export function FeaturesHubView({
 
           <button
             type="button"
-            onClick={onOpenNewChat}
+            onClick={onOpenNewContact}
             className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full border border-[#BAE6FD] bg-[#E0F2FE]/80 px-3 text-xs font-semibold text-[#0A2540] hover:bg-[#E0F2FE]"
           >
             <UserPlus className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
@@ -426,19 +460,26 @@ export function FeaturesHubView({
                 <BookUser className="h-5 w-5" aria-hidden="true" />
               </div>
               <p className="mt-3 text-sm font-semibold text-[#0A2540]">
-                {contactSearch ? 'Kontak tidak ditemukan' : 'Belum ada kontak tersedia'}
+                {contactSearch ? 'Kontak tidak ditemukan' : 'Belum ada kontak tersimpan'}
               </p>
               <p className="mt-1 text-xs text-[#52667A]">
                 {contactSearch
                   ? 'Coba kata kunci nama atau nomor telepon lain.'
-                  : 'Tambahkan kontak atau mulai obrolan baru.'}
+                  : 'Tambahkan kontak melalui nomor telepon terdaftar di SMessaging.'}
               </p>
               <button
                 type="button"
-                onClick={contactSearch ? () => setContactSearch('') : onOpenNewChat}
-                className="mt-4 min-h-[38px] rounded-full border border-sky-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#0099E5] hover:bg-sky-50"
+                onClick={contactSearch ? () => setContactSearch('') : onOpenNewContact}
+                className="btn-sk-primary mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white"
               >
-                {contactSearch ? 'Reset Pencarian' : 'Mulai Obrolan Baru'}
+                {contactSearch ? (
+                  <span>Reset Pencarian</span>
+                ) : (
+                  <>
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Tambah Kontak</span>
+                  </>
+                )}
               </button>
             </div>
           ) : (
