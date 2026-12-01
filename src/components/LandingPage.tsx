@@ -3,8 +3,10 @@ import {
   Check,
   CheckCheck,
   Download,
+  ExternalLink,
   Globe,
   Lock,
+  Mail,
   Menu,
   SendHorizontal,
   ShieldCheck,
@@ -13,8 +15,18 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
+  SMESSAGING_ADMIN_EMAIL,
   SMESSAGING_ANDROID_APK_FILENAME,
   SMESSAGING_ANDROID_APK_URL,
+  SMESSAGING_ANDROID_RELEASE_URL,
+  SMESSAGING_LEGAL_NIB,
+  SMESSAGING_LEGAL_PSE,
+  SMESSAGING_OPERATOR_FULL,
+  SMESSAGING_PUBLIC_BETA_STATUS_EN,
+  SMESSAGING_PUBLIC_BETA_STATUS_ID,
+  SMESSAGING_SUPPORT_EMAIL,
+  SMESSAGING_WEB_APP_URL,
+  SMESSAGING_WEBSITE_URL,
 } from '../config/appLinks';
 import {
   LEGAL_DOCUMENTS,
@@ -27,6 +39,7 @@ import {
 import { BrandMark, BrandWordmark } from './BrandLogo';
 import { LegalDocumentPage } from './LegalDocumentView';
 import { type LandingSectionId, SiteFooter } from './SiteFooter';
+import { SocialLinksBar } from './SocialLinksBar';
 
 interface LandingPageProps {
   onEnterWebApp: () => void;
@@ -124,6 +137,8 @@ const LANDING_COPY: Record<
       description: string;
       ctaWeb: string;
       ctaAndroid: string;
+      directWebLinkLabel: string;
+      releaseLinkLabel: string;
       metaSummary: string;
     };
     demo: {
@@ -213,12 +228,39 @@ const LANDING_COPY: Record<
       androidTitle: string;
       androidDescBefore: string;
       androidDescAfter: string;
+      androidDownloadBtn: string;
+      androidReleaseLink: string;
       androidCta: string;
       webBadge: string;
       webTitle: string;
       webDescBefore: string;
       webDescAfter: string;
       webCta: string;
+      webExternalLink: string;
+    };
+    communitySection: {
+      eyebrow: string;
+      title: string;
+      betaNoteBefore: string;
+      betaNoteStrong: string;
+      betaNoteMiddle: string;
+      betaNoteAfter: string;
+      identityTitle: string;
+      labelProduct: string;
+      labelStatus: string;
+      statusValue: string;
+      labelOperator: string;
+      labelLegality: string;
+      legalityValue: string;
+      ctaOpenWebBeta: string;
+      ctaDownloadBetaRelease: string;
+      ctaDirectApk: string;
+      supportTitle: string;
+      supportDesc: string;
+      supportBugLabel: string;
+      supportAdminLabel: string;
+      socialTitle: string;
+      socialSubtitle: string;
     };
     modals: {
       closeLabel: string;
@@ -233,6 +275,7 @@ const LANDING_COPY: Record<
       apkGuideTitle: string;
       apkStep1: string;
       apkStep2: string;
+      apkReleaseLink: string;
       apkUseWeb: string;
       close: string;
       helpTitle: string;
@@ -240,6 +283,7 @@ const LANDING_COPY: Record<
       helpP2Before: string;
       helpP2Highlight: string;
       helpP2After: string;
+      helpBetaContactLabel: string;
       helpOpenWeb: string;
       helpAck: string;
     };
@@ -260,15 +304,16 @@ const LANDING_COPY: Record<
       closeMenu: 'Tutup Menu',
     },
     hero: {
-      eyebrow: 'SMessaging · Global Connection',
+      eyebrow: `SMessaging — Global Connection · ${SMESSAGING_PUBLIC_BETA_STATUS_ID}`,
       titlePrefix: 'Kirim pesan secara privat, cepat, dan ',
       titleHighlight: 'terhubung global.',
       description:
         'Aplikasi komunikasi real-time untuk obrolan individu, koordinasi grup tim, pengelolaan kontak pribadi, serta panggilan suara dan video HD di Android maupun peramban Web.',
-      ctaWeb: 'Masuk via Web App',
-      ctaAndroid: 'Unduh untuk Android',
-      metaSummary:
-        'Akun Terverifikasi Admin · Panggilan Suara & Video HD · Sinkronisasi Web & Android',
+      ctaWeb: 'Buka Web App (Beta)',
+      ctaAndroid: 'Unduh APK Android v1.0.0 (Beta)',
+      directWebLinkLabel: 'Akses langsung app.smessaging.web.id',
+      releaseLinkLabel: 'Halaman Rilis GitHub v1.0.0 (Beta)',
+      metaSummary: `${SMESSAGING_OPERATOR_FULL} · NIB ${SMESSAGING_LEGAL_NIB} · PSE ${SMESSAGING_LEGAL_PSE}`,
     },
     demo: {
       groupTitle: 'Grup Koordinasi Global',
@@ -360,47 +405,79 @@ const LANDING_COPY: Record<
         ' sesuai kebutuhan Anda tanpa mengubah profil asli lawan bicara, hapus kontak dari daftar kapan saja, serta kelola nama dan anggota grup dengan kontrol akses aman.',
     },
     devicesSection: {
-      eyebrow: '05. Penggunaan di Perangkat',
+      eyebrow: '05. Akses & Unduhan Public Beta',
       title: 'Gunakan SMessaging di Perangkat Anda',
       subtitle:
-        'Pilih platform Android maupun Browser Web sesuai kebutuhan aktivitas harian Anda.',
-      androidBadge: 'Aplikasi Android',
+        'Pilih aplikasi Android v1.0.0 (Beta) maupun Web App Beta sesuai kebutuhan aktivitas harian Anda.',
+      androidBadge: 'Public Beta · Android APK',
       androidTitle: 'SMessaging untuk Android',
       androidDescBefore: 'Aplikasi ringan dan responsif dengan ID paket ',
       androidDescAfter:
         '. Dilengkapi notifikasi pesan & panggilan instan serta koneksi HTTPS aman.',
-      androidCta: 'Unduh APK & Lihat Panduan',
-      webBadge: 'Akses Peramban Web',
+      androidDownloadBtn: 'Unduh APK Android v1.0.0 (Beta)',
+      androidReleaseLink: 'Lihat Rilis Resmi GitHub v1.0.0 (Beta)',
+      androidCta: 'Panduan Instalasi APK',
+      webBadge: 'Web App (Beta)',
       webTitle: 'SMessaging Web',
       webDescBefore: 'Akses langsung dari peramban desktop maupun ponsel melalui ',
       webDescAfter: ' tanpa perlu instalasi tambahan.',
-      webCta: 'Buka SMessaging Web',
+      webCta: 'Masuk Web App Sekarang',
+      webExternalLink: 'Buka Web App (Beta) di Tab Baru',
+    },
+    communitySection: {
+      eyebrow: '06. Portal Resmi & Dukungan Penguji',
+      title: 'Identitas Resmi, Komunitas & Layanan Public Beta',
+      betaNoteBefore: 'Aplikasi saat ini berada pada tahap ',
+      betaNoteStrong: SMESSAGING_PUBLIC_BETA_STATUS_ID,
+      betaNoteMiddle:
+        ' dan pengguna dapat mengirimkan masukan, saran fitur, atau laporan bug langsung ke ',
+      betaNoteAfter: '.',
+      identityTitle: 'Identitas, Status & Legalitas Resmi',
+      labelProduct: 'Nama Produk',
+      labelStatus: 'Status Rilis',
+      statusValue: SMESSAGING_PUBLIC_BETA_STATUS_ID,
+      labelOperator: 'Pengelola Resmi',
+      labelLegality: 'Legalitas Terdaftar',
+      legalityValue: `NIB ${SMESSAGING_LEGAL_NIB} | Terdaftar PSE Lingkup Privat: ${SMESSAGING_LEGAL_PSE}`,
+      ctaOpenWebBeta: 'Buka Web App (Beta)',
+      ctaDownloadBetaRelease: 'Unduh APK Android v1.0.0 (Beta)',
+      ctaDirectApk: `Unduh Langsung Berkas ${SMESSAGING_ANDROID_APK_FILENAME}`,
+      supportTitle: 'Kontak & Dukungan Penguji (Beta Support)',
+      supportDesc:
+        'Menemukan kendala teknis, bug tampilan, atau membutuhkan verifikasi akun selama masa Pengujian Publik? Hubungi tim resmi kami melalui email berikut.',
+      supportBugLabel: 'Email Bantuan & Laporan Bug',
+      supportAdminLabel: 'Email Administrasi',
+      socialTitle: 'Media Sosial & Kanal Resmi',
+      socialSubtitle:
+        'Ikuti pembaruan resmi, panduan penggunaan, dan catatan rilis terbaru SMessaging — Global Connection.',
     },
     modals: {
       closeLabel: 'Tutup',
-      webTitle: 'Masuk ke SMessaging Web',
+      webTitle: 'Masuk ke SMessaging Web (Beta)',
       webDescBefore: 'Anda akan masuk ke aplikasi web resmi ',
       webDescAfter:
         '. Masuk menggunakan email dan kata sandi atau daftar sebagai anggota baru.',
       httpsSafe: 'HTTPS Aman',
       webContinue: 'Lanjutkan ke Web App',
       cancel: 'Batal',
-      apkTitle: 'Unduh SMessaging Android',
-      apkMeta: 'ID Paket: com.samuderakepri.messaging · v1.0.0 (Build 1)',
+      apkTitle: 'Unduh SMessaging Android (Beta)',
+      apkMeta: 'ID Paket: com.samuderakepri.messaging · v1.0.0-beta (Build 1)',
       apkGuideTitle: 'Panduan Instalasi Cepat:',
       apkStep1:
-        '1. Unduh aplikasi resmi SMessaging dari portal distribusi resmi kami.',
+        '1. Unduh berkas APK resmi SMessaging v1.0.0 (Beta) melalui tombol unduh langsung atau halaman GitHub Release.',
       apkStep2:
         '2. Masuk dengan akun terdaftar Anda untuk langsung tersinkronisasi dengan versi Web.',
+      apkReleaseLink: 'Buka Halaman GitHub Release v1.0.0',
       apkUseWeb: 'Gunakan Versi Web Sekarang',
       close: 'Tutup',
-      helpTitle: 'Pusat Bantuan SMessaging',
+      helpTitle: 'Pusat Bantuan & Dukungan Beta',
       helpP1:
-        'Butuh bantuan terkait pendaftaran akun, persetujuan akses Admin, panggilan suara/video, atau penggunaan aplikasi Android?',
+        'Aplikasi saat ini berada pada tahap Public Beta (v1.0.0-beta Build 1). Pengguna dapat mengirimkan masukan, laporan bug, atau pertanyaan pendaftaran langsung ke tim dukungan resmi.',
       helpP2Before:
-        'Masuk ke aplikasi SMessaging Web atau Android, lalu buka menu ',
+        'Setelah masuk ke aplikasi Web atau Android, Anda juga dapat membuka menu ',
       helpP2Highlight: 'Profil & Pengaturan → Bantuan & Masukan',
-      helpP2After: ' untuk panduan lengkap dan formulir pelaporan kendala.',
+      helpP2After: ' untuk panduan penggunaan dan pelaporan kendala.',
+      helpBetaContactLabel: 'Kontak Resmi Beta Support & Administrasi:',
       helpOpenWeb: 'Buka Aplikasi Web',
       helpAck: 'Mengerti',
     },
@@ -420,15 +497,16 @@ const LANDING_COPY: Record<
       closeMenu: 'Close Menu',
     },
     hero: {
-      eyebrow: 'SMessaging · Global Connection',
+      eyebrow: `SMessaging — Global Connection · ${SMESSAGING_PUBLIC_BETA_STATUS_EN}`,
       titlePrefix: 'Message privately, fast, and ',
       titleHighlight: 'connected globally.',
       description:
         'Real-time communication app for direct chats, team group coordination, personal contact management, and HD voice & video calls on Android and Web browsers.',
-      ctaWeb: 'Launch Web App',
-      ctaAndroid: 'Download for Android',
-      metaSummary:
-        'Admin-Verified Accounts · HD Voice & Video Calls · Web & Android Sync',
+      ctaWeb: 'Open Web App (Beta)',
+      ctaAndroid: 'Download Android APK v1.0.0 (Beta)',
+      directWebLinkLabel: 'Direct URL: app.smessaging.web.id',
+      releaseLinkLabel: 'GitHub Release v1.0.0 (Beta)',
+      metaSummary: `${SMESSAGING_OPERATOR_FULL} · NIB ${SMESSAGING_LEGAL_NIB} · PSE ${SMESSAGING_LEGAL_PSE}`,
     },
     demo: {
       groupTitle: 'Global Coordination Group',
@@ -520,47 +598,79 @@ const LANDING_COPY: Record<
         ' for your own view without altering the other person’s original profile, remove contacts anytime, and manage group names and members with secure access controls.',
     },
     devicesSection: {
-      eyebrow: '05. Use on Your Devices',
+      eyebrow: '05. Public Beta Access & Downloads',
       title: 'Use SMessaging on Your Devices',
       subtitle:
-        'Choose Android or Web Browser to fit your daily communication workflow.',
-      androidBadge: 'Android App',
+        'Choose Android v1.0.0 (Beta) or Web App Beta to match your daily communication workflow.',
+      androidBadge: 'Public Beta · Android APK',
       androidTitle: 'SMessaging for Android',
       androidDescBefore: 'Lightweight, responsive app with package ID ',
       androidDescAfter:
         '. Includes instant message & call notifications and secure HTTPS connectivity.',
-      androidCta: 'Download APK & View Guide',
-      webBadge: 'Web Browser Access',
+      androidDownloadBtn: 'Download Android APK v1.0.0 (Beta)',
+      androidReleaseLink: 'View GitHub Release v1.0.0 (Beta)',
+      androidCta: 'APK Installation Guide',
+      webBadge: 'Web App (Beta)',
       webTitle: 'SMessaging Web',
       webDescBefore: 'Access directly from desktop or mobile browsers at ',
       webDescAfter: ' with no additional installation needed.',
-      webCta: 'Open SMessaging Web',
+      webCta: 'Launch Web App Now',
+      webExternalLink: 'Open Web App (Beta) in New Tab',
+    },
+    communitySection: {
+      eyebrow: '06. Official Portal & Tester Support',
+      title: 'Official Identity, Community & Public Beta Support',
+      betaNoteBefore: 'This application is currently in ',
+      betaNoteStrong: SMESSAGING_PUBLIC_BETA_STATUS_EN,
+      betaNoteMiddle:
+        ' and users can send feedback, suggestions, or bug reports directly to ',
+      betaNoteAfter: '.',
+      identityTitle: 'Official Identity, Status & Licensing',
+      labelProduct: 'Product Name',
+      labelStatus: 'Release Status',
+      statusValue: SMESSAGING_PUBLIC_BETA_STATUS_EN,
+      labelOperator: 'Official Operator',
+      labelLegality: 'Legal Registration',
+      legalityValue: `NIB ${SMESSAGING_LEGAL_NIB} | Private PSE Registered: ${SMESSAGING_LEGAL_PSE}`,
+      ctaOpenWebBeta: 'Open Web App (Beta)',
+      ctaDownloadBetaRelease: 'Download Android APK v1.0.0 (Beta)',
+      ctaDirectApk: `Direct Download ${SMESSAGING_ANDROID_APK_FILENAME}`,
+      supportTitle: 'Tester Support & Contacts (Beta Support)',
+      supportDesc:
+        'Encountered a technical issue, UI bug, or need account assistance during Public Beta? Reach our official team via email below.',
+      supportBugLabel: 'Support & Bug Reports Email',
+      supportAdminLabel: 'Administration Email',
+      socialTitle: 'Official Social Media & Channels',
+      socialSubtitle:
+        'Follow official updates, usage guides, and release announcements for SMessaging — Global Connection.',
     },
     modals: {
       closeLabel: 'Close',
-      webTitle: 'Sign In to SMessaging Web',
+      webTitle: 'Sign In to SMessaging Web (Beta)',
       webDescBefore: 'You are about to open the official ',
       webDescAfter:
         ' web application. Sign in with your email and password or register as a new member.',
       httpsSafe: 'Secure HTTPS',
       webContinue: 'Continue to Web App',
       cancel: 'Cancel',
-      apkTitle: 'Download SMessaging Android',
-      apkMeta: 'Package ID: com.samuderakepri.messaging · v1.0.0 (Build 1)',
+      apkTitle: 'Download SMessaging Android (Beta)',
+      apkMeta: 'Package ID: com.samuderakepri.messaging · v1.0.0-beta (Build 1)',
       apkGuideTitle: 'Quick Installation Guide:',
       apkStep1:
-        '1. Download the official SMessaging app from our official distribution portal.',
+        '1. Download the official SMessaging v1.0.0 (Beta) APK via direct download or the GitHub Release page.',
       apkStep2:
         '2. Sign in with your registered account to sync instantly with the Web app.',
+      apkReleaseLink: 'Open GitHub Release v1.0.0 Page',
       apkUseWeb: 'Use Web Version Now',
       close: 'Close',
-      helpTitle: 'SMessaging Help Center',
+      helpTitle: 'SMessaging Help & Beta Support',
       helpP1:
-        'Need help with account registration, Admin approval, voice/video calls, or using the Android app?',
+        'SMessaging is currently in Public Beta (v1.0.0-beta Build 1). Users can send feedback, bug reports, or registration inquiries directly to our official support team.',
       helpP2Before:
-        'Sign in to SMessaging Web or Android, then open ',
+        'Once signed in to SMessaging Web or Android, you can also open ',
       helpP2Highlight: 'Profile & Settings → Help & Feedback',
-      helpP2After: ' for full guides and the issue reporting form.',
+      helpP2After: ' for user guides and the issue reporting form.',
+      helpBetaContactLabel: 'Official Beta Support & Administration Contacts:',
       helpOpenWeb: 'Open Web App',
       helpAck: 'Got It',
     },
@@ -969,7 +1079,7 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                   {copy.hero.description}
                 </p>
 
-                <div className="flex flex-col items-stretch gap-3.5 pt-2 sm:flex-row sm:items-center">
+                <div className="flex flex-col items-stretch gap-3.5 pt-2 sm:flex-row sm:flex-wrap sm:items-center">
                   <button
                     type="button"
                     onClick={onEnterWebApp}
@@ -994,7 +1104,31 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                   </a>
                 </div>
 
-                <p className="pt-2 text-xs font-medium text-[#52667A] sm:text-sm">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs font-semibold text-[#0088CC]">
+                  <a
+                    href={SMESSAGING_WEB_APP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 hover:underline"
+                  >
+                    <span>{copy.hero.directWebLinkLabel}</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                  <span aria-hidden="true" className="text-sky-300">
+                    ·
+                  </span>
+                  <a
+                    href={SMESSAGING_ANDROID_RELEASE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 hover:underline"
+                  >
+                    <span>{copy.hero.releaseLinkLabel}</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+
+                <p className="pt-1 text-xs font-medium text-[#52667A] sm:text-sm">
                   {copy.hero.metaSummary}
                 </p>
               </div>
@@ -1630,12 +1764,17 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                     rel="noopener noreferrer"
                     className="btn-sk-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)] sm:text-base"
                   >
-                    <span>
-                      {language === 'en'
-                        ? 'Download Android APK (v1.0.0)'
-                        : 'Unduh APK Android (v1.0.0)'}
-                    </span>
+                    <span>{copy.devicesSection.androidDownloadBtn}</span>
                     <Download className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                  <a
+                    href={SMESSAGING_ANDROID_RELEASE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-sky-200 bg-[#F4FAFF] px-5 py-2.5 text-xs font-semibold text-[#0A2540] transition-colors hover:border-[#00B4F0] hover:bg-sky-50 sm:text-sm"
+                  >
+                    <span>{copy.devicesSection.androidReleaseLink}</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-[#0088CC]" aria-hidden="true" />
                   </a>
                   <button
                     type="button"
@@ -1664,29 +1803,29 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                   <p className="mb-3 text-sm leading-relaxed text-[#52667A]">
                     {copy.devicesSection.webDescBefore}
                     <a
-                      href="https://app.smessaging.web.id"
+                      href={SMESSAGING_WEB_APP_URL}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="rounded bg-[#F4FAFF] px-2 py-0.5 font-mono text-xs text-[#0099E5] hover:underline"
                     >
-                      https://app.smessaging.web.id
+                      {SMESSAGING_WEB_APP_URL}
                     </a>
                     {copy.devicesSection.webDescAfter}
                   </p>
                   <p className="mb-4 text-xs text-[#52667A]">
                     {language === 'en' ? 'Official portal: ' : 'Portal resmi: '}
                     <a
-                      href="https://smessaging.web.id"
+                      href={SMESSAGING_WEBSITE_URL}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="font-mono font-semibold text-[#0A2540] hover:text-[#0099E5] hover:underline"
                     >
-                      https://smessaging.web.id
+                      {SMESSAGING_WEBSITE_URL}
                     </a>
                   </p>
                 </div>
 
-                <div className="pt-4">
+                <div className="space-y-2.5 pt-4">
                   <button
                     type="button"
                     onClick={onEnterWebApp}
@@ -1698,8 +1837,185 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                       aria-hidden="true"
                     />
                   </button>
+                  <a
+                    href={SMESSAGING_WEB_APP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-sky-200 bg-[#F4FAFF] px-5 py-2.5 text-xs font-semibold text-[#0A2540] transition-colors hover:border-[#00B4F0] hover:bg-sky-50 sm:text-sm"
+                  >
+                    <span>{copy.devicesSection.webExternalLink}</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-[#0088CC]" aria-hidden="true" />
+                  </a>
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Bagian Tautan Resmi, Komunitas & Dukungan Penguji Public Beta */}
+        <section
+          id="komunitas"
+          className="border-t border-sky-100/90 bg-white/80 px-4 py-16 sm:px-6 sm:py-24 lg:px-8"
+        >
+          <div className="mx-auto max-w-6xl space-y-8">
+            <div className="mx-auto max-w-3xl text-center">
+              <p className="mb-2 text-xs font-bold tracking-wide text-[#0088CC]">
+                {copy.communitySection.eyebrow}
+              </p>
+              <h2 className="font-display text-3xl font-extrabold text-balance text-[#0A2540] sm:text-4xl">
+                {copy.communitySection.title}
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#52667A] sm:text-base">
+                {copy.communitySection.betaNoteBefore}
+                <strong className="text-[#0A2540]">
+                  {copy.communitySection.betaNoteStrong}
+                </strong>
+                {copy.communitySection.betaNoteMiddle}
+                <a
+                  href={`mailto:${SMESSAGING_SUPPORT_EMAIL}`}
+                  className="font-semibold text-[#0088CC] underline decoration-sky-300 underline-offset-2 hover:text-[#0A2540]"
+                >
+                  {SMESSAGING_SUPPORT_EMAIL}
+                </a>
+                {copy.communitySection.betaNoteAfter}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+              {/* Identitas, Status, Legalitas & Akses Utama */}
+              <div className="flex flex-col justify-between rounded-3xl border border-sky-100 bg-white p-6 shadow-[0_14px_40px_-12px_rgba(10,37,64,0.06)] sm:p-8 lg:col-span-7">
+                <div>
+                  <h3 className="font-display text-xl font-bold text-[#0A2540] sm:text-2xl">
+                    {copy.communitySection.identityTitle}
+                  </h3>
+
+                  <dl className="mt-5 divide-y divide-sky-100 text-sm">
+                    <div className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4">
+                      <dt className="font-medium text-[#52667A]">
+                        {copy.communitySection.labelProduct}
+                      </dt>
+                      <dd className="font-bold text-[#0A2540] sm:col-span-2">
+                        SMessaging — Global Connection
+                      </dd>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4">
+                      <dt className="font-medium text-[#52667A]">
+                        {copy.communitySection.labelStatus}
+                      </dt>
+                      <dd className="font-semibold text-[#0088CC] sm:col-span-2">
+                        {copy.communitySection.statusValue}
+                      </dd>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4">
+                      <dt className="font-medium text-[#52667A]">
+                        {copy.communitySection.labelOperator}
+                      </dt>
+                      <dd className="font-semibold text-[#0A2540] sm:col-span-2">
+                        {SMESSAGING_OPERATOR_FULL}
+                      </dd>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4">
+                      <dt className="font-medium text-[#52667A]">
+                        {copy.communitySection.labelLegality}
+                      </dt>
+                      <dd className="font-mono text-xs leading-relaxed font-semibold text-[#0A2540] sm:col-span-2 sm:text-[13px]">
+                        {copy.communitySection.legalityValue}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="mt-6 space-y-3 border-t border-sky-100 pt-5">
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <a
+                      href={SMESSAGING_WEB_APP_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-sk-primary flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white whitespace-nowrap shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)]"
+                    >
+                      <span>{copy.communitySection.ctaOpenWebBeta}</span>
+                      <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </a>
+                    <a
+                      href={SMESSAGING_ANDROID_RELEASE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full border border-[#0A2540]/20 bg-[#F4FAFF] px-5 py-3 text-sm font-semibold text-[#0A2540] whitespace-nowrap transition-colors hover:border-[#00B4F0] hover:bg-sky-50"
+                    >
+                      <Download className="h-4 w-4 shrink-0 text-[#0088CC]" aria-hidden="true" />
+                      <span>{copy.communitySection.ctaDownloadBetaRelease}</span>
+                    </a>
+                  </div>
+                  <div className="text-center sm:text-left">
+                    <a
+                      href={SMESSAGING_ANDROID_APK_URL}
+                      download={SMESSAGING_ANDROID_APK_FILENAME}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0088CC] hover:underline"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{copy.communitySection.ctaDirectApk}</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              {/* Kontak & Dukungan Penguji (Beta Support) */}
+              <div className="flex flex-col justify-between rounded-3xl border border-sky-400/20 bg-[#071D36] p-6 text-white shadow-xl sm:p-8 lg:col-span-5">
+                <div className="space-y-4">
+                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[#00D2FF]/35 bg-[#0D2B4E] text-[#00D2FF]">
+                    <Mail className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <h3 className="font-display text-xl font-bold text-white sm:text-2xl">
+                    {copy.communitySection.supportTitle}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-sky-100/85">
+                    {copy.communitySection.supportDesc}
+                  </p>
+                </div>
+
+                <div className="mt-6 space-y-3">
+                  <a
+                    href={`mailto:${SMESSAGING_SUPPORT_EMAIL}`}
+                    className="block rounded-2xl border border-sky-400/20 bg-[#0D2B4E] p-4 transition-colors hover:border-[#00D2FF]"
+                  >
+                    <span className="block text-xs font-medium text-sky-300">
+                      {copy.communitySection.supportBugLabel}
+                    </span>
+                    <span className="mt-1 block break-all font-mono text-sm font-bold text-white">
+                      {SMESSAGING_SUPPORT_EMAIL}
+                    </span>
+                  </a>
+
+                  <a
+                    href={`mailto:${SMESSAGING_ADMIN_EMAIL}`}
+                    className="block rounded-2xl border border-sky-400/20 bg-[#0D2B4E] p-4 transition-colors hover:border-[#00D2FF]"
+                  >
+                    <span className="block text-xs font-medium text-sky-300">
+                      {copy.communitySection.supportAdminLabel}
+                    </span>
+                    <span className="mt-1 block break-all font-mono text-sm font-bold text-white">
+                      {SMESSAGING_ADMIN_EMAIL}
+                    </span>
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            {/* Media Sosial & Kanal Resmi */}
+            <div className="rounded-3xl border border-sky-100 bg-white p-6 shadow-[0_14px_40px_-12px_rgba(10,37,64,0.06)] sm:p-8">
+              <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+                <div>
+                  <h3 className="font-display text-lg font-bold text-[#0A2540] sm:text-xl">
+                    {copy.communitySection.socialTitle}
+                  </h3>
+                  <p className="mt-1 text-xs text-[#52667A] sm:text-sm">
+                    {copy.communitySection.socialSubtitle}
+                  </p>
+                </div>
+              </div>
+              <SocialLinksBar language={language} variant="cards" />
             </div>
           </div>
         </section>
@@ -1848,6 +2164,15 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                       : `Unduh ${SMESSAGING_ANDROID_APK_FILENAME}`}
                   </span>
                 </a>
+                <a
+                  href={SMESSAGING_ANDROID_RELEASE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-sky-200 bg-[#F4FAFF] px-5 py-2.5 text-xs font-semibold text-[#0A2540] hover:bg-sky-50"
+                >
+                  <span>{copy.modals.apkReleaseLink}</span>
+                  <ExternalLink className="h-3.5 w-3.5 text-[#0088CC]" aria-hidden="true" />
+                </a>
                 <div className="flex flex-col gap-2.5 sm:flex-row">
                   <button
                     type="button"
@@ -1894,7 +2219,7 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
               <h3 className="font-display mb-3 text-xl font-bold text-[#0A2540]">
                 {copy.modals.helpTitle}
               </h3>
-              <div className="mb-6 space-y-2.5 text-sm leading-relaxed text-[#52667A]">
+              <div className="mb-5 space-y-2.5 text-sm leading-relaxed text-[#52667A]">
                 <p>{copy.modals.helpP1}</p>
                 <p>
                   {copy.modals.helpP2Before}
@@ -1902,6 +2227,27 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                     {copy.modals.helpP2Highlight}
                   </strong>
                   {copy.modals.helpP2After}
+                </p>
+              </div>
+              <div className="mb-6 space-y-1.5 rounded-2xl border border-sky-200/80 bg-[#F4FAFF] p-3.5 text-xs">
+                <p className="font-semibold text-[#0A2540]">
+                  {copy.modals.helpBetaContactLabel}
+                </p>
+                <p>
+                  <a
+                    href={`mailto:${SMESSAGING_SUPPORT_EMAIL}`}
+                    className="font-mono font-semibold text-[#0088CC] hover:underline"
+                  >
+                    {SMESSAGING_SUPPORT_EMAIL}
+                  </a>
+                </p>
+                <p>
+                  <a
+                    href={`mailto:${SMESSAGING_ADMIN_EMAIL}`}
+                    className="font-mono font-semibold text-[#0A2540] hover:text-[#0088CC] hover:underline"
+                  >
+                    {SMESSAGING_ADMIN_EMAIL}
+                  </a>
                 </p>
               </div>
               <div className="flex flex-col gap-2.5 sm:flex-row">

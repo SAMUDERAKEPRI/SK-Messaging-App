@@ -1,12 +1,26 @@
 import { Download, Globe } from 'lucide-react';
 import {
+  SMESSAGING_ADMIN_EMAIL,
   SMESSAGING_ANDROID_APK_FILENAME,
   SMESSAGING_ANDROID_APK_URL,
+  SMESSAGING_ANDROID_RELEASE_URL,
+  SMESSAGING_LEGAL_NIB,
+  SMESSAGING_LEGAL_PSE,
+  SMESSAGING_OPERATOR_FULL,
+  SMESSAGING_PUBLIC_BETA_STATUS_EN,
+  SMESSAGING_PUBLIC_BETA_STATUS_ID,
+  SMESSAGING_SUPPORT_EMAIL,
+  SMESSAGING_WEB_APP_URL,
 } from '../config/appLinks';
 import type { LegalDocumentType, PublicLanguage } from '../data/legalDocuments';
 import { BrandMark, BrandWordmark } from './BrandLogo';
+import { SocialLinksBar } from './SocialLinksBar';
 
-export type LandingSectionId = 'fitur' | 'keamanan' | 'perangkat';
+export type LandingSectionId =
+  | 'fitur'
+  | 'keamanan'
+  | 'perangkat'
+  | 'komunitas';
 
 interface SiteFooterProps {
   language: PublicLanguage;
@@ -24,18 +38,28 @@ const FOOTER_COPY: Record<
   {
     descriptionBeforeBrand: string;
     descriptionAfterBrand: string;
+    statusLabel: string;
+    betaNoticeBefore: string;
+    betaNoticeAfter: string;
+    socialHeading: string;
     downloadApp: string;
     colProduct: string;
     linkFeatures: string;
     linkSecurity: string;
     linkAndroid: string;
+    linkRelease: string;
     linkWeb: string;
+    linkWebExternal: string;
     colSupport: string;
     linkDevices: string;
+    linkCommunity: string;
     linkHelp: string;
+    supportEmailLabel: string;
+    adminEmailLabel: string;
     colLegal: string;
     linkPrivacy: string;
     linkTerms: string;
+    legalRegisteredLabel: string;
     copyright: string;
     versionText: string;
     languageLabel: string;
@@ -43,42 +67,62 @@ const FOOTER_COPY: Record<
 > = {
   id: {
     descriptionBeforeBrand: 'Platform komunikasi real-time ',
-    descriptionAfterBrand:
-      ' oleh PT Media Samudera Kepri untuk menghubungkan tim, komunitas, dan keluarga secara cepat, aman, dan andal.',
-    downloadApp: 'Unduh Aplikasi',
-    colProduct: 'Produk',
+    descriptionAfterBrand: ` yang dikelola resmi oleh ${SMESSAGING_OPERATOR_FULL} untuk menghubungkan tim, komunitas, dan keluarga secara cepat, aman, dan andal.`,
+    statusLabel: `Status: ${SMESSAGING_PUBLIC_BETA_STATUS_ID}`,
+    betaNoticeBefore:
+      'Aplikasi saat ini berada pada tahap Public Beta. Kirimkan masukan atau laporan bug langsung ke ',
+    betaNoticeAfter: '.',
+    socialHeading: 'Kanal & Media Sosial Resmi',
+    downloadApp: 'Unduh APK Android v1.0.0 (Beta)',
+    colProduct: 'Produk & Akses',
     linkFeatures: 'Fitur Utama',
     linkSecurity: 'Keamanan Akun',
-    linkAndroid: 'SMessaging untuk Android',
-    linkWeb: 'SMessaging Web',
-    colSupport: 'Dukungan',
+    linkAndroid: 'Unduh APK Android (v1.0.0)',
+    linkRelease: 'Rilis GitHub v1.0.0 (Beta)',
+    linkWeb: 'Masuk SMessaging Web',
+    linkWebExternal: 'Buka Web App (Beta)',
+    colSupport: 'Dukungan Beta',
     linkDevices: 'Perangkat Didukung',
+    linkCommunity: 'Komunitas & Tautan Resmi',
     linkHelp: 'Pusat Bantuan',
+    supportEmailLabel: 'Bantuan & Bug:',
+    adminEmailLabel: 'Administrasi:',
     colLegal: 'Legal & Privasi',
     linkPrivacy: 'Kebijakan Privasi',
     linkTerms: 'Ketentuan Layanan',
-    copyright: '© 2026 SMessaging — Global Connection · PT Media Samudera Kepri',
-    versionText: 'Versi 1.0.0 (Build 1)',
+    legalRegisteredLabel: `NIB ${SMESSAGING_LEGAL_NIB} · Terdaftar PSE Lingkup Privat: ${SMESSAGING_LEGAL_PSE}`,
+    copyright: `© 2026 SMessaging — Global Connection · ${SMESSAGING_OPERATOR_FULL}`,
+    versionText: 'v1.0.0-beta (Build 1)',
     languageLabel: 'Pilih bahasa halaman',
   },
   en: {
     descriptionBeforeBrand: 'Real-time communication platform ',
-    descriptionAfterBrand:
-      ' by PT Media Samudera Kepri connecting teams, communities, and families fast, securely, and reliably.',
-    downloadApp: 'Download App',
-    colProduct: 'Product',
+    descriptionAfterBrand: ` officially operated by ${SMESSAGING_OPERATOR_FULL} connecting teams, communities, and families fast, securely, and reliably.`,
+    statusLabel: `Status: ${SMESSAGING_PUBLIC_BETA_STATUS_EN}`,
+    betaNoticeBefore:
+      'The application is currently in Public Beta. Send feedback or bug reports directly to ',
+    betaNoticeAfter: '.',
+    socialHeading: 'Official Channels & Social Media',
+    downloadApp: 'Download Android APK v1.0.0 (Beta)',
+    colProduct: 'Product & Access',
     linkFeatures: 'Key Features',
     linkSecurity: 'Account Security',
-    linkAndroid: 'SMessaging for Android',
-    linkWeb: 'SMessaging Web',
-    colSupport: 'Support',
+    linkAndroid: 'Download Android APK (v1.0.0)',
+    linkRelease: 'GitHub Release v1.0.0 (Beta)',
+    linkWeb: 'Launch SMessaging Web',
+    linkWebExternal: 'Open Web App (Beta)',
+    colSupport: 'Beta Support',
     linkDevices: 'Supported Devices',
+    linkCommunity: 'Community & Official Links',
     linkHelp: 'Help Center',
+    supportEmailLabel: 'Support & Bugs:',
+    adminEmailLabel: 'Administration:',
     colLegal: 'Legal & Privacy',
     linkPrivacy: 'Privacy Policy',
     linkTerms: 'Terms of Service',
-    copyright: '© 2026 SMessaging — Global Connection · PT Media Samudera Kepri',
-    versionText: 'Version 1.0.0 (Build 1)',
+    legalRegisteredLabel: `NIB ${SMESSAGING_LEGAL_NIB} · Private PSE Registered: ${SMESSAGING_LEGAL_PSE}`,
+    copyright: `© 2026 SMessaging — Global Connection · ${SMESSAGING_OPERATOR_FULL}`,
+    versionText: 'v1.0.0-beta (Build 1)',
     languageLabel: 'Select page language',
   },
 };
@@ -101,7 +145,7 @@ export function SiteFooter({
     >
       <div className="mx-auto max-w-7xl">
         <div className="grid grid-cols-1 gap-10 border-b border-white/10 pb-12 sm:grid-cols-2 lg:grid-cols-12">
-          {/* Identitas Brand */}
+          {/* Identitas Brand & Kanal Resmi */}
           <div className="space-y-5 sm:col-span-2 lg:col-span-4">
             <button
               type="button"
@@ -109,7 +153,7 @@ export function SiteFooter({
               className="inline-flex items-center gap-3 text-left focus:outline-none"
             >
               <BrandMark size="lg" className="ring-white/20" />
-              <BrandWordmark size="lg" inverted showTagline />
+              <BrandWordmark size="lg" inverted showTagline showBetaBadge />
             </button>
 
             <p className="max-w-sm text-sm leading-relaxed text-sky-200/80">
@@ -119,6 +163,27 @@ export function SiteFooter({
               </strong>
               {copy.descriptionAfterBrand}
             </p>
+
+            <div className="space-y-1.5 text-xs leading-relaxed text-sky-200/85">
+              <p className="font-semibold text-[#00D2FF]">{copy.statusLabel}</p>
+              <p>
+                {copy.betaNoticeBefore}
+                <a
+                  href={`mailto:${SMESSAGING_SUPPORT_EMAIL}`}
+                  className="font-semibold text-white underline decoration-sky-400/60 underline-offset-2 transition-colors hover:text-[#00D2FF]"
+                >
+                  {SMESSAGING_SUPPORT_EMAIL}
+                </a>
+                {copy.betaNoticeAfter}
+              </p>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <p className="text-xs font-bold tracking-wide text-sky-300">
+                {copy.socialHeading}
+              </p>
+              <SocialLinksBar language={language} variant="footer" />
+            </div>
 
             <div>
               <a
@@ -134,7 +199,7 @@ export function SiteFooter({
             </div>
           </div>
 
-          {/* Kolom Produk */}
+          {/* Kolom Produk & Akses */}
           <div className="space-y-3 lg:col-span-3">
             <h4 className="text-xs font-bold tracking-wide text-sky-300">
               {copy.colProduct}
@@ -144,7 +209,7 @@ export function SiteFooter({
                 <button
                   type="button"
                   onClick={() => onNavigateSection('fitur')}
-                  className="block w-full text-left whitespace-nowrap transition-colors hover:text-[#00D2FF]"
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
                 >
                   {copy.linkFeatures}
                 </button>
@@ -153,10 +218,39 @@ export function SiteFooter({
                 <button
                   type="button"
                   onClick={() => onNavigateSection('keamanan')}
-                  className="block w-full text-left whitespace-nowrap transition-colors hover:text-[#00D2FF]"
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
                 >
                   {copy.linkSecurity}
                 </button>
+              </li>
+              <li>
+                <a
+                  href={SMESSAGING_WEB_APP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
+                >
+                  {copy.linkWebExternal}
+                </a>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenWebApp}
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
+                >
+                  {copy.linkWeb}
+                </button>
+              </li>
+              <li>
+                <a
+                  href={SMESSAGING_ANDROID_RELEASE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
+                >
+                  {copy.linkRelease}
+                </a>
               </li>
               <li>
                 <a
@@ -164,24 +258,15 @@ export function SiteFooter({
                   download={SMESSAGING_ANDROID_APK_FILENAME}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="block w-full text-left whitespace-nowrap transition-colors hover:text-[#00D2FF]"
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
                 >
                   {copy.linkAndroid}
                 </a>
               </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={onOpenWebApp}
-                  className="block w-full text-left whitespace-nowrap transition-colors hover:text-[#00D2FF]"
-                >
-                  {copy.linkWeb}
-                </button>
-              </li>
             </ul>
           </div>
 
-          {/* Kolom Dukungan */}
+          {/* Kolom Dukungan Beta */}
           <div className="space-y-3 lg:col-span-2">
             <h4 className="text-xs font-bold tracking-wide text-sky-300">
               {copy.colSupport}
@@ -191,7 +276,7 @@ export function SiteFooter({
                 <button
                   type="button"
                   onClick={() => onNavigateSection('perangkat')}
-                  className="block w-full text-left whitespace-nowrap transition-colors hover:text-[#00D2FF]"
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
                 >
                   {copy.linkDevices}
                 </button>
@@ -199,11 +284,42 @@ export function SiteFooter({
               <li>
                 <button
                   type="button"
+                  onClick={() => onNavigateSection('komunitas')}
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
+                >
+                  {copy.linkCommunity}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   onClick={onOpenHelp}
-                  className="block w-full text-left whitespace-nowrap transition-colors hover:text-[#00D2FF]"
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
                 >
                   {copy.linkHelp}
                 </button>
+              </li>
+              <li className="pt-1">
+                <span className="block text-[11px] text-sky-300/80">
+                  {copy.supportEmailLabel}
+                </span>
+                <a
+                  href={`mailto:${SMESSAGING_SUPPORT_EMAIL}`}
+                  className="block break-all text-xs font-semibold text-white transition-colors hover:text-[#00D2FF]"
+                >
+                  {SMESSAGING_SUPPORT_EMAIL}
+                </a>
+              </li>
+              <li>
+                <span className="block text-[11px] text-sky-300/80">
+                  {copy.adminEmailLabel}
+                </span>
+                <a
+                  href={`mailto:${SMESSAGING_ADMIN_EMAIL}`}
+                  className="block break-all text-xs font-semibold text-white transition-colors hover:text-[#00D2FF]"
+                >
+                  {SMESSAGING_ADMIN_EMAIL}
+                </a>
               </li>
             </ul>
           </div>
@@ -218,7 +334,7 @@ export function SiteFooter({
                 <button
                   type="button"
                   onClick={() => onOpenLegal('privacy')}
-                  className="block w-full text-left whitespace-nowrap transition-colors hover:text-[#00D2FF]"
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
                 >
                   {copy.linkPrivacy}
                 </button>
@@ -227,18 +343,34 @@ export function SiteFooter({
                 <button
                   type="button"
                   onClick={() => onOpenLegal('terms')}
-                  className="block w-full text-left whitespace-nowrap transition-colors hover:text-[#00D2FF]"
+                  className="block w-full text-left transition-colors hover:text-[#00D2FF]"
                 >
                   {copy.linkTerms}
                 </button>
               </li>
             </ul>
+            <div className="space-y-1.5 border-t border-white/10 pt-3 text-xs leading-relaxed text-sky-200/80">
+              <p className="font-semibold text-white">
+                {SMESSAGING_OPERATOR_FULL}
+              </p>
+              <p className="font-mono text-[11px] text-sky-200/85">
+                NIB {SMESSAGING_LEGAL_NIB}
+              </p>
+              <p className="font-mono text-[11px] text-sky-200/85">
+                PSE Lingkup Privat: {SMESSAGING_LEGAL_PSE}
+              </p>
+            </div>
           </div>
         </div>
 
-        {/* Baris Bawah: Copyright, Info Paket/Versi & Pengalih Bahasa ID / EN */}
+        {/* Baris Bawah: Copyright, Legalitas, Info Paket/Versi & Pengalih Bahasa ID / EN */}
         <div className="flex flex-col items-start justify-between gap-4 pt-8 text-xs text-sky-300/85 lg:flex-row lg:items-center">
-          <p className="leading-relaxed">{copy.copyright}</p>
+          <div className="space-y-1">
+            <p className="leading-relaxed">{copy.copyright}</p>
+            <p className="font-mono text-[11px] text-sky-200/75">
+              {copy.legalRegisteredLabel}
+            </p>
+          </div>
 
           <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-sky-200/75">
