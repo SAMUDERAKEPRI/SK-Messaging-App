@@ -266,7 +266,7 @@ export function ChatSidebar({
             {/* Header Chat: BrandWordmark + Akses Admin (bila admin) & Pengaturan Cepat */}
             <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
               <div className="min-w-0">
-                <BrandWordmark size="sm" showMark showTagline />
+                <BrandWordmark size="sm" showMark showTagline showBetaBadge />
               </div>
 
               <div className="flex shrink-0 items-center gap-1">

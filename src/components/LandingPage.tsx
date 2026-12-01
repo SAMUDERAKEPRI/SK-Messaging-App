@@ -805,7 +805,7 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
             className="inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap focus:outline-none"
           >
             <BrandMark size="md" />
-            <BrandWordmark size="md" />
+            <BrandWordmark size="md" showBetaBadge />
           </a>
 
           <nav

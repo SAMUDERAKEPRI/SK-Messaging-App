@@ -186,7 +186,7 @@ export function AuthGateScreen({
           <span className="w-16" aria-hidden="true" />
         )}
 
-        <BrandWordmark size="lg" showMark showTagline />
+        <BrandWordmark size="lg" showMark showTagline showBetaBadge />
 
         <span className="w-16" aria-hidden="true" />
       </header>

@@ -93,7 +93,7 @@ export function LegalDocumentPage({
             className="inline-flex shrink-0 items-center gap-2.5 text-left whitespace-nowrap focus:outline-none"
           >
             <BrandMark size="md" />
-            <BrandWordmark size="sm" />
+            <BrandWordmark size="sm" showBetaBadge />
           </button>
 
           <nav

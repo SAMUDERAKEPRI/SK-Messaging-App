@@ -33,6 +33,7 @@ interface BrandWordmarkProps {
   inverted?: boolean;
   showTagline?: boolean;
   showMark?: boolean;
+  showBetaBadge?: boolean;
 }
 
 const WORDMARK_CLASSES: Record<'sm' | 'md' | 'lg' | 'xl', string> = {
@@ -50,6 +51,7 @@ export function BrandWordmark({
   inverted = false,
   showTagline = false,
   showMark = false,
+  showBetaBadge = false,
 }: BrandWordmarkProps) {
   const taglineClass =
     size === 'xl'
@@ -67,11 +69,18 @@ export function BrandWordmark({
         />
       )}
       <span className="inline-flex flex-col leading-none">
-        <span
-          className={`${WORDMARK_CLASSES[size]} font-display inline-flex items-baseline font-extrabold tracking-tight whitespace-nowrap`}
-        >
-          <span className={inverted ? 'text-[#00D2FF]' : 'text-[#00BFFF]'}>S</span>
-          <span className={inverted ? 'text-white' : 'text-[#0A2540]'}>Messaging</span>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span
+            className={`${WORDMARK_CLASSES[size]} font-display inline-flex items-baseline font-extrabold tracking-tight whitespace-nowrap`}
+          >
+            <span className={inverted ? 'text-[#00D2FF]' : 'text-[#00BFFF]'}>S</span>
+            <span className={inverted ? 'text-white' : 'text-[#0A2540]'}>Messaging</span>
+          </span>
+          {showBetaBadge && (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-sky-200/80 bg-[#E0F2FE] px-2 py-0.5 text-[10px] leading-none font-bold tracking-wider text-[#0A2540] uppercase">
+              BETA
+            </span>
+          )}
         </span>
         {showTagline && (
           <span
