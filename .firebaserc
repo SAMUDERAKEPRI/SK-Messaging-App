@@ -1,9 +1,9 @@
 {
   "projects": {
-    "default": "samuderakepri"
+    "default": "com-samuderakepri"
   },
   "targets": {
-    "samuderakepri": {
+    "com-samuderakepri": {
       "hosting": {
         "app": [
           "com-samuderakepri"
