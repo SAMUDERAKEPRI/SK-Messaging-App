@@ -264,20 +264,20 @@ export function ChatSidebar({
         {activeMainTab === 'chats' && (
           <div className="relative flex min-h-0 flex-1 flex-col bg-white">
             {/* Header Chat: BrandWordmark + Akses Admin (bila admin) & Pengaturan Cepat */}
-            <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
-              <div className="min-w-0">
+            <header className="flex min-h-[64px] shrink-0 items-center justify-between gap-2.5 border-b border-sky-100/80 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-4">
+              <div className="min-w-0 flex-1 overflow-hidden">
                 <BrandWordmark size="sm" showMark showTagline showBetaBadge />
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
                 <button
                   type="button"
                   onClick={() => onChangeMainTab('contacts')}
                   aria-label="Buka Daftar Kontak"
                   title="Kontak"
-                  className="flex h-9.5 w-9.5 items-center justify-center rounded-full text-[#0A2540] transition-colors hover:bg-sky-50"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-[#0A2540] transition-colors hover:bg-sky-50 active:bg-sky-100"
                 >
-                  <BookUser className="h-4.5 w-4.5" aria-hidden="true" />
+                  <BookUser className="h-[18px] w-[18px]" aria-hidden="true" />
                 </button>
 
                 {profile.role === 'admin' && onOpenAdmin && (
@@ -286,9 +286,9 @@ export function ChatSidebar({
                     onClick={onOpenAdmin}
                     aria-label="Buka Panel Admin Pengelola"
                     title="Panel Admin Pengelola"
-                    className="relative flex h-9.5 w-9.5 items-center justify-center rounded-full text-[#0A2540] transition-colors hover:bg-sky-50"
+                    className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#0A2540] transition-colors hover:bg-sky-50 active:bg-sky-100"
                   >
-                    <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+                    <ShieldCheck className="h-[18px] w-[18px]" aria-hidden="true" />
                     {pendingCount > 0 && (
                       <span className="absolute top-1 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white tabular-nums">
                         {pendingCount}
@@ -302,15 +302,15 @@ export function ChatSidebar({
                   onClick={onOpenSettings}
                   aria-label="Buka Profil dan Pengaturan"
                   title="Profil & Pengaturan"
-                  className="flex h-9.5 w-9.5 items-center justify-center rounded-full text-[#0A2540] transition-colors hover:bg-sky-50"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F4FAFF] text-[#0A2540] ring-1 ring-sky-200/60 transition-colors hover:bg-[#E0F2FE] active:bg-sky-100"
                 >
-                  <Settings className="h-4.5 w-4.5" aria-hidden="true" />
+                  <Settings className="h-[18px] w-[18px] text-[#0099E5]" aria-hidden="true" />
                 </button>
               </div>
-            </div>
+            </header>
 
-            {/* Bilah pencarian kapsul + chip filter */}
-            <div className="space-y-2.5 border-b border-sky-100 px-4 pt-1 pb-3">
+            {/* Bilah pencarian kapsul + chip filter dengan jarak lega dari header */}
+            <div className="shrink-0 space-y-3 border-b border-sky-100 bg-white px-4 pt-3.5 pb-3.5">
               <div className="relative">
                 <Search
                   className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#52667A]"
@@ -324,15 +324,15 @@ export function ChatSidebar({
                   type="search"
                   value={searchQuery}
                   onChange={(e) => onChangeSearch(e.target.value)}
-                  placeholder="Cari di SMessaging..."
-                  className="min-h-[42px] w-full rounded-full bg-[#F4FAFF] pr-10 pl-10 text-sm text-[#0A2540] ring-1 ring-sky-200/70 placeholder:text-[#52667A]/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/35"
+                  placeholder="Cari SMessaging..."
+                  className="min-h-[44px] w-full rounded-full bg-[#F4FAFF] pr-10 pl-10 text-sm text-[#0A2540] ring-1 ring-sky-200/80 placeholder:text-[#52667A]/75 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/40"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => onChangeSearch('')}
                     aria-label="Hapus pencarian"
-                    className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-sky-100 hover:text-[#0A2540]"
+                    className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-sky-100 hover:text-[#0A2540]"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -342,7 +342,7 @@ export function ChatSidebar({
               <div
                 role="tablist"
                 aria-label="Filter percakapan"
-                className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+                className="flex items-center gap-2 overflow-x-auto pt-0.5 pb-0.5"
               >
                 {filterChips.map((chip) => {
                   const active = filter === chip.key;
@@ -353,7 +353,7 @@ export function ChatSidebar({
                       role="tab"
                       aria-selected={active}
                       onClick={() => onChangeFilter(chip.key)}
-                      className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors tabular-nums whitespace-nowrap ${
+                      className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors tabular-nums whitespace-nowrap ${
                         active
                           ? 'border-[#BAE6FD] bg-[#E0F2FE] text-[#0A2540]'
                           : 'border-slate-200 bg-white text-[#52667A] hover:bg-sky-50/50 hover:text-[#0A2540]'

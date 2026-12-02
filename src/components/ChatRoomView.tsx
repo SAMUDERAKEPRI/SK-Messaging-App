@@ -1,7 +1,10 @@
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
+  Download,
   Info,
+  Loader2,
   MoreVertical,
   Pencil,
   Phone,
@@ -23,7 +26,7 @@ import type {
   UserAccountStatus,
 } from '../types/messaging';
 import { useNowTick } from '../hooks/useNowTick';
-import { formatFileSizeLabel } from '../utils/imageAttachment';
+import { formatFileSizeLabel, saveAttachmentToDevice } from '../utils/imageAttachment';
 import { canDeleteGroupThread } from '../utils/messagingLogic';
 import { formatLastSeenStatus, sanitizeContactSubtitle } from '../utils/validation';
 import { Avatar } from './Avatar';
@@ -123,11 +126,19 @@ export function ChatRoomView({
     null
   );
   const [shareTargetMessage, setShareTargetMessage] = useState<ChatMessage | null>(null);
-  const [copyToast, setCopyToast] = useState<string | null>(null);
+  const [copyToast, setCopyToast] = useState<{
+    message: string;
+    tone: 'success' | 'info' | 'error';
+  } | null>(null);
+  const [lightboxSaveStatus, setLightboxSaveStatus] = useState<
+    'idle' | 'saving' | 'saved' | 'error'
+  >('idle');
+  const [lightboxSaveNote, setLightboxSaveNote] = useState<string | null>(null);
   const now = useNowTick();
 
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const lightboxSaveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setReplyTo(null);
@@ -135,12 +146,26 @@ export function ChatRoomView({
     setHeaderMenuOpen(false);
     setPreviewAttachment(null);
     setShareTargetMessage(null);
+    setLightboxSaveStatus('idle');
+    setLightboxSaveNote(null);
   }, [thread?.id, resetVersion]);
+
+  useEffect(() => {
+    setLightboxSaveStatus('idle');
+    setLightboxSaveNote(null);
+    if (lightboxSaveTimerRef.current !== null) {
+      window.clearTimeout(lightboxSaveTimerRef.current);
+      lightboxSaveTimerRef.current = null;
+    }
+  }, [previewAttachment]);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
+      }
+      if (lightboxSaveTimerRef.current !== null) {
+        window.clearTimeout(lightboxSaveTimerRef.current);
       }
     };
   }, []);
@@ -174,22 +199,75 @@ export function ChatRoomView({
     return map;
   }, [messages]);
 
-  const showToast = (messageText: string) => {
-    setCopyToast(messageText);
+  const showToast = (
+    messageText: string,
+    tone: 'success' | 'info' | 'error' = 'success'
+  ) => {
+    setCopyToast({ message: messageText, tone });
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
     }
     copyTimerRef.current = window.setTimeout(() => {
       setCopyToast(null);
       copyTimerRef.current = null;
-    }, 2400);
+    }, 2600);
   };
 
   const handleCopyMessage = async (target: ChatMessage) => {
     const content = target.text.trim() || target.attachment?.fileName || '';
     if (!content) return;
     const ok = await copyTextSafely(content);
-    showToast(ok ? 'Teks pesan disalin ke papan klip' : 'Gagal menyalin teks');
+    showToast(
+      ok ? 'Teks pesan disalin ke papan klip' : 'Gagal menyalin teks',
+      ok ? 'success' : 'error'
+    );
+  };
+
+  const handleSaveAttachment = async (
+    attachment: MessageAttachment,
+    fromLightbox = false
+  ): Promise<boolean> => {
+    if (fromLightbox) {
+      if (lightboxSaveTimerRef.current !== null) {
+        window.clearTimeout(lightboxSaveTimerRef.current);
+        lightboxSaveTimerRef.current = null;
+      }
+      setLightboxSaveStatus('saving');
+      setLightboxSaveNote('Sedang menyimpan media ke perangkat...');
+    } else {
+      showToast('Sedang menyimpan media ke perangkat...', 'info');
+    }
+
+    const result = await saveAttachmentToDevice(attachment);
+    if (result.ok) {
+      const successMsg =
+        result.target === 'android'
+          ? `Tersimpan di Galeri/SMessaging (${result.fileName})`
+          : `Berhasil disimpan: ${result.fileName}`;
+      showToast(successMsg, 'success');
+      if (fromLightbox) {
+        setLightboxSaveStatus('saved');
+        setLightboxSaveNote(successMsg);
+        lightboxSaveTimerRef.current = window.setTimeout(() => {
+          setLightboxSaveStatus('idle');
+          setLightboxSaveNote(null);
+          lightboxSaveTimerRef.current = null;
+        }, 2800);
+      }
+      return true;
+    }
+
+    const errorMsg = result.error || 'Gagal menyimpan media ke perangkat.';
+    showToast(errorMsg, 'error');
+    if (fromLightbox) {
+      setLightboxSaveStatus('error');
+      setLightboxSaveNote(errorMsg);
+      lightboxSaveTimerRef.current = window.setTimeout(() => {
+        setLightboxSaveStatus('idle');
+        lightboxSaveTimerRef.current = null;
+      }, 3200);
+    }
+    return false;
   };
 
   const handleDelete = (target: ChatMessage) => {
@@ -261,7 +339,7 @@ export function ChatRoomView({
       }}
     >
       {/* Header gelap khas SMessaging (#0A2540) */}
-      <header className="relative flex items-center justify-between gap-3 bg-[#0A2540] px-3 py-2.5 text-white shadow-xs sm:px-5 sm:py-3">
+      <header className="relative flex items-center justify-between gap-3 bg-[#0A2540] px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 text-white shadow-xs sm:px-5 sm:py-3">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <button
             type="button"
@@ -436,12 +514,22 @@ export function ChatRoomView({
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed top-16 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#0A2540] px-4 py-2 text-xs font-semibold text-white shadow-lg"
+          className={`pointer-events-none fixed top-16 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-lg ${
+            copyToast.tone === 'error'
+              ? 'bg-rose-700'
+              : copyToast.tone === 'info'
+                ? 'bg-[#0077B6]'
+                : 'bg-[#0A2540]'
+          }`}
         >
-          <span className="inline-flex items-center gap-1.5">
-            <Check className="h-3.5 w-3.5 text-[#00D2FF]" aria-hidden="true" />
-            <span>{copyToast}</span>
-          </span>
+          {copyToast.tone === 'error' ? (
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-200" aria-hidden="true" />
+          ) : copyToast.tone === 'info' ? (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-200" aria-hidden="true" />
+          ) : (
+            <Check className="h-3.5 w-3.5 shrink-0 text-[#00D2FF]" aria-hidden="true" />
+          )}
+          <span className="truncate">{copyToast.message}</span>
         </div>
       )}
 
@@ -481,6 +569,7 @@ export function ChatRoomView({
               onDelete={handleDelete}
               onToggleReaction={onToggleReaction}
               onPreviewAttachment={(att) => setPreviewAttachment(att)}
+              onSaveAttachment={(att) => handleSaveAttachment(att, false)}
               onImageLoaded={() => scrollToBottom('smooth')}
               now={now}
             />
@@ -526,36 +615,90 @@ export function ChatRoomView({
           aria-modal="true"
           aria-label={`Pratinjau ${previewAttachment.fileName}`}
           onClick={() => setPreviewAttachment(null)}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/90 p-3 backdrop-blur-xs sm:p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl"
+            className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-900 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">
                   {previewAttachment.fileName}
                 </p>
                 <p className="text-xs text-slate-400 tabular-nums">
                   {formatFileSizeLabel(previewAttachment.sizeBytes)}
+                  {previewAttachment.width && previewAttachment.height
+                    ? ` · ${previewAttachment.width} × ${previewAttachment.height} px`
+                    : ''}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setPreviewAttachment(null)}
-                aria-label="Tutup pratinjau gambar"
-                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={lightboxSaveStatus === 'saving'}
+                  onClick={() => void handleSaveAttachment(previewAttachment, true)}
+                  aria-label="Simpan foto ke penyimpanan perangkat"
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white transition-colors ${
+                    lightboxSaveStatus === 'saved'
+                      ? 'bg-emerald-600'
+                      : lightboxSaveStatus === 'error'
+                        ? 'bg-rose-600 hover:bg-rose-700'
+                        : 'bg-[#0099E5] hover:bg-[#0082C8] disabled:opacity-70'
+                  }`}
+                >
+                  {lightboxSaveStatus === 'saving' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : lightboxSaveStatus === 'saved' ? (
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  ) : lightboxSaveStatus === 'error' ? (
+                    <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {lightboxSaveStatus === 'saving'
+                      ? 'Menyimpan...'
+                      : lightboxSaveStatus === 'saved'
+                        ? 'Tersimpan'
+                        : lightboxSaveStatus === 'error'
+                          ? 'Coba Lagi'
+                          : 'Simpan'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewAttachment(null)}
+                  aria-label="Tutup pratinjau gambar"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
-            <div className="flex flex-1 items-center justify-center overflow-auto bg-black/40 p-3">
+
+            {lightboxSaveNote && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`border-b px-4 py-2 text-xs font-medium ${
+                  lightboxSaveStatus === 'error'
+                    ? 'border-rose-500/30 bg-rose-950/80 text-rose-200'
+                    : lightboxSaveStatus === 'saved'
+                      ? 'border-emerald-500/30 bg-emerald-950/70 text-emerald-200'
+                      : 'border-sky-500/20 bg-sky-950/70 text-sky-200'
+                }`}
+              >
+                {lightboxSaveNote}
+              </div>
+            )}
+
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-black/50 p-3 sm:p-5">
               <img
                 src={previewAttachment.dataUrl}
                 alt={previewAttachment.fileName}
                 referrerPolicy="no-referrer"
-                className="max-h-[75dvh] w-auto max-w-full rounded-lg object-contain"
+                className="max-h-[76dvh] w-auto max-w-full rounded-lg object-contain shadow-lg"
               />
             </div>
           </div>

@@ -50,6 +50,7 @@ export interface CallSessionSnapshot {
   isCameraOff: boolean;
   isSpeakerOn: boolean;
   facingMode: 'user' | 'environment';
+  isSwitchingCamera?: boolean;
   errorMessage?: string;
 }
 
@@ -519,6 +520,8 @@ export class WebRTCCallSession {
   private isCameraOff = false;
   private isSpeakerOn: boolean;
   private facingMode: 'user' | 'environment' = 'user';
+  private isSwitchingCamera = false;
+  private currentVideoDeviceId: string | undefined;
   private phase: CallSessionPhase = 'ringing';
   private errorMessage: string | undefined;
   private callDocCreated = false;
@@ -560,6 +563,7 @@ export class WebRTCCallSession {
       isCameraOff: this.isCameraOff,
       isSpeakerOn: this.isSpeakerOn,
       facingMode: this.facingMode,
+      isSwitchingCamera: this.isSwitchingCamera,
       errorMessage: this.errorMessage,
     });
   }
@@ -1085,54 +1089,282 @@ export class WebRTCCallSession {
     return this.isSpeakerOn;
   }
 
+  private buildVideoTrackConstraints(target: {
+    exactFacing?: 'user' | 'environment';
+    idealFacing?: 'user' | 'environment';
+    deviceId?: string;
+    includeResolution?: boolean;
+  }): MediaTrackConstraints {
+    const resolution: MediaTrackConstraints =
+      target.includeResolution === false
+        ? {}
+        : this.dataSaverMode
+          ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 18 } }
+          : { width: { ideal: 1280 }, height: { ideal: 720 } };
+
+    if (target.deviceId) {
+      return { deviceId: { exact: target.deviceId }, ...resolution };
+    }
+    if (target.exactFacing) {
+      return { facingMode: { exact: target.exactFacing }, ...resolution };
+    }
+    return { facingMode: target.idealFacing ?? 'user', ...resolution };
+  }
+
+  private async tryAcquireVideoStream(
+    candidates: MediaTrackConstraints[]
+  ): Promise<{ stream: MediaStream | null; lastError: unknown }> {
+    let lastError: unknown = null;
+    for (const videoConstraint of candidates) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: videoConstraint,
+        });
+        if (this.disposed) {
+          for (const track of stream.getTracks()) track.stop();
+          return { stream: null, lastError: null };
+        }
+        const track = stream.getVideoTracks()[0];
+        if (track) {
+          return { stream, lastError: null };
+        }
+        for (const t of stream.getTracks()) t.stop();
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    return { stream: null, lastError };
+  }
+
+  private pickAlternativeCameraDeviceId(
+    devices: MediaDeviceInfo[],
+    targetFacing: 'user' | 'environment',
+    currentDeviceId?: string
+  ): string | undefined {
+    const videoInputs = devices.filter((d) => d.kind === 'videoinput' && d.deviceId);
+    if (videoInputs.length === 0) return undefined;
+
+    const rearPattern = /(back|rear|environment|world|belakang|traseira|camera2 0)/i;
+    const frontPattern = /(front|user|selfie|facetime|depan|camera2 1)/i;
+    const desiredPattern = targetFacing === 'environment' ? rearPattern : frontPattern;
+
+    const labelMatch = videoInputs.find(
+      (d) => d.deviceId !== currentDeviceId && desiredPattern.test(d.label)
+    );
+    if (labelMatch) return labelMatch.deviceId;
+
+    const otherDevice = videoInputs.find((d) => d.deviceId !== currentDeviceId);
+    return otherDevice?.deviceId;
+  }
+
   async switchCamera(): Promise<void> {
-    if (this.callType !== 'video' || !this.localStream) return;
+    if (
+      this.disposed ||
+      this.callType !== 'video' ||
+      !this.localStream ||
+      this.isSwitchingCamera
+    ) {
+      return;
+    }
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== 'function'
+    ) {
+      throw new Error(mapMediaPermissionError(null, 'video'));
+    }
+
     const nextFacing: 'user' | 'environment' =
       this.facingMode === 'user' ? 'environment' : 'user';
 
-    let nextStream: MediaStream;
-    try {
-      nextStream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: this.dataSaverMode
-          ? {
-              facingMode: nextFacing,
-              width: { ideal: 640 },
-              height: { ideal: 360 },
-              frameRate: { ideal: 18 },
-            }
-          : {
-              facingMode: nextFacing,
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
-            },
-      });
-    } catch (err) {
-      throw new Error(mapMediaPermissionError(err, 'video'));
-    }
+    this.isSwitchingCamera = true;
+    this.errorMessage = undefined;
+    this.emit();
 
-    const newVideoTrack = nextStream.getVideoTracks()[0];
-    if (!newVideoTrack) return;
-    newVideoTrack.enabled = !this.isCameraOff;
-
+    let nextStream: MediaStream | null = null;
+    let oldTracksStopped = false;
     const oldVideoTracks = this.localStream.getVideoTracks();
-    for (const oldTrack of oldVideoTracks) {
-      this.localStream.removeTrack(oldTrack);
-      oldTrack.stop();
-    }
-    this.localStream.addTrack(newVideoTrack);
+    const prevSettings = oldVideoTracks[0]?.getSettings?.();
+    const prevDeviceId = prevSettings?.deviceId || this.currentVideoDeviceId;
 
-    if (this.pc) {
-      const videoSender = this.pc
-        .getSenders()
-        .find((sender) => sender.track?.kind === 'video');
+    try {
+      let devices: MediaDeviceInfo[] = [];
+      if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+        try {
+          devices = await navigator.mediaDevices.enumerateDevices();
+        } catch {
+          devices = [];
+        }
+      }
+      if (this.disposed) return;
+
+      const altDeviceId = this.pickAlternativeCameraDeviceId(
+        devices,
+        nextFacing,
+        prevDeviceId
+      );
+      const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+
+      const directCandidates: MediaTrackConstraints[] = [
+        this.buildVideoTrackConstraints({ exactFacing: nextFacing, includeResolution: true }),
+        this.buildVideoTrackConstraints({ exactFacing: nextFacing, includeResolution: false }),
+      ];
+      if (altDeviceId) {
+        directCandidates.push(
+          this.buildVideoTrackConstraints({ deviceId: altDeviceId, includeResolution: true }),
+          this.buildVideoTrackConstraints({ deviceId: altDeviceId, includeResolution: false })
+        );
+      }
+
+      // Percobaan non-destruktif terlebih dahulu agar kamera lama tidak putus jika perangkat hanya punya 1 kamera.
+      let attempt = await this.tryAcquireVideoStream(directCandidates);
+      if (this.disposed) return;
+
+      const errName =
+        typeof attempt.lastError === 'object' &&
+        attempt.lastError !== null &&
+        'name' in attempt.lastError
+          ? String((attempt.lastError as { name?: unknown }).name)
+          : '';
+
+      const acquiredSameDevice =
+        attempt.stream &&
+        prevDeviceId &&
+        attempt.stream.getVideoTracks()[0]?.getSettings?.().deviceId === prevDeviceId &&
+        Boolean(altDeviceId);
+
+      if (acquiredSameDevice && attempt.stream) {
+        for (const t of attempt.stream.getTracks()) t.stop();
+        attempt = { stream: null, lastError: attempt.lastError };
+      }
+
+      // Pada Android/WebView, kamera aktif sering mengunci hardware hingga track lama dihentikan.
+      const shouldReleaseAndRetry =
+        !attempt.stream &&
+        (errName === 'NotReadableError' ||
+          errName === 'TrackStartError' ||
+          errName === 'AbortError' ||
+          Boolean(altDeviceId) ||
+          videoInputs.length > 1);
+
+      if (shouldReleaseAndRetry) {
+        for (const oldTrack of oldVideoTracks) {
+          oldTrack.stop();
+        }
+        oldTracksStopped = true;
+
+        const fallbackCandidates: MediaTrackConstraints[] = [
+          ...directCandidates,
+          this.buildVideoTrackConstraints({ idealFacing: nextFacing, includeResolution: true }),
+          this.buildVideoTrackConstraints({ idealFacing: nextFacing, includeResolution: false }),
+        ];
+        attempt = await this.tryAcquireVideoStream(fallbackCandidates);
+        if (this.disposed) return;
+      }
+
+      if (!attempt.stream) {
+        // Jika kamera lama sempat dilepas dan kamera baru gagal dibuka, pulihkan kamera sebelumnya.
+        if (oldTracksStopped && oldVideoTracks.length > 0) {
+          const restore = await this.tryAcquireVideoStream([
+            ...(prevDeviceId
+              ? [this.buildVideoTrackConstraints({ deviceId: prevDeviceId, includeResolution: false })]
+              : []),
+            this.buildVideoTrackConstraints({ idealFacing: this.facingMode, includeResolution: false }),
+          ]);
+          if (restore.stream && !this.disposed) {
+            const restoredTrack = restore.stream.getVideoTracks()[0];
+            if (restoredTrack) {
+              restoredTrack.enabled = !this.isCameraOff;
+              for (const oldTrack of oldVideoTracks) {
+                this.localStream.removeTrack(oldTrack);
+              }
+              this.localStream = new MediaStream([
+                ...this.localStream.getAudioTracks(),
+                restoredTrack,
+              ]);
+              const sender = this.findVideoSender();
+              if (sender) {
+                await sender.replaceTrack(restoredTrack).catch(() => {});
+              }
+            }
+          }
+        }
+
+        if (videoInputs.length <= 1 && !altDeviceId && errName === 'OverconstrainedError') {
+          throw new Error('Tidak ada kamera lain yang tersedia pada perangkat ini.');
+        }
+        throw new Error(mapMediaPermissionError(attempt.lastError, 'video'));
+      }
+
+      nextStream = attempt.stream;
+      const newVideoTrack = nextStream.getVideoTracks()[0];
+      if (!newVideoTrack) {
+        for (const t of nextStream.getTracks()) t.stop();
+        throw new Error('Kamera pengganti tidak menghasilkan aliran video.');
+      }
+
+      newVideoTrack.enabled = !this.isCameraOff;
+
+      for (const oldTrack of oldVideoTracks) {
+        this.localStream.removeTrack(oldTrack);
+        if (!oldTracksStopped) {
+          oldTrack.stop();
+        }
+      }
+
+      // Buat instance MediaStream baru agar CallModal memperbarui srcObject <video> lokal.
+      this.localStream = new MediaStream([
+        ...this.localStream.getAudioTracks(),
+        newVideoTrack,
+      ]);
+
+      const videoSender = this.findVideoSender();
       if (videoSender) {
         await videoSender.replaceTrack(newVideoTrack);
       }
-    }
 
-    this.facingMode = nextFacing;
-    this.emit();
+      const nextSettings = newVideoTrack.getSettings?.();
+      this.currentVideoDeviceId = nextSettings?.deviceId;
+      this.facingMode =
+        nextSettings?.facingMode === 'user' || nextSettings?.facingMode === 'environment'
+          ? nextSettings.facingMode
+          : nextFacing;
+      this.errorMessage = undefined;
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Tidak dapat mengganti kamera saat ini.';
+      this.errorMessage = msg;
+      throw err instanceof Error ? err : new Error(msg);
+    } finally {
+      this.isSwitchingCamera = false;
+      this.emit();
+    }
+  }
+
+  private findVideoSender(): RTCRtpSender | undefined {
+    if (!this.pc) return undefined;
+    const directSender = this.pc
+      .getSenders()
+      .find((sender) => sender.track?.kind === 'video');
+    if (directSender) return directSender;
+
+    if (typeof this.pc.getTransceivers === 'function') {
+      const videoTransceiver = this.pc
+        .getTransceivers()
+        .find(
+          (t) =>
+            t.sender?.track?.kind === 'video' ||
+            t.receiver?.track?.kind === 'video'
+        );
+      if (videoTransceiver?.sender) {
+        return videoTransceiver.sender;
+      }
+    }
+    return undefined;
   }
 
   private async finishRemoteStatus(nextStatus: 'ended' | 'missed'): Promise<void> {

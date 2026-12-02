@@ -29,6 +29,7 @@ import {
 import {
   configureCallAudioRouting,
   resetCallAudioRouting,
+  setCallImmersiveMode,
   setCallSpeakerEnabled,
 } from './services/androidAudioBridge';
 import { authService } from './services/authService';
@@ -732,13 +733,14 @@ export default function App() {
     localDemoCallTimersRef.current = [];
   }, []);
 
-  // Bersihkan sesi panggilan WebRTC & rute audio Android saat komponen dilepas.
+  // Bersihkan sesi panggilan WebRTC, mode imersif, & rute audio Android saat komponen dilepas.
   useEffect(() => {
     return () => {
       clearLocalDemoCallTimers();
       callSessionRef.current?.dispose();
       callSessionRef.current = null;
       resetCallAudioRouting();
+      setCallImmersiveMode(false);
     };
   }, [clearLocalDemoCallTimers]);
 
@@ -1594,6 +1596,7 @@ export default function App() {
     callSessionRef.current?.dispose();
     callSessionRef.current = null;
     resetCallAudioRouting();
+    setCallImmersiveMode(false);
     if (activeIncomingCallIdRef.current) {
       void cancelCallNotification(activeIncomingCallIdRef.current);
       activeIncomingCallIdRef.current = null;
@@ -2194,6 +2197,7 @@ export default function App() {
       isCameraOff: false,
       isSpeakerOn: defaultSpeaker,
       facingMode: 'user',
+      isSwitchingCamera: false,
     });
 
     const session = new WebRTCCallSession({
@@ -2218,6 +2222,7 @@ export default function App() {
           isCameraOff: snap.isCameraOff,
           isSpeakerOn: snap.isSpeakerOn,
           facingMode: snap.facingMode,
+          isSwitchingCamera: snap.isSwitchingCamera,
           errorMessage: snap.errorMessage,
         }));
       },
@@ -2409,6 +2414,7 @@ export default function App() {
       isCameraOff: false,
       isSpeakerOn: defaultSpeaker,
       facingMode: 'user',
+      isSwitchingCamera: false,
     });
 
     const session = new WebRTCCallSession({
@@ -2433,6 +2439,7 @@ export default function App() {
           isCameraOff: snap.isCameraOff,
           isSpeakerOn: snap.isSpeakerOn,
           facingMode: snap.facingMode,
+          isSwitchingCamera: snap.isSwitchingCamera,
           errorMessage: snap.errorMessage,
         }));
       },
@@ -2473,6 +2480,7 @@ export default function App() {
     const session = callSessionRef.current;
     callSessionRef.current = null;
     resetCallAudioRouting();
+    setCallImmersiveMode(false);
     if (activeIncomingCallIdRef.current) {
       void cancelCallNotification(activeIncomingCallIdRef.current);
       activeIncomingCallIdRef.current = null;

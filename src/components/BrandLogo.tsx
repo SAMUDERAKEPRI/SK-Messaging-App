@@ -37,7 +37,7 @@ interface BrandWordmarkProps {
 }
 
 const WORDMARK_CLASSES: Record<'sm' | 'md' | 'lg' | 'xl', string> = {
-  sm: 'text-lg',
+  sm: 'text-base sm:text-lg',
   md: 'text-xl',
   lg: 'text-2xl',
   xl: 'text-3xl sm:text-4xl',
@@ -58,33 +58,33 @@ export function BrandWordmark({
       ? 'text-xs sm:text-sm'
       : size === 'lg'
         ? 'text-xs'
-        : 'text-[11px]';
+        : 'text-[10.5px] sm:text-[11px]';
 
   return (
-    <span className="inline-flex items-center gap-2.5 select-none">
+    <span className="inline-flex min-w-0 max-w-full items-center gap-2 select-none sm:gap-2.5">
       {showMark && (
         <BrandMark
           size={size === 'xl' ? 'lg' : size === 'lg' ? 'md' : 'sm'}
           className={inverted ? 'ring-white/25' : ''}
         />
       )}
-      <span className="inline-flex flex-col leading-none">
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span className="inline-flex min-w-0 flex-col leading-none">
+        <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
           <span
-            className={`${WORDMARK_CLASSES[size]} font-display inline-flex items-baseline font-extrabold tracking-tight whitespace-nowrap`}
+            className={`${WORDMARK_CLASSES[size]} font-display inline-flex items-baseline truncate font-extrabold tracking-tight whitespace-nowrap`}
           >
             <span className={inverted ? 'text-[#00D2FF]' : 'text-[#00BFFF]'}>S</span>
             <span className={inverted ? 'text-white' : 'text-[#0A2540]'}>Messaging</span>
           </span>
           {showBetaBadge && (
-            <span className="inline-flex shrink-0 items-center rounded-full border border-sky-200/80 bg-[#E0F2FE] px-2 py-0.5 text-[10px] leading-none font-bold tracking-wider text-[#0A2540] uppercase">
+            <span className="inline-flex shrink-0 items-center rounded-full border border-sky-200/80 bg-[#E0F2FE] px-2 py-0.5 text-[9.5px] leading-none font-bold tracking-wider text-[#0A2540] uppercase sm:text-[10px]">
               BETA
             </span>
           )}
         </span>
         {showTagline && (
           <span
-            className={`${taglineClass} mt-0.5 font-medium tracking-wide ${
+            className={`${taglineClass} mt-1 truncate font-medium tracking-wide ${
               inverted ? 'text-sky-300' : 'text-[#52667A]'
             }`}
           >

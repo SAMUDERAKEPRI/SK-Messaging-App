@@ -431,7 +431,7 @@ export function CallsView({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-white">
       {/* Header Panggilan */}
-      <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
+      <div className="flex items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2.5">
         <div>
           <h1 className="font-display text-lg font-extrabold text-[#0A2540]">
             Panggilan
@@ -472,7 +472,7 @@ export function CallsView({
       </div>
 
       {/* Bilah Pencarian (jika dibuka) & Bar Sub-Tab: Telepon, Jadwal, Keypad, Favorit */}
-      <div className="space-y-2.5 border-b border-sky-100 px-4 pb-2.5">
+      <div className="space-y-3 border-b border-sky-100 px-4 pt-1 pb-3">
         {searchOpen && (
           <div className="relative">
             <Search

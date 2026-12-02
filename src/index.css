@@ -198,3 +198,10 @@
     scroll-behavior: auto !important;
   }
 }
+
+html.sk-call-immersive,
+html.sk-call-immersive body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+

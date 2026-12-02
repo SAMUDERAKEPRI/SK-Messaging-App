@@ -186,3 +186,240 @@ test('mapMediaPermissionError mengembalikan pesan bahasa Indonesia yang jelas se
     });
   }
 });
+
+test('WebRTCCallSession.switchCamera mengganti facingMode, membuat MediaStream baru, menghentikan track lama, dan memperbarui RTCRtpSender', async () => {
+  class StubSwitchStream {
+    private tracks: MediaStreamTrack[];
+    constructor(tracks: MediaStreamTrack[] = []) {
+      this.tracks = [...tracks];
+    }
+    getTracks() {
+      return [...this.tracks];
+    }
+    getVideoTracks() {
+      return this.tracks.filter((t) => t.kind === 'video');
+    }
+    getAudioTracks() {
+      return this.tracks.filter((t) => t.kind === 'audio');
+    }
+    removeTrack(track: MediaStreamTrack) {
+      this.tracks = this.tracks.filter((t) => t !== track);
+    }
+  }
+
+  const makeTrack = (
+    id: string,
+    kind: 'audio' | 'video',
+    settings: { deviceId?: string; facingMode?: 'user' | 'environment' } = {}
+  ) => {
+    let stopped = false;
+    return {
+      id,
+      kind,
+      enabled: true,
+      readyState: 'live' as MediaStreamTrackState,
+      get isStopped() {
+        return stopped;
+      },
+      stop() {
+        stopped = true;
+        this.readyState = 'ended';
+      },
+      getSettings() {
+        return settings;
+      },
+    };
+  };
+
+  const originalMediaStream = globalThis.MediaStream;
+  const originalNavigator = globalThis.navigator;
+  Object.defineProperty(globalThis, 'MediaStream', {
+    configurable: true,
+    value: StubSwitchStream,
+  });
+
+  const frontTrack = makeTrack('cam_front_1', 'video', { deviceId: 'dev-front', facingMode: 'user' });
+  const rearTrack = makeTrack('cam_rear_1', 'video', { deviceId: 'dev-rear', facingMode: 'environment' });
+  const audioTrack = makeTrack('mic_1', 'audio');
+
+  let replaceTrackCalls: MediaStreamTrack[] = [];
+  let getUserMediaCalls = 0;
+
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      mediaDevices: {
+        enumerateDevices: async () => [
+          { kind: 'videoinput', deviceId: 'dev-front', label: 'Front Camera' },
+          { kind: 'videoinput', deviceId: 'dev-rear', label: 'Back Camera' },
+        ],
+        getUserMedia: async (constraints: MediaStreamConstraints) => {
+          getUserMediaCalls += 1;
+          const videoCfg = constraints.video as MediaTrackConstraints;
+          const requestedExactFacing =
+            typeof videoCfg.facingMode === 'object' && 'exact' in videoCfg.facingMode
+              ? videoCfg.facingMode.exact
+              : undefined;
+          // Simulasi hardware kamera Android mengunci kamera sebelum track lama dihentikan
+          if (!frontTrack.isStopped && requestedExactFacing === 'environment') {
+            throw { name: 'NotReadableError' };
+          }
+          return new StubSwitchStream([rearTrack as unknown as MediaStreamTrack]);
+        },
+      },
+    },
+  });
+
+  try {
+    const snapshots: Array<{
+      localStream: MediaStream | null;
+      facingMode: 'user' | 'environment';
+      isSwitchingCamera?: boolean;
+      errorMessage?: string;
+    }> = [];
+
+    const session = new WebRTCCallSession({
+      callId: 'switch_cam_test',
+      callType: 'video',
+      currentUid: 'u1',
+      onSnapshotChange: (snap) => {
+        snapshots.push({
+          localStream: snap.localStream,
+          facingMode: snap.facingMode,
+          isSwitchingCamera: snap.isSwitchingCamera,
+          errorMessage: snap.errorMessage,
+        });
+      },
+    });
+
+    const initialStream = new StubSwitchStream([
+      audioTrack as unknown as MediaStreamTrack,
+      frontTrack as unknown as MediaStreamTrack,
+    ]);
+
+    const internal = session as unknown as {
+      localStream: MediaStream | null;
+      pc: {
+        getSenders: () => Array<{ track: MediaStreamTrack | null; replaceTrack: (t: MediaStreamTrack) => Promise<void> }>;
+      } | null;
+    };
+    internal.localStream = initialStream as unknown as MediaStream;
+    internal.pc = {
+      getSenders: () => [
+        {
+          track: frontTrack as unknown as MediaStreamTrack,
+          replaceTrack: async (newTrack: MediaStreamTrack) => {
+            replaceTrackCalls.push(newTrack);
+          },
+        },
+      ],
+    };
+
+    await session.switchCamera();
+
+    assert.ok(getUserMediaCalls >= 2);
+    assert.equal(frontTrack.isStopped, true);
+    assert.equal(replaceTrackCalls.length, 1);
+    assert.equal(replaceTrackCalls[0], rearTrack as unknown as MediaStreamTrack);
+    assert.notEqual(internal.localStream, initialStream as unknown as MediaStream);
+    assert.equal(internal.localStream?.getVideoTracks()[0], rearTrack as unknown as MediaStreamTrack);
+
+    const lastSnap = snapshots[snapshots.length - 1];
+    assert.equal(lastSnap.facingMode, 'environment');
+    assert.equal(lastSnap.isSwitchingCamera, false);
+    assert.equal(lastSnap.errorMessage, undefined);
+  } finally {
+    Object.defineProperty(globalThis, 'MediaStream', {
+      configurable: true,
+      value: originalMediaStream,
+    });
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: originalNavigator,
+    });
+  }
+});
+
+test('WebRTCCallSession.switchCamera mempertahankan kamera aktif jika perangkat hanya memiliki 1 kamera', async () => {
+  class StubSingleStream {
+    private tracks: MediaStreamTrack[];
+    constructor(tracks: MediaStreamTrack[] = []) {
+      this.tracks = [...tracks];
+    }
+    getTracks() {
+      return [...this.tracks];
+    }
+    getVideoTracks() {
+      return this.tracks.filter((t) => t.kind === 'video');
+    }
+    getAudioTracks() {
+      return this.tracks.filter((t) => t.kind === 'audio');
+    }
+    removeTrack(track: MediaStreamTrack) {
+      this.tracks = this.tracks.filter((t) => t !== track);
+    }
+  }
+
+  let stopped = false;
+  const frontTrack = {
+    id: 'only_cam',
+    kind: 'video',
+    enabled: true,
+    readyState: 'live' as MediaStreamTrackState,
+    stop() {
+      stopped = true;
+    },
+    getSettings() {
+      return { deviceId: 'dev-only', facingMode: 'user' };
+    },
+  };
+
+  const originalMediaStream = globalThis.MediaStream;
+  const originalNavigator = globalThis.navigator;
+  Object.defineProperty(globalThis, 'MediaStream', {
+    configurable: true,
+    value: StubSingleStream,
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      mediaDevices: {
+        enumerateDevices: async () => [
+          { kind: 'videoinput', deviceId: 'dev-only', label: 'Integrated Webcam' },
+        ],
+        getUserMedia: async () => {
+          throw { name: 'OverconstrainedError' };
+        },
+      },
+    },
+  });
+
+  try {
+    const session = new WebRTCCallSession({
+      callId: 'single_cam_test',
+      callType: 'video',
+      currentUid: 'u1',
+      onSnapshotChange: () => {},
+    });
+    const internal = session as unknown as { localStream: MediaStream | null };
+    internal.localStream = new StubSingleStream([
+      frontTrack as unknown as MediaStreamTrack,
+    ]) as unknown as MediaStream;
+
+    await assert.rejects(
+      () => session.switchCamera(),
+      /Tidak ada kamera lain yang tersedia/
+    );
+    assert.equal(stopped, false);
+  } finally {
+    Object.defineProperty(globalThis, 'MediaStream', {
+      configurable: true,
+      value: originalMediaStream,
+    });
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: originalNavigator,
+    });
+  }
+});
+

@@ -576,7 +576,7 @@ export function StatusView({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-white">
       {/* Header Status */}
-      <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
+      <div className="flex items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2.5">
         <div>
           <h1 className="font-display text-lg font-extrabold text-[#0A2540]">
             Status

@@ -1,17 +1,19 @@
 import {
+  AlertCircle,
   Camera,
   Check,
   CheckCheck,
   Clock,
   Copy,
   CornerUpLeft,
+  Download,
   ImageOff,
   Loader2,
   Share2,
   SmilePlus,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   QUICK_REACTION_EMOJIS,
   type ChatMessage,
@@ -35,6 +37,7 @@ interface MessageBubbleProps {
   onDelete: (message: ChatMessage) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onPreviewAttachment?: (attachment: MessageAttachment) => void;
+  onSaveAttachment?: (attachment: MessageAttachment) => Promise<boolean>;
   onImageLoaded?: () => void;
   now?: number;
 }
@@ -90,10 +93,40 @@ export function MessageBubble({
   onDelete,
   onToggleReaction,
   onPreviewAttachment,
+  onSaveAttachment,
   onImageLoaded,
   now,
 }: MessageBubbleProps) {
   const [imageBroken, setImageBroken] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const saveResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (saveResetTimerRef.current !== null) {
+        window.clearTimeout(saveResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleTriggerSaveAttachment = async () => {
+    if (!message.attachment || !onSaveAttachment || saveState === 'saving') return;
+    if (saveResetTimerRef.current !== null) {
+      window.clearTimeout(saveResetTimerRef.current);
+      saveResetTimerRef.current = null;
+    }
+    setSaveState('saving');
+    try {
+      const ok = await onSaveAttachment(message.attachment);
+      setSaveState(ok ? 'saved' : 'error');
+    } catch {
+      setSaveState('error');
+    }
+    saveResetTimerRef.current = window.setTimeout(() => {
+      setSaveState('idle');
+      saveResetTimerRef.current = null;
+    }, 2400);
+  };
 
   const reactionEntries = message.reactions
     ? Object.entries(message.reactions).filter(([, users]) => users.length > 0)
@@ -164,6 +197,23 @@ export function MessageBubble({
             <CornerUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Balas</span>
           </button>
+
+          {message.attachment && onSaveAttachment && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleTriggerSaveAttachment();
+                onCloseMenu();
+              }}
+              aria-label={`Simpan media ${message.attachment.fileName}`}
+              title="Simpan ke perangkat"
+              className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Simpan</span>
+            </button>
+          )}
 
           {hasCopyableText && (
             <button
@@ -257,26 +307,71 @@ export function MessageBubble({
           {message.attachment?.kind === 'image' && (
             <div className={message.text.trim() ? 'mb-1.5' : 'mb-1'}>
               {!imageBroken ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (message.attachment) {
-                      onPreviewAttachment?.(message.attachment);
-                    }
-                  }}
-                  aria-label={`Lihat gambar ${message.attachment.fileName}`}
-                  className="block overflow-hidden rounded-xl bg-slate-100 focus:outline-none focus:ring-2 focus:ring-[#00B4F0]"
-                >
-                  <img
-                    src={message.attachment.dataUrl}
-                    alt={message.text.trim() || message.attachment.fileName}
-                    referrerPolicy="no-referrer"
-                    onLoad={onImageLoaded}
-                    onError={() => setImageBroken(true)}
-                    className="max-h-64 w-full max-w-[280px] object-cover transition-transform duration-150 hover:scale-[1.01] sm:max-w-[320px]"
-                  />
-                </button>
+                <div className="relative inline-block max-w-full overflow-hidden rounded-xl bg-slate-900/5 ring-1 ring-black/10">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (message.attachment) {
+                        onPreviewAttachment?.(message.attachment);
+                      }
+                    }}
+                    aria-label={`Lihat pratinjau penuh ${message.attachment.fileName}`}
+                    className="block max-w-full overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00B4F0]"
+                  >
+                    <img
+                      src={message.attachment.dataUrl}
+                      alt={message.text.trim() || message.attachment.fileName}
+                      width={message.attachment.width}
+                      height={message.attachment.height}
+                      referrerPolicy="no-referrer"
+                      onLoad={onImageLoaded}
+                      onError={() => setImageBroken(true)}
+                      className="block h-auto max-h-72 w-auto max-w-[min(100%,256px)] rounded-xl object-contain transition-transform duration-150 hover:scale-[1.01] sm:max-h-80 sm:max-w-[320px]"
+                    />
+                  </button>
+
+                  {onSaveAttachment && (
+                    <button
+                      type="button"
+                      disabled={saveState === 'saving'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleTriggerSaveAttachment();
+                      }}
+                      aria-label={
+                        saveState === 'saving'
+                          ? 'Sedang menyimpan foto...'
+                          : saveState === 'saved'
+                            ? 'Foto berhasil disimpan'
+                            : saveState === 'error'
+                              ? 'Gagal menyimpan foto'
+                              : `Simpan foto ${message.attachment.fileName}`
+                      }
+                      title="Simpan ke perangkat"
+                      className={`absolute right-2 bottom-2 inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white shadow-md backdrop-blur-xs transition-colors ${
+                        saveState === 'saved'
+                          ? 'bg-emerald-600/95'
+                          : saveState === 'error'
+                            ? 'bg-rose-600/95'
+                            : 'bg-[#0A2540]/75 hover:bg-[#0A2540]/95'
+                      }`}
+                    >
+                      {saveState === 'saving' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : saveState === 'saved' ? (
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : saveState === 'error' ? (
+                        <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {saveState === 'saving' && <span>Menyimpan...</span>}
+                      {saveState === 'saved' && <span>Tersimpan</span>}
+                      {saveState === 'error' && <span>Gagal</span>}
+                    </button>
+                  )}
+                </div>
               ) : (
                 <div className="flex h-36 w-56 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-3 text-center text-xs text-slate-500">
                   <ImageOff className="h-5 w-5 text-slate-400" aria-hidden="true" />

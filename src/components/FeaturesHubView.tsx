@@ -397,7 +397,7 @@ export function FeaturesHubView({
   if (showContacts) {
     return (
       <div className="relative flex min-h-0 flex-1 flex-col bg-white">
-        <div className="flex items-center justify-between gap-2 border-b border-sky-100 px-4 pt-3 pb-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-sky-100 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -652,7 +652,7 @@ export function FeaturesHubView({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-white">
       {/* Header Fitur */}
-      <div className="flex items-center justify-between gap-2 border-b border-sky-100 px-4 pt-3 pb-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-sky-100 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
         <div>
           <h1 className="font-display text-lg font-extrabold text-[#0A2540]">
             Fitur
