@@ -312,8 +312,37 @@ export class ChatRepository {
         throw new Error('Struktur JSON tidak valid');
       }
 
-      const session = sanitizeSession(parsed.session);
-      const profile = sanitizeProfile(parsed.profile);
+      let session = sanitizeSession(parsed.session);
+      let profile = sanitizeProfile(parsed.profile);
+      let serverConfig = sanitizeServerConfig(parsed.serverConfig);
+
+      // Saat Firebase aktif, tolak dan bersihkan sesi simulasi lokal / token demo agar tidak pernah menggantikan autentikasi resmi.
+      const isLegacyDemoSession =
+        session?.mode !== 'firebase' ||
+        session?.token === 'sk_autostart_demo_token' ||
+        session?.userId === 'usr_demo_sk' ||
+        profile?.id === 'usr_demo_sk';
+
+      if (DEFAULT_SERVER_CONFIG.mode === 'firebase' && (session || profile) && isLegacyDemoSession) {
+        session = null;
+        profile = null;
+        serverConfig = { ...DEFAULT_SERVER_CONFIG, mode: 'firebase' };
+        const cleanState: PersistedMessagingState = {
+          version: STATE_VERSION,
+          session: null,
+          profile: null,
+          threads: [],
+          messages: [],
+          contacts: {},
+          activeThreadId: null,
+          networkState: 'online',
+          serverConfig,
+          preferences: sanitizePreferences(parsed.preferences),
+        };
+        this.saveStateWithReport(cleanState);
+        return cleanState;
+      }
+
       const threads = sanitizeThreads(parsed.threads, seed.threads);
       const messages = sanitizeMessages(parsed.messages, seed.messages, session?.userId);
       const contacts = sanitizeContacts(parsed.contacts);
@@ -334,7 +363,7 @@ export class ChatRepository {
         networkState: isValidNetworkState(parsed.networkState)
           ? parsed.networkState
           : 'online',
-        serverConfig: sanitizeServerConfig(parsed.serverConfig),
+        serverConfig,
         preferences: sanitizePreferences(parsed.preferences),
       };
 

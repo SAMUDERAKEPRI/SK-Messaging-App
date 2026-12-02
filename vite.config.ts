@@ -31,7 +31,7 @@ export default defineConfig(() => {
           background_color: '#F4FAFF',
           display: 'standalone',
           orientation: 'portrait-primary',
-          start_url: '/?autostart=1',
+          start_url: '/?app=1',
           scope: '/',
           lang: 'id',
           icons: [

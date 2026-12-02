@@ -70,14 +70,19 @@ test('mapFirebaseAuthError menerjemahkan kode error Firebase Auth ke Bahasa Indo
   );
 });
 
-test('AuthService.signInLocalPreview menghasilkan sesi simulasi_lokal valid', () => {
+test('AuthService.signInLocalPreview menghasilkan sesi simulasi_lokal dengan role default member', () => {
   const service = new AuthService();
-  const res = service.signInLocalPreview('Ardiansyah Putra', 'ardi@samuderakepri.co.id');
+  const res = service.signInLocalPreview('Raka Pratama', 'raka@samuderakepri.co.id');
   assert.equal(res.session.mode, 'simulasi_lokal');
-  assert.equal(res.profile.displayName, 'Ardiansyah Putra');
-  assert.equal(res.profile.role, 'admin');
+  assert.equal(res.profile.displayName, 'Raka Pratama');
+  assert.equal(res.profile.role, 'member');
   assert.equal(res.profile.status, 'active');
   assert.equal(res.profile.isOnline, true);
+
+  const adminOverride = service.signInLocalPreview('Raka Admin', 'admin@samuderakepri.co.id', {
+    role: 'admin',
+  });
+  assert.equal(adminOverride.profile.role, 'admin');
 });
 
 test('sortAdminUsers mengurutkan pendaftar pending paling atas diikuti anggota aktif dan nonaktif', () => {

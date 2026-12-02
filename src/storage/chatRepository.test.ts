@@ -103,3 +103,47 @@ test('ChatRepository menggunakan fallback preferensi bahasa id saat JSON baru at
     (globalThis as { window?: unknown }).window = prevWindow;
   }
 });
+
+test('ChatRepository membersihkan sesi demo sk_autostart_demo_token atau simulasi_lokal secara otomatis saat mode Firebase aktif', () => {
+  const staleDemoPayload = {
+    version: 3,
+    session: {
+      token: 'sk_autostart_demo_token',
+      userId: 'usr_demo_sk',
+      identityMethod: 'anonymous',
+      identityValue: 'ardiansyah@smessaging.app',
+      issuedAt: 1_700_000_000_000,
+      expiresAt: 1_800_000_000_000,
+      mode: 'simulasi_lokal',
+    },
+    profile: {
+      id: 'usr_demo_sk',
+      displayName: 'Ardiansyah Putra',
+      bio: 'Koordinator Produk · SMessaging',
+      role: 'admin',
+      status: 'active',
+    },
+    threads: [{ id: 't1', type: 'private', title: 'Demo', isOnline: true, lastSeenLabel: 'Online', unreadCount: 0, lastMessageAt: 1 }],
+    messages: [],
+    contacts: {},
+    serverConfig: { mode: 'simulasi_lokal', firebaseProjectId: 'com-samuderakepri' },
+  };
+
+  const mockWindow = createMemoryWindow({
+    smessaging_chat_v1: JSON.stringify(staleDemoPayload),
+  });
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = mockWindow;
+
+  try {
+    const repo = new ChatRepository();
+    const state = repo.loadState();
+    assert.equal(state.session, null);
+    assert.equal(state.profile, null);
+    assert.equal(state.serverConfig.mode, 'firebase');
+    assert.deepEqual(state.threads, []);
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});
+

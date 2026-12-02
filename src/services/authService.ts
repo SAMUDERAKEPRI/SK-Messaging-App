@@ -453,7 +453,7 @@ export class AuthService {
     identityLabel?: string,
     overrides?: { role?: UserRole; status?: UserAccountStatus; phoneNumber?: string }
   ): AuthResult {
-    const cleanedName = displayName.trim().slice(0, 80) || 'Ardiansyah Putra';
+    const cleanedName = displayName.trim().slice(0, 80) || 'Pengguna Pratinjau';
     const uid = `usr_local_${cleanedName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'sk'}`;
     const value = identityLabel?.trim() || `${uid}@smessaging.app`;
 
@@ -470,11 +470,11 @@ export class AuthService {
       profile: {
         id: uid,
         displayName: cleanedName,
-        bio: 'Koordinator Produk · SMessaging',
+        bio: 'Anggota SMessaging',
         email: value.includes('@') ? value : undefined,
-        phoneNumber: overrides?.phoneNumber ?? '+6281270001000',
+        phoneNumber: overrides?.phoneNumber ?? '+6280000000000',
         avatarColor: pickAvatarColor(uid),
-        role: overrides?.role ?? 'admin',
+        role: overrides?.role ?? 'member',
         status: overrides?.status ?? 'active',
         isOnline: true,
         lastSeenAt: new Date().toISOString(),

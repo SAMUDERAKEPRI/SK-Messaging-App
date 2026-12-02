@@ -191,11 +191,16 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
       : 'sent';
 
   const rawAtt = data.attachment;
+  const isSafeImageDataUrl =
+    rawAtt &&
+    typeof rawAtt === 'object' &&
+    typeof rawAtt.dataUrl === 'string' &&
+    /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(rawAtt.dataUrl);
   const attachment: MessageAttachment | undefined =
     rawAtt &&
     typeof rawAtt === 'object' &&
     rawAtt.kind === 'image' &&
-    typeof rawAtt.dataUrl === 'string'
+    isSafeImageDataUrl
       ? {
           kind: 'image',
           dataUrl: rawAtt.dataUrl,

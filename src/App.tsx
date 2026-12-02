@@ -114,21 +114,13 @@ import { pickAvatarColor } from './utils/validation';
 
 type MobileView = 'list' | 'chat';
 
-function isAutostartEnabled(): boolean {
-  try {
-    return new URLSearchParams(window.location.search).get('autostart') === '1';
-  } catch {
-    return false;
-  }
-}
-
 function shouldBypassLanding(): boolean {
   if (Capacitor.isNativePlatform()) {
     return true;
   }
   try {
     const params = new URLSearchParams(window.location.search);
-    return params.get('autostart') === '1' || params.get('app') === '1';
+    return params.get('app') === '1' || params.get('autostart') === '1';
   } catch {
     return false;
   }
@@ -140,58 +132,33 @@ function createInitialState(
   const loaded = preloaded ?? chatRepository.loadState();
 
   try {
-    if (isAutostartEnabled() && (!loaded.session || !loaded.profile)) {
-      const demoUserId = 'usr_demo_sk';
-      const remappedMessages = loaded.messages.map((m) =>
-        m.senderId === 'self-demo' ? { ...m, senderId: demoUserId } : m
-      );
-      return {
-        ...loaded,
-        session: {
-          token: 'sk_autostart_demo_token',
-          userId: demoUserId,
-          identityMethod: 'anonymous',
-          identityValue: 'ardiansyah@smessaging.app',
-          issuedAt: Date.now(),
-          expiresAt: Date.now() + 7 * 86_400_000,
-          mode: 'simulasi_lokal',
-        },
-        profile: {
-          id: demoUserId,
-          displayName: 'Ardiansyah Putra',
-          bio: 'Koordinator Produk · SMessaging',
-          email: 'ardiansyah@smessaging.app',
-          phoneNumber: '+6281270001000',
-          avatarColor: 'bg-[#0A2540] text-white',
-          role: 'admin',
-          status: 'active',
-          isOnline: true,
-          lastSeenAt: new Date().toISOString(),
-          authProvider: 'email',
-          createdAt: new Date().toISOString(),
-        },
-        serverConfig: { ...loaded.serverConfig, mode: 'simulasi_lokal' },
-        messages: remappedMessages,
-      };
-    }
-    if (loaded.session?.mode === 'firebase' && !auth?.currentUser) {
-      return {
-        ...loaded,
-        session: null,
-        profile: null,
-        threads: [],
-        messages: [],
-        activeThreadId: null,
-      };
-    }
-    if (
-      loaded.session?.mode === 'simulasi_lokal' &&
-      loaded.serverConfig.mode === 'firebase'
-    ) {
-      return {
-        ...loaded,
-        serverConfig: { ...loaded.serverConfig, mode: 'simulasi_lokal' },
-      };
+    if (isFirebaseConfigured) {
+      const isLegacyOrNonFirebaseSession =
+        loaded.session?.mode !== 'firebase' ||
+        loaded.session?.token === 'sk_autostart_demo_token' ||
+        loaded.session?.userId === 'usr_demo_sk' ||
+        loaded.profile?.id === 'usr_demo_sk' ||
+        !auth?.currentUser;
+
+      if (isLegacyOrNonFirebaseSession) {
+        return {
+          ...loaded,
+          session: null,
+          profile: null,
+          threads: [],
+          messages: [],
+          contacts: {},
+          activeThreadId: null,
+          serverConfig: { ...loaded.serverConfig, mode: 'firebase' },
+        };
+      }
+
+      if (loaded.serverConfig.mode !== 'firebase') {
+        return {
+          ...loaded,
+          serverConfig: { ...loaded.serverConfig, mode: 'firebase' },
+        };
+      }
     }
   } catch {
     // Abaikan jika URLSearchParams tidak tersedia.
@@ -199,42 +166,6 @@ function createInitialState(
 
   return loaded;
 }
-
-const INITIAL_DEMO_ADMIN_USERS: AdminUserRecord[] = [
-  {
-    uid: 'usr_demo_sk',
-    displayName: 'Ardiansyah Putra',
-    email: 'ardiansyah@smessaging.app',
-    phoneNumber: '+6281270001000',
-    bio: 'Koordinator Produk · SMessaging',
-    avatarColor: 'bg-[#0A2540] text-white',
-    role: 'admin',
-    status: 'active',
-    isOnline: true,
-  },
-  {
-    uid: 'usr_pending_1',
-    displayName: 'Budi Santoso',
-    email: 'budi.santoso@smessaging.app',
-    phoneNumber: '+6281365442211',
-    bio: 'Anggota Baru · Tanjungpinang',
-    avatarColor: 'bg-sky-700 text-white',
-    role: 'member',
-    status: 'pending',
-    isOnline: false,
-  },
-  {
-    uid: 'usr_active_1',
-    displayName: 'Nadia Kusuma',
-    email: 'nadia@smessaging.app',
-    phoneNumber: '+6281177008899',
-    bio: 'Product Lead · Batam',
-    avatarColor: 'bg-emerald-700 text-white',
-    role: 'member',
-    status: 'active',
-    isOnline: true,
-  },
-];
 
 export default function App() {
   const [initialBoot] = useState(() => {
@@ -258,17 +189,12 @@ export default function App() {
   );
   const [showSplash, setShowSplash] = useState<boolean>(
     () =>
-      (shouldBypassLanding() ||
-        hadStoredFirebaseSession ||
-        initialBoot.hasActiveStoredSession) &&
-      !isAutostartEnabled()
+      shouldBypassLanding() ||
+      hadStoredFirebaseSession ||
+      initialBoot.hasActiveStoredSession
   );
   const [authReady, setAuthReady] = useState<boolean>(
-    () =>
-      !isFirebaseConfigured ||
-      isAutostartEnabled() ||
-      initialBoot.initial.session?.mode === 'simulasi_lokal' ||
-      Boolean(auth?.currentUser)
+    () => !isFirebaseConfigured || Boolean(auth?.currentUser)
   );
   const [firebaseUid, setFirebaseUid] = useState<string | null>(
     () => auth?.currentUser?.uid ?? null
@@ -279,9 +205,7 @@ export default function App() {
   const [mobileView, setMobileView] = useState<MobileView>('list');
   const [directoryUsers, setDirectoryUsers] = useState<FirestoreUserDirectoryEntry[]>([]);
   const [appConfig, setAppConfig] = useState<AppGlobalConfig>(DEFAULT_APP_CONFIG);
-  const [demoAdminUsers, setDemoAdminUsers] = useState<AdminUserRecord[]>(
-    INITIAL_DEMO_ADMIN_USERS
-  );
+  const [demoAdminUsers, setDemoAdminUsers] = useState<AdminUserRecord[]>([]);
   const [adminPendingCount, setAdminPendingCount] = useState<number>(0);
 
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
@@ -356,8 +280,7 @@ export default function App() {
   // gunakan getAppConfigOnce sebelum login agar tidak membuka Listen stream saat belum terautentikasi,
   // lalu berlangganan real-time setelah sesi Firebase aktif.
   useEffect(() => {
-    if (!isFirebaseConfigured || isAutostartEnabled()) return;
-    if (state.session?.mode === 'simulasi_lokal') return;
+    if (!isFirebaseConfigured) return;
 
     if (!firebaseUid) {
       if (!enterAppRequested) return;
@@ -373,11 +296,11 @@ export default function App() {
     return subscribeAppConfig((config) => {
       setAppConfig(config);
     });
-  }, [state.session?.mode, firebaseUid, enterAppRequested]);
+  }, [firebaseUid, enterAppRequested]);
 
   // Sinkronkan status sesi Firebase Auth secara real-time (onAuthStateChanged).
   useEffect(() => {
-    if (!isFirebaseConfigured || isAutostartEnabled()) return;
+    if (!isFirebaseConfigured) return;
     return authService.subscribeFirebaseAuth((authResult) => {
       setAuthReady(true);
       if (!authResult) {
@@ -423,7 +346,6 @@ export default function App() {
   useEffect(() => {
     if (
       !isFirebaseConfigured ||
-      isAutostartEnabled() ||
       !firebaseUid ||
       state.session?.mode !== 'firebase'
     ) {
@@ -968,18 +890,15 @@ export default function App() {
     );
 
     if (
-      state.serverConfig.mode === 'firebase' &&
       isFirebaseConfigured &&
-      state.session.token !== 'sk_autostart_demo_token' &&
-      !hasAuthenticatedFirebaseUser
+      (!hasAuthenticatedFirebaseUser || state.session.mode !== 'firebase')
     ) {
       return;
     }
 
     const useFirestore =
-      state.serverConfig.mode === 'firebase' &&
       isFirebaseConfigured &&
-      state.session.token !== 'sk_autostart_demo_token' &&
+      state.serverConfig.mode === 'firebase' &&
       hasAuthenticatedFirebaseUser;
 
     const callbacks = {
@@ -1584,10 +1503,13 @@ export default function App() {
 
   const handleUpdateServerConfig = (nextConfig: ServerConfig) => {
     setNetworkNotice(null);
+    const enforcedMode: ServerConfig = isFirebaseConfigured
+      ? { ...nextConfig, mode: 'firebase' }
+      : nextConfig;
     setState((prev) => ({
       ...prev,
-      serverConfig: nextConfig,
-      session: prev.session ? { ...prev.session, mode: nextConfig.mode } : null,
+      serverConfig: enforcedMode,
+      session: prev.session ? { ...prev.session, mode: enforcedMode.mode } : null,
     }));
   };
 

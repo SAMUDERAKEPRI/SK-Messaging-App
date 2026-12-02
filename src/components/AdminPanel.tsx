@@ -88,10 +88,14 @@ export function AdminPanel({
   } | null>(null);
 
   useEffect(() => {
-    if (!open || profile.role !== 'admin') return;
+    if (!open || profile.role !== 'admin' || profile.status !== 'active') return;
     setFeedback(null);
 
     if (connectionMode !== 'firebase') {
+      if (isFirebaseConfigured) {
+        setUsers([]);
+        return;
+      }
       setUsers(demoUsers ?? []);
       return;
     }
@@ -104,7 +108,7 @@ export function AdminPanel({
     return () => {
       unsubscribe();
     };
-  }, [open, profile.role, connectionMode, demoUsers]);
+  }, [open, profile.role, profile.status, connectionMode, demoUsers]);
 
   useEffect(() => {
     if (!open) return;
@@ -143,7 +147,7 @@ export function AdminPanel({
     [users]
   );
 
-  if (!open || profile.role !== 'admin') return null;
+  if (!open || profile.role !== 'admin' || profile.status !== 'active') return null;
 
   const handleUpdateUser = async (
     target: AdminUserRecord,
@@ -722,19 +726,26 @@ export function AdminPanel({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
+                    disabled={isFirebaseConfigured}
+                    title={
+                      isFirebaseConfigured
+                        ? 'Dinonaktifkan saat Firebase produksi terhubung untuk keamanan akses'
+                        : 'Gunakan simulasi lokal'
+                    }
+                    onClick={() => {
+                      if (isFirebaseConfigured) return;
                       onUpdateServerConfig({
                         ...serverConfig,
                         mode: 'simulasi_lokal',
-                      })
-                    }
-                    className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      });
+                    }}
+                    className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       serverConfig.mode === 'simulasi_lokal'
                         ? 'border-[#0099E5] bg-[#0099E5] text-white'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    Simulasi Lokal
+                    {isFirebaseConfigured ? 'Simulasi Lokal (Terkunci)' : 'Simulasi Lokal'}
                   </button>
                 </div>
 

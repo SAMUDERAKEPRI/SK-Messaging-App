@@ -173,6 +173,19 @@ function mapStatusDoc(
       ? data.expiresAt
       : createdAt + 24 * 60 * 60 * 1000;
 
+  const rawAuthorPhoto =
+    typeof data.authorPhotoUrl === 'string' ? data.authorPhotoUrl.trim() : '';
+  const safeAuthorPhotoUrl = /^https?:\/\//i.test(rawAuthorPhoto)
+    ? rawAuthorPhoto
+    : undefined;
+  const rawMediaDataUrl =
+    typeof data.mediaDataUrl === 'string' ? data.mediaDataUrl : '';
+  const safeMediaDataUrl = /^data:(image\/(jpeg|jpg|png|webp|gif)|video\/(mp4|webm));base64,/i.test(
+    rawMediaDataUrl
+  )
+    ? rawMediaDataUrl
+    : undefined;
+
   return {
     id,
     authorId,
@@ -184,14 +197,11 @@ function mapStatusDoc(
       typeof data.authorAvatarColor === 'string' && data.authorAvatarColor
         ? data.authorAvatarColor
         : pickAvatarColor(authorId || id),
-    authorPhotoUrl:
-      typeof data.authorPhotoUrl === 'string' && data.authorPhotoUrl
-        ? data.authorPhotoUrl
-        : undefined,
+    authorPhotoUrl: safeAuthorPhotoUrl,
     mediaType,
     text: typeof data.text === 'string' ? data.text : undefined,
     bgStyle: typeof data.bgStyle === 'string' ? data.bgStyle : undefined,
-    mediaDataUrl: typeof data.mediaDataUrl === 'string' ? data.mediaDataUrl : undefined,
+    mediaDataUrl: safeMediaDataUrl,
     caption: typeof data.caption === 'string' ? data.caption : undefined,
     createdAt,
     expiresAt,
