@@ -1,7 +1,14 @@
 /**
- * Jembatan routing audio Android native (WebView JavascriptInterface) untuk panggilan WebRTC.
- * Mengatur AudioManager.MODE_IN_COMMUNICATION dan perpindahan Speaker / Earpiece.
+ * Jembatan routing audio, notifikasi layar kunci, dan layanan latar belakang Android native
+ * (WebView JavascriptInterface) untuk SMessaging.
  */
+
+export interface NativeNotificationActionDetail {
+  kind?: 'message' | 'call';
+  threadId?: string;
+  callId?: string;
+  action?: 'open' | 'accept' | 'reject';
+}
 
 interface SKAndroidAudioNativeBridge {
   configureCallAudio?: (isVideoCall: boolean, speakerOn: boolean) => void;
@@ -10,6 +17,25 @@ interface SKAndroidAudioNativeBridge {
   isNativeAudioAvailable?: () => boolean;
   setImmersiveMode?: (enabled: boolean) => void;
   saveMediaToDevice?: (base64Data: string, mimeType: string, fileName: string) => string;
+  playMessageSound?: () => void;
+  startIncomingRingtone?: () => void;
+  stopIncomingRingtone?: () => void;
+  showIncomingMessageNotification?: (
+    messageId: string,
+    threadId: string,
+    title: string,
+    body: string
+  ) => boolean;
+  showIncomingCallNotification?: (
+    callId: string,
+    callerName: string,
+    callType: string
+  ) => boolean;
+  cancelIncomingCallNotification?: (callId: string) => void;
+  setBackgroundKeepAliveEnabled?: (enabled: boolean) => void;
+  isIgnoringBatteryOptimizations?: () => boolean;
+  requestIgnoreBatteryOptimizations?: () => void;
+  consumePendingNotificationAction?: () => string;
 }
 
 declare global {
@@ -89,6 +115,92 @@ export function resetCallAudioRouting(): void {
     window.SKAndroidAudio?.resetCallAudio?.();
   } catch {
     // Abaikan di browser non-Capacitor.
+  }
+}
+
+export function showNativeIncomingMessageNotification(params: {
+  messageId: string;
+  threadId: string;
+  title: string;
+  body: string;
+}): boolean {
+  try {
+    const fn = window.SKAndroidAudio?.showIncomingMessageNotification;
+    if (typeof fn !== 'function') return false;
+    return Boolean(
+      fn.call(
+        window.SKAndroidAudio,
+        params.messageId,
+        params.threadId,
+        params.title,
+        params.body
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function showNativeIncomingCallNotification(params: {
+  callId: string;
+  callerName: string;
+  callType: string;
+}): boolean {
+  try {
+    const fn = window.SKAndroidAudio?.showIncomingCallNotification;
+    if (typeof fn !== 'function') return false;
+    return Boolean(
+      fn.call(window.SKAndroidAudio, params.callId, params.callerName, params.callType)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function cancelNativeIncomingCallNotification(callId: string): void {
+  try {
+    window.SKAndroidAudio?.cancelIncomingCallNotification?.(callId);
+  } catch {
+    // Abaikan di browser non-Capacitor.
+  }
+}
+
+export function setAndroidBackgroundKeepAlive(enabled: boolean): void {
+  try {
+    window.SKAndroidAudio?.setBackgroundKeepAliveEnabled?.(enabled);
+  } catch {
+    // Abaikan di browser non-Capacitor.
+  }
+}
+
+export function isAndroidBatteryOptimizationIgnored(): boolean | null {
+  try {
+    const fn = window.SKAndroidAudio?.isIgnoringBatteryOptimizations;
+    if (typeof fn !== 'function') return null;
+    return Boolean(fn.call(window.SKAndroidAudio));
+  } catch {
+    return null;
+  }
+}
+
+export function requestAndroidBatteryOptimizationExemption(): void {
+  try {
+    window.SKAndroidAudio?.requestIgnoreBatteryOptimizations?.();
+  } catch {
+    // Abaikan di browser non-Capacitor.
+  }
+}
+
+export function consumeNativePendingNotificationAction(): NativeNotificationActionDetail | null {
+  try {
+    const fn = window.SKAndroidAudio?.consumePendingNotificationAction;
+    if (typeof fn !== 'function') return null;
+    const raw = fn.call(window.SKAndroidAudio);
+    if (!raw || typeof raw !== 'string') return null;
+    const parsed = JSON.parse(raw) as NativeNotificationActionDetail;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
   }
 }
 

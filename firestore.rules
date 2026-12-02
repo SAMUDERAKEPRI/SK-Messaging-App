@@ -494,6 +494,16 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidPushToken(data, tokenId) {
+      return data.keys().hasAll(['tokenId', 'token', 'platform', 'updatedAt']) &&
+        data.keys().hasOnly(['tokenId', 'token', 'platform', 'userAgent', 'updatedAt']) &&
+        data.tokenId is string && data.tokenId == tokenId &&
+        data.token is string && data.token.size() >= 10 && data.token.size() <= 1024 &&
+        data.platform in ['web', 'android'] &&
+        (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 180)) &&
+        data.updatedAt is timestamp;
+    }
+
     // Pengaturan global aplikasi (hanya flag non-PII allowRegistration & maintenanceMode)
     match /settings/app_config {
       allow get: if true;
@@ -678,6 +688,31 @@ service cloud.firestore {
         allow delete: if isOwner(userId) &&
           isValidId(userId) &&
           isValidId(logId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+      }
+
+      // Subkoleksi token notifikasi push perangkat milik pengguna
+      match /pushTokens/{tokenId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(tokenId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+        allow list: if isOwner(userId) &&
+          isValidId(userId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin();
+        allow create, update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(tokenId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          isValidPushToken(incoming(), tokenId) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(tokenId) &&
           isActiveUser() &&
           isNotInMaintenanceOrAdmin();
       }

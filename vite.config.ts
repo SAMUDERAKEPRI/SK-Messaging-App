@@ -20,6 +20,9 @@ export default defineConfig(() => {
           'icon-192.png',
           'icon-512.png',
           'og-image.png',
+          'sounds/sk-message.wav',
+          'sounds/sk-ringtone.wav',
+          'sw-notifications.js',
         ],
         manifest: {
           id: '/',
@@ -50,11 +53,12 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          importScripts: ['/sw-notifications.js'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wav}'],
           globIgnores: ['**/assets/aistudio/**'],
           navigateFallbackDenylist: [/^\/v1\//, /^\/health$/],
           runtimeCaching: [

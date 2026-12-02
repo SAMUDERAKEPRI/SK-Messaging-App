@@ -405,7 +405,8 @@ export class FirestoreTransport implements MessageTransport {
         const unreadIncomingIds = messages
           .filter((m) => m.senderId !== currentUid && m.status !== 'read')
           .map((m) => m.id);
-        if (unreadIncomingIds.length > 0 && this.networkState === 'online') {
+        const isDocumentHidden = typeof document !== 'undefined' && document.hidden;
+        if (unreadIncomingIds.length > 0 && this.networkState === 'online' && !isDocumentHidden) {
           void markFirestoreMessagesRead(threadId, unreadIncomingIds).catch(() => {});
         }
       },

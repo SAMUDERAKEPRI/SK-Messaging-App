@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { CheckCircle2, WifiOff, X } from 'lucide-react';
+import { BellRing, CheckCircle2, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthGateScreen } from './components/AuthGateScreen';
@@ -29,6 +29,7 @@ import {
 import {
   configureCallAudioRouting,
   resetCallAudioRouting,
+  setAndroidBackgroundKeepAlive,
   setCallImmersiveMode,
   setCallSpeakerEnabled,
 } from './services/androidAudioBridge';
@@ -42,10 +43,16 @@ import {
 } from './services/callService';
 import {
   cancelCallNotification,
+  getNotificationPermissionState,
   initMessagingNotifications,
   notifyIncomingCall,
   notifyIncomingMessage,
+  parseNotificationLaunchParams,
+  requestNotificationAndSoundPermission,
+  type NotificationPermissionState,
 } from './services/notificationService';
+import { unlockNotificationAudio } from './services/notificationSound';
+import { syncWebPushToken } from './services/pushRegistrationService';
 import {
   clearLocalSourceCallLogsFirestore,
   saveUserSyncSettingsFirestore,
@@ -227,6 +234,9 @@ export default function App() {
 
   const [incomingCallRecord, setIncomingCallRecord] = useState<CallRecord | null>(null);
   const [activeCall, setActiveCall] = useState<ActiveCallModalView | null>(null);
+  const [notifPermission, setNotifPermission] =
+    useState<NotificationPermissionState>('granted');
+  const [notifBannerDismissed, setNotifBannerDismissed] = useState<boolean>(false);
   const [remoteCallRecords, setRemoteCallRecords] = useState<CallRecord[]>([]);
   const [syncedCallLogs, setSyncedCallLogs] = useState<CallHistoryEntry[]>([]);
   const [localCallHistory, setLocalCallHistory] = useState<CallHistoryEntry[]>(() =>
@@ -244,6 +254,9 @@ export default function App() {
   const activeCallRef = useRef(activeCall);
   activeCallRef.current = activeCall;
 
+  const incomingCallRecordRef = useRef(incomingCallRecord);
+  incomingCallRecordRef.current = incomingCallRecord;
+
   const directoryUsersRef = useRef(directoryUsers);
   directoryUsersRef.current = directoryUsers;
 
@@ -253,10 +266,19 @@ export default function App() {
   const hasRanInitialFirebaseSyncRef = useRef<string | null>(null);
   const mirroredCallIdsRef = useRef<Set<string>>(new Set());
   const previousThreadTimestampsRef = useRef<Map<string, number>>(new Map());
+  const seenThreadMessageIdsRef = useRef<Map<string, Set<string>>>(new Map());
+  const recentThreadNotifyAtRef = useRef<Map<string, number>>(new Map());
   const notifiedMessageIdsRef = useRef<Set<string>>(new Set());
   const notifiedCallIdsRef = useRef<Set<string>>(new Set());
   const activeIncomingCallIdRef = useRef<string | null>(null);
+  const pendingLaunchThreadIdRef = useRef<string | null>(null);
+  const pendingCallActionRef = useRef<{
+    callId: string;
+    action: 'accept' | 'reject' | 'open';
+  } | null>(null);
   const handleSelectThreadRef = useRef<(threadId: string) => void>(() => {});
+  const handleAcceptIncomingCallRef = useRef<(override?: CallRecord | null) => void>(() => {});
+  const handleRejectIncomingCallRef = useRef<(override?: CallRecord | null) => void>(() => {});
 
   const flushQueuedOutbox = useCallback(() => {
     const transport = transportRef.current;
@@ -415,15 +437,113 @@ export default function App() {
     };
   }, [state.session?.userId, state.session?.mode, state.preferences?.showOnlineStatus]);
 
-  // Inisialisasi channel & izin notifikasi Android/Web saat pengguna aktif login.
+  // Inisialisasi channel, aksi klik notifikasi, layanan latar belakang Android, & sinkronisasi izin notifikasi.
   useEffect(() => {
-    if (!state.session?.userId || state.profile?.status !== 'active') return;
+    const uid = state.session?.userId;
+    if (!uid || state.profile?.status !== 'active') {
+      setAndroidBackgroundKeepAlive(false);
+      return;
+    }
+
+    const notificationsEnabled = state.preferences?.notificationsAndSound ?? true;
+    setAndroidBackgroundKeepAlive(notificationsEnabled);
+
+    if (typeof window !== 'undefined') {
+      const launch = parseNotificationLaunchParams(window.location.search);
+      if (launch.threadId) {
+        pendingLaunchThreadIdRef.current = launch.threadId;
+      }
+      if (launch.callId) {
+        pendingCallActionRef.current = {
+          callId: launch.callId,
+          action: launch.callAction ?? 'open',
+        };
+      }
+      if (launch.threadId || launch.callId) {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('threadId');
+          url.searchParams.delete('callId');
+          url.searchParams.delete('callAction');
+          window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+        } catch {
+          // Abaikan jika history API dibatasi.
+        }
+      }
+    }
+
     void initMessagingNotifications({
-      requestPermission: state.preferences?.notificationsAndSound ?? true,
+      requestPermission: notificationsEnabled,
       onOpenThread: (threadId) => {
-        handleSelectThreadRef.current(threadId);
+        if (stateRef.current.threads.some((t) => t.id === threadId)) {
+          handleSelectThreadRef.current(threadId);
+        } else {
+          pendingLaunchThreadIdRef.current = threadId;
+        }
+      },
+      onCallNotificationAction: ({ callId, action }) => {
+        const currentIncoming = incomingCallRecordRef.current;
+        if (currentIncoming && currentIncoming.id === callId) {
+          if (action === 'accept') {
+            handleAcceptIncomingCallRef.current(currentIncoming);
+          } else if (action === 'reject') {
+            handleRejectIncomingCallRef.current(currentIncoming);
+          }
+          return;
+        }
+        pendingCallActionRef.current = { callId, action };
       },
     });
+
+    const syncPermissionAndPush = () => {
+      void getNotificationPermissionState().then((perm) => {
+        setNotifPermission(perm);
+        if (perm === 'granted' && notificationsEnabled) {
+          void syncWebPushToken(uid);
+        }
+      });
+    };
+
+    syncPermissionAndPush();
+
+    const handleVisibilityRefresh = () => {
+      if (document.hidden) return;
+      syncPermissionAndPush();
+      const current = stateRef.current;
+      const isDesktop = window.innerWidth >= 768;
+      const openThreadId = current.activeThreadId;
+      if (openThreadId && (isDesktop || mobileViewRef.current === 'chat')) {
+        const unreadIds = current.messages
+          .filter(
+            (m) =>
+              m.threadId === openThreadId &&
+              m.senderId !== current.session?.userId &&
+              m.status !== 'read'
+          )
+          .map((m) => m.id);
+        if (unreadIds.length > 0) {
+          transportRef.current?.markThreadRead?.(openThreadId, unreadIds);
+          setState((prev) => ({
+            ...prev,
+            threads: prev.threads.map((t) =>
+              t.id === openThreadId ? { ...t, unreadCount: 0 } : t
+            ),
+            messages: prev.messages.map((m) =>
+              m.threadId === openThreadId &&
+              m.senderId !== current.session?.userId &&
+              m.status !== 'read'
+                ? { ...m, status: 'read' }
+                : m
+            ),
+          }));
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityRefresh);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityRefresh);
+    };
   }, [
     state.session?.userId,
     state.profile?.status,
@@ -454,6 +574,19 @@ export default function App() {
       setIncomingCallRecord(incoming);
 
       if (incoming) {
+        const pendingAction = pendingCallActionRef.current;
+        if (pendingAction && pendingAction.callId === incoming.id) {
+          pendingCallActionRef.current = null;
+          if (pendingAction.action === 'accept') {
+            handleAcceptIncomingCallRef.current(incoming);
+            return;
+          }
+          if (pendingAction.action === 'reject') {
+            handleRejectIncomingCallRef.current(incoming);
+            return;
+          }
+        }
+
         activeIncomingCallIdRef.current = incoming.id;
         const notificationsEnabled =
           stateRef.current.preferences?.notificationsAndSound ?? true;
@@ -726,7 +859,13 @@ export default function App() {
         !document.hidden;
       if (isViewingThread) return;
 
+      const now = Date.now();
+      const dedupeKey = `${params.threadId}:${params.senderId}`;
+      const lastThreadNotifyAt = recentThreadNotifyAtRef.current.get(dedupeKey) ?? 0;
+      if (now - lastThreadNotifyAt < 2500) return;
+
       notifiedMessageIdsRef.current.add(params.messageId);
+      recentThreadNotifyAtRef.current.set(dedupeKey, now);
       if (notifiedMessageIdsRef.current.size > 400) {
         const first = notifiedMessageIdsRef.current.values().next().value;
         if (first) notifiedMessageIdsRef.current.delete(first);
@@ -753,7 +892,8 @@ export default function App() {
         const isDesktop = window.innerWidth >= 768;
         const isViewingThread =
           prev.activeThreadId === incoming.threadId &&
-          (isDesktop || mobileViewRef.current === 'chat');
+          (isDesktop || mobileViewRef.current === 'chat') &&
+          !document.hidden;
 
         const nextThreads = prev.threads.map((thread) => {
           if (thread.id !== incoming.threadId) return thread;
@@ -803,8 +943,19 @@ export default function App() {
         };
       });
 
+      const existingSeen = seenThreadMessageIdsRef.current.get(threadId);
+      if (!existingSeen) {
+        const initialSet = new Set<string>();
+        for (const msg of remoteMessages) {
+          initialSet.add(msg.id);
+        }
+        seenThreadMessageIdsRef.current.set(threadId, initialSet);
+        return;
+      }
+
       for (const msg of remoteMessages) {
-        if (msg.timestamp >= sessionConnectedAtRef.current - 5_000) {
+        if (!existingSeen.has(msg.id)) {
+          existingSeen.add(msg.id);
           maybeNotifyIncomingMessage({
             messageId: msg.id,
             threadId,
@@ -944,10 +1095,8 @@ export default function App() {
             previousThreadTimestampsRef.current.set(t.id, t.lastMessageAt);
             if (
               t.lastMessageAt > prevTs &&
-              t.lastMessageAt >= sessionConnectedAtRef.current - 5_000 &&
               t.lastMessageSenderId &&
-              t.lastMessageSenderId !== currentUid &&
-              t.unreadCount > 0
+              t.lastMessageSenderId !== currentUid
             ) {
               const contactNick = currentContacts[t.lastMessageSenderId]?.nickname?.trim();
               const dirSender = directoryUsersRef.current.find(
@@ -969,14 +1118,58 @@ export default function App() {
           }
         }
 
-        setState((prev) => ({
-          ...prev,
-          threads: remoteThreads,
-          activeThreadId:
-            prev.activeThreadId && remoteThreads.some((t) => t.id === prev.activeThreadId)
+        const pendingThreadId = pendingLaunchThreadIdRef.current;
+        const shouldOpenPending =
+          Boolean(pendingThreadId) &&
+          remoteThreads.some((t) => t.id === pendingThreadId);
+        if (shouldOpenPending) {
+          pendingLaunchThreadIdRef.current = null;
+          setMobileView('chat');
+        }
+
+        setState((prev) => {
+          const prevMap = new Map(prev.threads.map((item) => [item.id, item]));
+          const isDesktop =
+            typeof window !== 'undefined' && window.innerWidth >= 768;
+          const isDocVisible =
+            typeof document === 'undefined' || !document.hidden;
+          const nextActiveId = shouldOpenPending
+            ? pendingThreadId!
+            : prev.activeThreadId &&
+                remoteThreads.some((t) => t.id === prev.activeThreadId)
               ? prev.activeThreadId
-              : remoteThreads[0]?.id ?? null,
-        }));
+              : remoteThreads[0]?.id ?? null;
+
+          const mergedThreads = remoteThreads.map((t) => {
+            const old = prevMap.get(t.id);
+            const oldCount = old?.unreadCount ?? 0;
+            const oldTs = old?.lastMessageAt ?? 0;
+            const isViewing =
+              nextActiveId === t.id &&
+              (isDesktop || mobileViewRef.current === 'chat') &&
+              isDocVisible;
+            if (isViewing) {
+              return { ...t, unreadCount: 0 };
+            }
+            const hasNewIncoming =
+              Boolean(old) &&
+              t.lastMessageAt > oldTs &&
+              Boolean(t.lastMessageSenderId) &&
+              t.lastMessageSenderId !== prev.session?.userId;
+            return {
+              ...t,
+              unreadCount: hasNewIncoming
+                ? oldCount + 1
+                : Math.max(t.unreadCount, oldCount),
+            };
+          });
+
+          return {
+            ...prev,
+            threads: mergedThreads,
+            activeThreadId: nextActiveId,
+          };
+        });
       },
       onThreadMessagesSynced: handleThreadMessagesSynced,
       onDirectoryUsersSynced: (users: FirestoreUserDirectoryEntry[]) => {
@@ -993,6 +1186,7 @@ export default function App() {
     sessionConnectedAtRef.current = Date.now();
     hasInitialThreadsSyncedRef.current = false;
     previousThreadTimestampsRef.current.clear();
+    seenThreadMessageIdsRef.current.clear();
 
     const transport: MessageTransport = useFirestore
       ? new FirestoreTransport(callbacks)
@@ -1556,6 +1750,7 @@ export default function App() {
     transportRef.current?.disconnect();
     transportRef.current = null;
     cleanupCallState();
+    setAndroidBackgroundKeepAlive(false);
     void authService.signOutUser(activeSession);
     setShowSplash(false);
     setConfirmAction(null);
@@ -1578,6 +1773,12 @@ export default function App() {
     setLocalCallHistory([]);
     hasRanInitialFirebaseSyncRef.current = null;
     mirroredCallIdsRef.current.clear();
+    seenThreadMessageIdsRef.current.clear();
+    recentThreadNotifyAtRef.current.clear();
+    notifiedMessageIdsRef.current.clear();
+    notifiedCallIdsRef.current.clear();
+    pendingCallActionRef.current = null;
+    pendingLaunchThreadIdRef.current = null;
     setState((prev) => ({
       ...prev,
       session: null,
@@ -2305,8 +2506,11 @@ export default function App() {
     transportRef.current?.sendMessage(replyMessage, targetThread);
   };
 
-  const handleAcceptIncomingCall = () => {
-    const incoming = incomingCallRecord;
+  const handleAcceptIncomingCall = (overrideRecord?: CallRecord | null) => {
+    const incoming =
+      overrideRecord && typeof overrideRecord === 'object' && 'id' in overrideRecord
+        ? overrideRecord
+        : incomingCallRecord;
     const current = stateRef.current;
     if (!incoming || !current.session) return;
 
@@ -2387,15 +2591,20 @@ export default function App() {
       );
     });
   };
+  handleAcceptIncomingCallRef.current = handleAcceptIncomingCall;
 
-  const handleRejectIncomingCall = () => {
-    const incoming = incomingCallRecord;
+  const handleRejectIncomingCall = (overrideRecord?: CallRecord | null) => {
+    const incoming =
+      overrideRecord && typeof overrideRecord === 'object' && 'id' in overrideRecord
+        ? overrideRecord
+        : incomingCallRecord;
     if (!incoming) return;
     void cancelCallNotification(incoming.id);
     activeIncomingCallIdRef.current = null;
     setIncomingCallRecord(null);
     void rejectIncomingCall(incoming.id);
   };
+  handleRejectIncomingCallRef.current = handleRejectIncomingCall;
 
   const handleEndCall = () => {
     clearLocalDemoCallTimers();
@@ -2602,6 +2811,48 @@ export default function App() {
         </div>
       )}
 
+      {preferences.notificationsAndSound &&
+        notifPermission === 'default' &&
+        !notifBannerDismissed && (
+          <div
+            role="region"
+            aria-label="Aktifkan izin notifikasi dan suara"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sky-200 bg-sky-50 px-4 py-2 text-xs text-[#0A2540]"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <BellRing className="h-3.5 w-3.5 shrink-0 text-[#0099E5]" aria-hidden="true" />
+              <span className="truncate font-medium">
+                Aktifkan notifikasi &amp; nada dering agar pesan dan panggilan muncul di layar luar HP.
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  unlockNotificationAudio();
+                  void requestNotificationAndSoundPermission().then((perm) => {
+                    setNotifPermission(perm);
+                    if (perm === 'granted' && state.session?.userId) {
+                      void syncWebPushToken(state.session.userId);
+                    }
+                  });
+                }}
+                className="rounded-full bg-[#0099E5] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#0082C8]"
+              >
+                Aktifkan Notifikasi
+              </button>
+              <button
+                type="button"
+                onClick={() => setNotifBannerDismissed(true)}
+                aria-label="Tutup banner izin notifikasi"
+                className="rounded-md p-1 text-[#52667A] hover:bg-sky-100"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
           className={`h-full w-full shrink-0 md:block md:w-[340px] lg:w-[380px] ${
@@ -2757,6 +3008,12 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         onUpdateProfile={handleUpdateProfile}
         onUpdatePreferences={handleUpdatePreferences}
+        onNotificationPermissionSynced={(perm) => {
+          setNotifPermission(perm);
+          if (perm === 'granted' && state.session?.userId) {
+            void syncWebPushToken(state.session.userId);
+          }
+        }}
         onOpenAdmin={
           state.profile.role === 'admin'
             ? () => {
@@ -2806,8 +3063,8 @@ export default function App() {
       <CallModal
         call={modalCallView}
         soundEnabled={preferences.notificationsAndSound}
-        onAcceptIncoming={handleAcceptIncomingCall}
-        onRejectIncoming={handleRejectIncomingCall}
+        onAcceptIncoming={() => handleAcceptIncomingCall()}
+        onRejectIncoming={() => handleRejectIncomingCall()}
         onEndCall={handleEndCall}
         onDismissEnded={handleDismissEndedCall}
         onToggleMute={handleToggleCallMute}

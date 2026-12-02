@@ -16,6 +16,10 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { setCallImmersiveMode } from '../services/androidAudioBridge';
 import type { CallSessionPhase } from '../services/callService';
+import {
+  startIncomingCallRingtone,
+  stopIncomingCallRingtone,
+} from '../services/notificationSound';
 import type { CallType } from '../types/messaging';
 import { Avatar } from './Avatar';
 
@@ -199,59 +203,16 @@ export function CallModal({
     return () => window.clearInterval(interval);
   }, [call?.callId, call?.mode, call?.phase]);
 
-  // Nada dering Web Audio API ringan saat ada panggilan masuk (jika suara diaktifkan).
+  // Putar nada dering & getaran terpusat saat ada panggilan masuk (jika suara diaktifkan).
   useEffect(() => {
-    if (!call || call.mode !== 'incoming' || !soundEnabled) return;
+    if (!call || call.mode !== 'incoming' || !soundEnabled) {
+      stopIncomingCallRingtone();
+      return;
+    }
 
-    let audioCtx: AudioContext | null = null;
-    let ringTimer: number | null = null;
-
-    const playPulse = () => {
-      try {
-        const AudioCtxCtor =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext })
-            .webkitAudioContext;
-        if (!AudioCtxCtor) return;
-        if (!audioCtx) {
-          audioCtx = new AudioCtxCtor();
-        }
-        if (audioCtx.state === 'suspended') {
-          void audioCtx.resume().catch(() => {});
-        }
-        const now = audioCtx.currentTime;
-        const osc1 = audioCtx.createOscillator();
-        const osc2 = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc1.type = 'sine';
-        osc2.type = 'sine';
-        osc1.frequency.setValueAtTime(440, now);
-        osc2.frequency.setValueAtTime(554.37, now);
-
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.06, now + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-
-        osc1.connect(gain);
-        osc2.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc1.start(now);
-        osc2.start(now);
-        osc1.stop(now + 0.58);
-        osc2.stop(now + 0.58);
-      } catch {
-        // Abaikan pembatasan autoplay peramban.
-      }
-    };
-
-    playPulse();
-    ringTimer = window.setInterval(playPulse, 2000);
-
+    startIncomingCallRingtone(call.callId);
     return () => {
-      if (ringTimer !== null) window.clearInterval(ringTimer);
-      if (audioCtx) {
-        void audioCtx.close().catch(() => {});
-      }
+      stopIncomingCallRingtone();
     };
   }, [call?.callId, call?.mode, soundEnabled]);
 

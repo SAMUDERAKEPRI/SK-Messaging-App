@@ -1,8 +1,11 @@
 import {
   ArrowLeft,
+  BatteryCharging,
   Bell,
+  BellRing,
   Check,
   ChevronRight,
+  Download,
   Eye,
   Gauge,
   Globe,
@@ -15,9 +18,21 @@ import {
   Save,
   ShieldCheck,
   User,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import {
+  isAndroidBatteryOptimizationIgnored,
+  isAndroidCallAudioSupported,
+  requestAndroidBatteryOptimizationExemption,
+} from '../services/androidAudioBridge';
+import {
+  getNotificationPermissionState,
+  requestNotificationAndSoundPermission,
+  sendTestNotificationAndSound,
+  type NotificationPermissionState,
+} from '../services/notificationService';
 import type {
   ConnectionMode,
   UserAppPreferences,
@@ -26,6 +41,11 @@ import type {
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
 import { HelpAndAboutModals, type HelpAboutModalTopic } from './HelpAndAboutModals';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 interface ProfileSettingsDrawerProps {
   open: boolean;
@@ -38,6 +58,7 @@ interface ProfileSettingsDrawerProps {
   onOpenAdmin?: () => void;
   onRequestResetData: () => void;
   onRequestLogout: () => void;
+  onNotificationPermissionSynced?: (state: NotificationPermissionState) => void;
 }
 
 export function ProfileSettingsDrawer({
@@ -51,13 +72,45 @@ export function ProfileSettingsDrawer({
   onOpenAdmin,
   onRequestResetData,
   onRequestLogout,
+  onNotificationPermissionSynced,
 }: ProfileSettingsDrawerProps) {
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
   const [profileSaved, setProfileSaved] = useState(false);
   const [modalTopic, setModalTopic] = useState<HelpAboutModalTopic>(null);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermissionState>('default');
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
+  const [isTestingNotif, setIsTestingNotif] = useState(false);
+  const [batteryExempt, setBatteryExempt] = useState<boolean | null>(null);
+  const [installPromptEvent, setInstallPromptEvent] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalledPwa, setIsInstalledPwa] = useState(false);
 
   const profileTimerRef = useRef<number | null>(null);
+  const isAndroidNative = isAndroidCallAudioSupported();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const checkStandalone = () =>
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
+    setIsInstalledPwa(checkStandalone());
+
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(e as BeforeInstallPromptEvent);
+    };
+    const handleInstalled = () => {
+      setIsInstalledPwa(true);
+      setInstallPromptEvent(null);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +118,15 @@ export function ProfileSettingsDrawer({
     setBio(profile.bio);
     setProfileSaved(false);
     setModalTopic(null);
-  }, [open, profile]);
+    setNotifFeedback(null);
+    void getNotificationPermissionState().then((perm) => {
+      setNotifPerm(perm);
+      onNotificationPermissionSynced?.(perm);
+    });
+    if (isAndroidNative) {
+      setBatteryExempt(isAndroidBatteryOptimizationIgnored());
+    }
+  }, [open, profile, isAndroidNative, onNotificationPermissionSynced]);
 
   useEffect(() => {
     if (!open) return;
@@ -123,6 +184,77 @@ export function ProfileSettingsDrawer({
       ...preferences,
       language,
     });
+  };
+
+  const handleRequestNotifPermission = async () => {
+    const next = await requestNotificationAndSoundPermission();
+    setNotifPerm(next);
+    onNotificationPermissionSynced?.(next);
+    if (next === 'granted') {
+      setNotifFeedback(
+        isEnglish
+          ? 'Notifications & sound enabled.'
+          : 'Izin notifikasi dan suara berhasil diaktifkan.'
+      );
+    } else if (next === 'denied') {
+      setNotifFeedback(
+        isEnglish
+          ? 'Blocked by browser/system settings. Enable notifications in site or app settings.'
+          : 'Diblokir oleh pengaturan peramban/HP. Buka pengaturan situs atau aplikasi untuk mengizinkan.'
+      );
+    }
+  };
+
+  const handleTestNotification = async () => {
+    setIsTestingNotif(true);
+    setNotifFeedback(null);
+    try {
+      const result = await sendTestNotificationAndSound();
+      setNotifPerm(result.permission);
+      onNotificationPermissionSynced?.(result.permission);
+      if (result.shownBanner) {
+        setNotifFeedback(
+          isEnglish
+            ? 'Test sound and system notification triggered.'
+            : 'Suara nada pesan diputar dan notifikasi uji dikirim ke layar.'
+        );
+      } else if (result.permission === 'denied') {
+        setNotifFeedback(
+          isEnglish
+            ? 'Sound played, but system notification is blocked by device settings.'
+            : 'Suara diputar, tetapi banner notifikasi masih diblokir di pengaturan peramban/HP.'
+        );
+      } else {
+        setNotifFeedback(
+          isEnglish
+            ? 'Notification sound tested.'
+            : 'Nada notifikasi pesan berhasil diuji.'
+        );
+      }
+    } finally {
+      setIsTestingNotif(false);
+    }
+  };
+
+  const handleBatteryExemption = () => {
+    requestAndroidBatteryOptimizationExemption();
+    window.setTimeout(() => {
+      setBatteryExempt(isAndroidBatteryOptimizationIgnored());
+    }, 1200);
+  };
+
+  const handleInstallPwa = async () => {
+    if (!installPromptEvent) return;
+    try {
+      await installPromptEvent.prompt();
+      const choice = await installPromptEvent.userChoice;
+      if (choice.outcome === 'accepted') {
+        setIsInstalledPwa(true);
+        setInstallPromptEvent(null);
+      }
+    } catch {
+      // Abaikan jika pengguna membatalkan prompt instalasi.
+    }
   };
 
   return (
@@ -356,6 +488,123 @@ export function ProfileSettingsDrawer({
                     }`}
                   />
                 </button>
+              </div>
+
+              {/* Status Izin, Uji Suara/Banner & Optimasi Latar Belakang */}
+              <div className="space-y-2.5 rounded-xl border border-sky-100 bg-sky-50/45 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <BellRing className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-[#0A2540]">
+                      {isEnglish ? 'Device Lockscreen Permission' : 'Izin Layar Kunci & Suara'}
+                    </span>
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      notifPerm === 'granted'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : notifPerm === 'denied'
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {notifPerm === 'granted'
+                      ? isEnglish
+                        ? 'Allowed'
+                        : 'Aktif'
+                      : notifPerm === 'denied'
+                        ? isEnglish
+                          ? 'Blocked'
+                          : 'Diblokir'
+                        : notifPerm === 'unsupported'
+                          ? isEnglish
+                            ? 'Unsupported'
+                            : 'Terbatas'
+                          : isEnglish
+                            ? 'Needs Permission'
+                            : 'Perlu Izin'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {notifPerm !== 'granted' && notifPerm !== 'unsupported' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRequestNotifPermission()}
+                      className="btn-sk-primary inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs"
+                    >
+                      <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {isEnglish ? 'Enable Notifications' : 'Aktifkan Izin Notifikasi'}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={isTestingNotif}
+                    onClick={() => void handleTestNotification()}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-sky-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 disabled:opacity-60"
+                  >
+                    <Volume2 className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
+                    <span>
+                      {isEnglish ? 'Test Notification & Sound' : 'Uji Notifikasi & Bunyi'}
+                    </span>
+                  </button>
+                </div>
+
+                {isAndroidNative && (
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-sky-100 pt-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold text-[#0A2540]">
+                        {isEnglish ? 'Background Battery Mode' : 'Penerimaan Saat Layar Mati (Android)'}
+                      </p>
+                      <p className="text-[11px] text-[#52667A]">
+                        {batteryExempt
+                          ? isEnglish
+                            ? 'Unrestricted background delivery active'
+                            : 'Bebas penghemat baterai — notifikasi & telepon latar belakang siap.'
+                          : isEnglish
+                            ? 'Allow background activity so incoming calls ring when locked'
+                            : 'Izinkan tanpa batas baterai agar pesan & telepon berbunyi saat layar mati.'}
+                      </p>
+                    </div>
+                    {batteryExempt === false && (
+                      <button
+                        type="button"
+                        onClick={handleBatteryExemption}
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#0A2540] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#11365c]"
+                      >
+                        <BatteryCharging className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isEnglish ? 'Allow Background' : 'Izinkan Latar Belakang'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {!isAndroidNative && !isInstalledPwa && installPromptEvent && (
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-sky-100 pt-2.5">
+                    <p className="min-w-0 flex-1 text-[11px] text-[#52667A]">
+                      {isEnglish
+                        ? 'Install SMessaging to your home screen for more reliable alerts.'
+                        : 'Pasang SMessaging ke layar utama HP agar notifikasi pesan & panggilan lebih stabil.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleInstallPwa()}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#0099E5] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#0082C8]"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{isEnglish ? 'Install App' : 'Pasang Aplikasi'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {notifFeedback && (
+                  <p className="text-[11px] font-medium text-[#0077B6]" role="status">
+                    {notifFeedback}
+                  </p>
+                )}
               </div>
             </div>
           </section>

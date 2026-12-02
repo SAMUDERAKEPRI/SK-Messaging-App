@@ -219,6 +219,19 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "peerId", "peerName", "callType", "direction", "status", "startedAt", "source", "updatedAt"]
+    },
+    "PushToken": {
+      "title": "PushToken",
+      "description": "Token notifikasi push Web/FCM milik perangkat pengguna untuk menerima peringatan latar belakang.",
+      "type": "object",
+      "properties": {
+        "tokenId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "token": { "type": "string", "minLength": 10, "maxLength": 1024 },
+        "platform": { "type": "string", "enum": ["web", "android"] },
+        "userAgent": { "type": "string", "maxLength": 180 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tokenId", "token", "platform", "updatedAt"]
     }
   },
   "firestore": {
@@ -241,6 +254,10 @@
     "/users/{userId}/callLogs/{logId}": {
       "schema": { "$ref": "#/entities/CallLog" },
       "description": "Riwayat panggilan pribadi milik pengguna yang tersinkron ke Firestore"
+    },
+    "/users/{userId}/pushTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/PushToken" },
+      "description": "Token pendaftaran push notifikasi per perangkat milik pengguna"
     },
     "/settings/app_config": {
       "schema": { "$ref": "#/entities/AppConfig" },

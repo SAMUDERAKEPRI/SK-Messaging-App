@@ -1,26 +1,42 @@
 package com.samuderakepri.messaging;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.PowerManager;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -32,12 +48,25 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.List;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
+
+    private static final String MESSAGE_CHANNEL_ID = "sk_messages_v2";
+    private static final String CALL_CHANNEL_ID = "sk_calls_v2";
+    private static final String EXTRA_THREAD_ID = "sk_thread_id";
+    private static final String EXTRA_CALL_ID = "sk_call_id";
+    private static final String EXTRA_CALL_ACTION = "sk_call_action";
 
     private AudioFocusRequest activeAudioFocusRequest;
     private View rootContentView;
     private boolean isImmersiveCallMode = false;
+
+    private MediaPlayer ringtonePlayer;
+    private Ringtone fallbackRingtone;
+    private MediaPlayer messageSoundPlayer;
+    private Vibrator activeVibrator;
+    private String pendingNotificationActionJson;
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
         registerForActivityResult(
@@ -50,16 +79,515 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        createNotificationChannels();
         configureSystemBarInsets();
         configureWebViewForRealtimeMessaging();
         requestNotificationPermissionIfNeeded();
+        handleNotificationIntent(getIntent(), false);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleNotificationIntent(intent, true);
     }
 
     @Override
     public void onDestroy() {
         applyImmersiveCallMode(false);
+        stopNativeIncomingRingtone();
+        releaseMessageSoundPlayer();
         resetNativeCallAudioState();
         super.onDestroy();
+    }
+
+    private void createNotificationChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) {
+            return;
+        }
+
+        Uri msgSoundUri = Uri.parse(
+            ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/" + R.raw.sk_message
+        );
+        AudioAttributes msgAttrs = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build();
+        NotificationChannel msgChannel = new NotificationChannel(
+            MESSAGE_CHANNEL_ID,
+            "Pesan Masuk SMessaging",
+            NotificationManager.IMPORTANCE_HIGH
+        );
+        msgChannel.setDescription("Notifikasi pesan pribadi dan grup di layar ponsel");
+        msgChannel.enableVibration(true);
+        msgChannel.setVibrationPattern(new long[] { 0, 180, 80, 180 });
+        msgChannel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        msgChannel.setSound(msgSoundUri, msgAttrs);
+        manager.createNotificationChannel(msgChannel);
+
+        Uri callSoundUri = Uri.parse(
+            ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/" + R.raw.sk_ringtone
+        );
+        AudioAttributes callAttrs = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build();
+        NotificationChannel callChannel = new NotificationChannel(
+            CALL_CHANNEL_ID,
+            "Panggilan Masuk SMessaging",
+            NotificationManager.IMPORTANCE_HIGH
+        );
+        callChannel.setDescription("Peringatan panggilan suara dan video masuk di layar kunci");
+        callChannel.enableVibration(true);
+        callChannel.setVibrationPattern(new long[] { 0, 500, 300, 500, 300, 500 });
+        callChannel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        callChannel.setBypassDnd(true);
+        callChannel.setSound(callSoundUri, callAttrs);
+        manager.createNotificationChannel(callChannel);
+    }
+
+    private void configureLockScreenWake(boolean wake) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(wake);
+        }
+        if (wake) {
+            getWindow().addFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON |
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            );
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    private int hashToNotificationId(String seed, int prefixOffset) {
+        if (seed == null) {
+            return prefixOffset;
+        }
+        int hash = 0;
+        for (int i = 0; i < seed.length(); i++) {
+            hash = (hash * 31 + seed.charAt(i));
+        }
+        int positive = Math.abs(hash) % 900_000_000;
+        return prefixOffset + positive;
+    }
+
+    private boolean hasPostNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return true;
+        }
+        return (
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        );
+    }
+
+    private int pendingIntentFlags() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            : PendingIntent.FLAG_UPDATE_CURRENT;
+    }
+
+    @SuppressLint("MissingPermission")
+    private boolean postNativeMessageNotification(
+        String messageId,
+        String threadId,
+        String title,
+        String body
+    ) {
+        if (!hasPostNotificationPermission()) {
+            return false;
+        }
+        createNotificationChannels();
+
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP |
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+        );
+        if (threadId != null && !threadId.isEmpty()) {
+            openIntent.putExtra(EXTRA_THREAD_ID, threadId);
+        }
+
+        int notifId = hashToNotificationId(
+            messageId != null && !messageId.isEmpty() ? messageId : String.valueOf(System.currentTimeMillis()),
+            10_000
+        );
+        PendingIntent contentIntent = PendingIntent.getActivity(
+            this,
+            notifId,
+            openIntent,
+            pendingIntentFlags()
+        );
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, MESSAGE_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(title != null && !title.isEmpty() ? title : "SMessaging")
+            .setContentText(body != null && !body.isEmpty() ? body : "Pesan baru")
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body != null ? body : "Pesan baru"))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
+            .setContentIntent(contentIntent);
+
+        NotificationManagerCompat.from(this).notify(notifId, builder.build());
+        return true;
+    }
+
+    @SuppressLint("MissingPermission")
+    private boolean postNativeCallNotification(
+        String callId,
+        String callerName,
+        String callType
+    ) {
+        startNativeIncomingRingtone();
+        runOnUiThread(() -> configureLockScreenWake(true));
+
+        if (!hasPostNotificationPermission()) {
+            return false;
+        }
+        createNotificationChannels();
+
+        int notifId = hashToNotificationId(callId, 1_000_000_000);
+        boolean isVideo = "video".equals(callType);
+        String title = isVideo ? "Panggilan Video Masuk" : "Panggilan Suara Masuk";
+        String safeCaller = callerName != null && !callerName.trim().isEmpty()
+            ? callerName.trim()
+            : "Anggota SMessaging";
+        String body = safeCaller + " menelepon Anda di SMessaging";
+
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP |
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+        );
+        openIntent.putExtra(EXTRA_CALL_ID, callId);
+        openIntent.putExtra(EXTRA_CALL_ACTION, "open");
+        PendingIntent fullScreenPi = PendingIntent.getActivity(
+            this,
+            notifId,
+            openIntent,
+            pendingIntentFlags()
+        );
+
+        Intent acceptIntent = new Intent(this, MainActivity.class);
+        acceptIntent.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP |
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+        );
+        acceptIntent.putExtra(EXTRA_CALL_ID, callId);
+        acceptIntent.putExtra(EXTRA_CALL_ACTION, "accept");
+        PendingIntent acceptPi = PendingIntent.getActivity(
+            this,
+            notifId + 1,
+            acceptIntent,
+            pendingIntentFlags()
+        );
+
+        Intent rejectIntent = new Intent(this, MainActivity.class);
+        rejectIntent.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP |
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+        );
+        rejectIntent.putExtra(EXTRA_CALL_ID, callId);
+        rejectIntent.putExtra(EXTRA_CALL_ACTION, "reject");
+        PendingIntent rejectPi = PendingIntent.getActivity(
+            this,
+            notifId + 2,
+            rejectIntent,
+            pendingIntentFlags()
+        );
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CALL_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(fullScreenPi)
+            .setFullScreenIntent(fullScreenPi, true)
+            .addAction(android.R.drawable.ic_menu_call, "Terima", acceptPi)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tolak", rejectPi);
+
+        NotificationManagerCompat.from(this).notify(notifId, builder.build());
+        return true;
+    }
+
+    private void cancelNativeCallNotificationInternal(String callId) {
+        stopNativeIncomingRingtone();
+        runOnUiThread(() -> configureLockScreenWake(false));
+        if (callId == null || callId.isEmpty()) {
+            return;
+        }
+        int notifId = hashToNotificationId(callId, 1_000_000_000);
+        NotificationManagerCompat.from(this).cancel(notifId);
+    }
+
+    private Vibrator getDeviceVibrator() {
+        if (activeVibrator != null) {
+            return activeVibrator;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            if (vm != null) {
+                activeVibrator = vm.getDefaultVibrator();
+            }
+        } else {
+            activeVibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        }
+        return activeVibrator;
+    }
+
+    private void triggerVibration(long[] pattern, boolean repeat) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() == AudioManager.RINGER_MODE_SILENT) {
+                return;
+            }
+            Vibrator vibrator = getDeviceVibrator();
+            if (vibrator == null || !vibrator.hasVibrator()) {
+                return;
+            }
+            int repeatIdx = repeat ? 0 : -1;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, repeatIdx));
+            } else {
+                vibrator.vibrate(pattern, repeatIdx);
+            }
+        } catch (Exception ignored) {
+            // Abaikan error getaran.
+        }
+    }
+
+    private void playNativeMessageSound() {
+        triggerVibration(new long[] { 0, 140, 70, 140 }, false);
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
+                return;
+            }
+            releaseMessageSoundPlayer();
+            messageSoundPlayer = MediaPlayer.create(this, R.raw.sk_message);
+            if (messageSoundPlayer != null) {
+                messageSoundPlayer.setAudioAttributes(
+                    new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                );
+                messageSoundPlayer.setOnCompletionListener(mp -> releaseMessageSoundPlayer());
+                messageSoundPlayer.start();
+                return;
+            }
+        } catch (Exception ignored) {
+            // Lanjut ke fallback RingtoneManager.
+        }
+
+        try {
+            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            Ringtone r = RingtoneManager.getRingtone(getApplicationContext(), uri);
+            if (r != null) {
+                r.play();
+            }
+        } catch (Exception ignored) {
+            // Abaikan.
+        }
+    }
+
+    private void releaseMessageSoundPlayer() {
+        try {
+            if (messageSoundPlayer != null) {
+                if (messageSoundPlayer.isPlaying()) {
+                    messageSoundPlayer.stop();
+                }
+                messageSoundPlayer.release();
+                messageSoundPlayer = null;
+            }
+        } catch (Exception ignored) {
+            messageSoundPlayer = null;
+        }
+    }
+
+    private void startNativeIncomingRingtone() {
+        stopNativeIncomingRingtone();
+        triggerVibration(new long[] { 0, 500, 300, 500, 300 }, true);
+
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
+                return;
+            }
+
+            ringtonePlayer = new MediaPlayer();
+            ringtonePlayer.setAudioAttributes(
+                new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            );
+            Uri ringUri = Uri.parse(
+                ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/" + R.raw.sk_ringtone
+            );
+            ringtonePlayer.setDataSource(getApplicationContext(), ringUri);
+            ringtonePlayer.setLooping(true);
+            ringtonePlayer.prepare();
+            ringtonePlayer.start();
+            return;
+        } catch (Exception ignored) {
+            try {
+                if (ringtonePlayer != null) {
+                    ringtonePlayer.release();
+                    ringtonePlayer = null;
+                }
+            } catch (Exception ignoredInner) {
+                ringtonePlayer = null;
+            }
+        }
+
+        try {
+            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            fallbackRingtone = RingtoneManager.getRingtone(getApplicationContext(), uri);
+            if (fallbackRingtone != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    fallbackRingtone.setLooping(true);
+                }
+                fallbackRingtone.play();
+            }
+        } catch (Exception ignored) {
+            // Abaikan.
+        }
+    }
+
+    private void stopNativeIncomingRingtone() {
+        try {
+            if (activeVibrator != null) {
+                activeVibrator.cancel();
+            }
+        } catch (Exception ignored) {
+            // Abaikan.
+        }
+
+        try {
+            if (ringtonePlayer != null) {
+                if (ringtonePlayer.isPlaying()) {
+                    ringtonePlayer.stop();
+                }
+                ringtonePlayer.release();
+                ringtonePlayer = null;
+            }
+        } catch (Exception ignored) {
+            ringtonePlayer = null;
+        }
+
+        try {
+            if (fallbackRingtone != null) {
+                if (fallbackRingtone.isPlaying()) {
+                    fallbackRingtone.stop();
+                }
+                fallbackRingtone = null;
+            }
+        } catch (Exception ignored) {
+            fallbackRingtone = null;
+        }
+    }
+
+    private void handleNotificationIntent(Intent intent, boolean dispatchImmediately) {
+        if (intent == null) {
+            return;
+        }
+        String threadId = intent.getStringExtra(EXTRA_THREAD_ID);
+        String callId = intent.getStringExtra(EXTRA_CALL_ID);
+        String callAction = intent.getStringExtra(EXTRA_CALL_ACTION);
+
+        if ((threadId == null || threadId.isEmpty()) && (callId == null || callId.isEmpty())) {
+            return;
+        }
+
+        try {
+            JSONObject json = new JSONObject();
+            if (callId != null && !callId.isEmpty()) {
+                cancelNativeCallNotificationInternal(callId);
+                json.put("kind", "call");
+                json.put("callId", callId);
+                json.put("action", callAction != null && !callAction.isEmpty() ? callAction : "open");
+            } else {
+                json.put("kind", "message");
+                json.put("threadId", threadId);
+                json.put("action", "open");
+            }
+
+            String payload = json.toString();
+            pendingNotificationActionJson = payload;
+
+            if (dispatchImmediately && getBridge() != null && getBridge().getWebView() != null) {
+                WebView webView = getBridge().getWebView();
+                String script =
+                    "window.dispatchEvent(new CustomEvent('sk-native-notification-action',{detail:" +
+                    payload +
+                    "}));";
+                runOnUiThread(() -> webView.evaluateJavascript(script, null));
+            }
+        } catch (Exception ignored) {
+            // Abaikan kesalahan serialisasi payload intent.
+        }
+    }
+
+    private void setKeepAliveServiceEnabled(boolean enabled) {
+        Intent serviceIntent = new Intent(this, SKKeepAliveService.class);
+        try {
+            if (enabled) {
+                ContextCompat.startForegroundService(this, serviceIntent);
+            } else {
+                stopService(serviceIntent);
+            }
+        } catch (Exception ignored) {
+            // Abaikan jika sistem menunda startForegroundService.
+        }
+    }
+
+    private boolean isIgnoringBatteryOptimizationsInternal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true;
+        }
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    @SuppressLint("BatteryLife")
+    private void requestIgnoreBatteryOptimizationsInternal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return;
+        }
+        try {
+            if (isIgnoringBatteryOptimizationsInternal()) {
+                return;
+            }
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Exception ignored) {
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (Exception ignoredFallback) {
+                // Abaikan jika layar pengaturan baterai tidak tersedia.
+            }
+        }
     }
 
     private void configureSystemBarInsets() {
@@ -351,6 +879,67 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public String saveMediaToDevice(String base64Data, String mimeType, String fileName) {
             return saveMediaBytesToDevice(base64Data, mimeType, fileName);
+        }
+
+        @JavascriptInterface
+        public void playMessageSound() {
+            runOnUiThread(MainActivity.this::playNativeMessageSound);
+        }
+
+        @JavascriptInterface
+        public void startIncomingRingtone() {
+            runOnUiThread(MainActivity.this::startNativeIncomingRingtone);
+        }
+
+        @JavascriptInterface
+        public void stopIncomingRingtone() {
+            runOnUiThread(MainActivity.this::stopNativeIncomingRingtone);
+        }
+
+        @JavascriptInterface
+        public boolean showIncomingMessageNotification(
+            String messageId,
+            String threadId,
+            String title,
+            String body
+        ) {
+            return postNativeMessageNotification(messageId, threadId, title, body);
+        }
+
+        @JavascriptInterface
+        public boolean showIncomingCallNotification(
+            String callId,
+            String callerName,
+            String callType
+        ) {
+            return postNativeCallNotification(callId, callerName, callType);
+        }
+
+        @JavascriptInterface
+        public void cancelIncomingCallNotification(String callId) {
+            cancelNativeCallNotificationInternal(callId);
+        }
+
+        @JavascriptInterface
+        public void setBackgroundKeepAliveEnabled(boolean enabled) {
+            runOnUiThread(() -> setKeepAliveServiceEnabled(enabled));
+        }
+
+        @JavascriptInterface
+        public boolean isIgnoringBatteryOptimizations() {
+            return isIgnoringBatteryOptimizationsInternal();
+        }
+
+        @JavascriptInterface
+        public void requestIgnoreBatteryOptimizations() {
+            runOnUiThread(MainActivity.this::requestIgnoreBatteryOptimizationsInternal);
+        }
+
+        @JavascriptInterface
+        public String consumePendingNotificationAction() {
+            String payload = pendingNotificationActionJson;
+            pendingNotificationActionJson = null;
+            return payload != null ? payload : "";
         }
     }
 }
