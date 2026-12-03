@@ -1937,7 +1937,8 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                       <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </a>
                     <a
-                      href={SMESSAGING_ANDROID_RELEASE_URL}
+                      href={SMESSAGING_ANDROID_APK_URL}
+                      download={SMESSAGING_ANDROID_APK_FILENAME}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full border border-[#0A2540]/20 bg-[#F4FAFF] px-5 py-3 text-sm font-semibold text-[#0A2540] whitespace-nowrap transition-colors hover:border-[#00B4F0] hover:bg-sky-50"

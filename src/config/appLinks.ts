@@ -1,7 +1,7 @@
 export const SMESSAGING_ANDROID_APK_URL =
-  'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.0.0/SMessaging-v1.0.0-build1.apk';
+  'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.0.0/SMessaging-Beta-v1.0.0-build1.apk';
 
-export const SMESSAGING_ANDROID_APK_FILENAME = 'SMessaging-v1.0.0-build1.apk';
+export const SMESSAGING_ANDROID_APK_FILENAME = 'SMessaging-Beta-v1.0.0-build1.apk';
 
 export const SMESSAGING_ANDROID_RELEASE_URL =
   'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/tag/v1.0.0';
