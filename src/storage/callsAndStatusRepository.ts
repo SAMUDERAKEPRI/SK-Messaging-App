@@ -177,6 +177,8 @@ export async function prepareStatusImageDataUrl(file: File): Promise<string> {
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           if (!ctx) return result;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
           return canvas.toDataURL('image/jpeg', quality);
         };
@@ -186,17 +188,21 @@ export async function prepareStatusImageDataUrl(file: File): Promise<string> {
           [960, 0.62],
           [840, 0.5],
           [720, 0.42],
+          [560, 0.36],
         ];
 
-        let encoded = result;
         for (const [maxSide, quality] of attempts) {
-          encoded = renderAt(maxSide, quality);
+          const encoded = renderAt(maxSide, quality);
           if (encoded.length <= FIRESTORE_MAX_MEDIA_DATAURL_LENGTH) {
             resolve(encoded);
             return;
           }
         }
-        resolve(encoded);
+        reject(
+          new Error(
+            'Ukuran foto status terlalu besar setelah kompresi. Pilih gambar yang lebih ringkas.'
+          )
+        );
       };
       img.src = result;
     };

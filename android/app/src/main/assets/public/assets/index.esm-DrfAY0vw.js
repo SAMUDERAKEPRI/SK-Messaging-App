@@ -1,4 +1,4 @@
-import { a as deleteDB, c as ErrorFactory, d as getModularInstance, f as isIndexedDBAvailable, i as registerVersion, l as FirebaseError, n as _registerComponent, o as openDB, p as validateIndexedDBOpenable, r as getApp, s as Component, t as _getProvider, u as areCookiesEnabled } from "./index-B680skQk.js";
+import { a as deleteDB, c as ErrorFactory, d as getModularInstance, f as isIndexedDBAvailable, i as registerVersion, l as FirebaseError, n as _registerComponent, o as openDB, p as validateIndexedDBOpenable, r as getApp, s as Component, t as _getProvider, u as areCookiesEnabled } from "./index-BH4N2Q3Z.js";
 // node_modules/@firebase/installations/dist/esm/index.esm.js
 var name$1 = "@firebase/installations";
 var version$1 = "0.6.24";

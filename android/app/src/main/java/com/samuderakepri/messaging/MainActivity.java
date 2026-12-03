@@ -15,6 +15,7 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.MediaScannerConnection;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -59,6 +60,9 @@ public class MainActivity extends BridgeActivity {
     private static final String EXTRA_CALL_ACTION = "sk_call_action";
 
     private AudioFocusRequest activeAudioFocusRequest;
+    private final AudioManager.OnAudioFocusChangeListener callAudioFocusListener = focusChange -> {
+        // Dikelola oleh sistem Android dan WebRTC selama panggilan berlangsung.
+    };
     private View rootContentView;
     private boolean isImmersiveCallMode = false;
 
@@ -66,7 +70,7 @@ public class MainActivity extends BridgeActivity {
     private Ringtone fallbackRingtone;
     private MediaPlayer messageSoundPlayer;
     private Vibrator activeVibrator;
-    private String pendingNotificationActionJson;
+    private volatile String pendingNotificationActionJson;
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
         registerForActivityResult(
@@ -152,18 +156,27 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void configureLockScreenWake(boolean wake) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true);
-            setTurnScreenOn(wake);
+        if (isFinishing() || isDestroyed()) {
+            return;
         }
-        if (wake) {
-            getWindow().addFlags(
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON |
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            );
-        } else {
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true);
+                setTurnScreenOn(wake);
+            }
+            if (getWindow() != null) {
+                if (wake) {
+                    getWindow().addFlags(
+                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON |
+                        WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                        WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                    );
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            }
+        } catch (Exception ignored) {
+            // Abaikan jika jendela aktivitas belum siap atau sedang ditutup.
         }
     }
 
@@ -240,8 +253,12 @@ public class MainActivity extends BridgeActivity {
             .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
             .setContentIntent(contentIntent);
 
-        NotificationManagerCompat.from(this).notify(notifId, builder.build());
-        return true;
+        try {
+            NotificationManagerCompat.from(this).notify(notifId, builder.build());
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -250,8 +267,10 @@ public class MainActivity extends BridgeActivity {
         String callerName,
         String callType
     ) {
-        startNativeIncomingRingtone();
-        runOnUiThread(() -> configureLockScreenWake(true));
+        runOnUiThread(() -> {
+            startNativeIncomingRingtone();
+            configureLockScreenWake(true);
+        });
 
         if (!hasPostNotificationPermission()) {
             return false;
@@ -325,18 +344,28 @@ public class MainActivity extends BridgeActivity {
             .addAction(android.R.drawable.ic_menu_call, "Terima", acceptPi)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tolak", rejectPi);
 
-        NotificationManagerCompat.from(this).notify(notifId, builder.build());
-        return true;
+        try {
+            NotificationManagerCompat.from(this).notify(notifId, builder.build());
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void cancelNativeCallNotificationInternal(String callId) {
-        stopNativeIncomingRingtone();
-        runOnUiThread(() -> configureLockScreenWake(false));
+        runOnUiThread(() -> {
+            stopNativeIncomingRingtone();
+            configureLockScreenWake(false);
+        });
         if (callId == null || callId.isEmpty()) {
             return;
         }
-        int notifId = hashToNotificationId(callId, 1_000_000_000);
-        NotificationManagerCompat.from(this).cancel(notifId);
+        try {
+            int notifId = hashToNotificationId(callId, 1_000_000_000);
+            NotificationManagerCompat.from(this).cancel(notifId);
+        } catch (Exception ignored) {
+            // Abaikan jika notifikasi sudah ditutup sistem.
+        }
     }
 
     private Vibrator getDeviceVibrator() {
@@ -392,6 +421,10 @@ public class MainActivity extends BridgeActivity {
                         .build()
                 );
                 messageSoundPlayer.setOnCompletionListener(mp -> releaseMessageSoundPlayer());
+                messageSoundPlayer.setOnErrorListener((mp, what, extra) -> {
+                    releaseMessageSoundPlayer();
+                    return true;
+                });
                 messageSoundPlayer.start();
                 return;
             }
@@ -441,6 +474,10 @@ public class MainActivity extends BridgeActivity {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             );
+            ringtonePlayer.setOnErrorListener((mp, what, extra) -> {
+                stopNativeIncomingRingtone();
+                return true;
+            });
             Uri ringUri = Uri.parse(
                 ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/" + R.raw.sk_ringtone
             );
@@ -613,22 +650,26 @@ public class MainActivity extends BridgeActivity {
 
     private void applyImmersiveCallMode(boolean enabled) {
         isImmersiveCallMode = enabled;
-        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
-            getWindow(),
-            getWindow().getDecorView()
-        );
-        if (controller != null) {
-            if (enabled) {
-                controller.setSystemBarsBehavior(
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                );
-                controller.hide(WindowInsetsCompat.Type.systemBars());
-            } else {
-                controller.show(WindowInsetsCompat.Type.systemBars());
+        try {
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
+                getWindow(),
+                getWindow().getDecorView()
+            );
+            if (controller != null) {
+                if (enabled) {
+                    controller.setSystemBarsBehavior(
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    );
+                    controller.hide(WindowInsetsCompat.Type.systemBars());
+                } else {
+                    controller.show(WindowInsetsCompat.Type.systemBars());
+                }
             }
-        }
-        if (rootContentView != null) {
-            ViewCompat.requestApplyInsets(rootContentView);
+            if (rootContentView != null) {
+                ViewCompat.requestApplyInsets(rootContentView);
+            }
+        } catch (Exception ignored) {
+            // Abaikan jika jendela belum siap.
         }
     }
 
@@ -663,75 +704,100 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void applyNativeCallAudioRouting(boolean speakerOn) {
+        // Pastikan nada dering panggilan masuk berhenti total sebelum beralih ke audio komunikasi.
+        stopNativeIncomingRingtone();
+        configureLockScreenWake(true);
+
         AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (audioManager == null) {
             return;
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (activeAudioFocusRequest == null) {
-                AudioAttributes attrs = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build();
-                activeAudioFocusRequest = new AudioFocusRequest.Builder(
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-                )
-                    .setAudioAttributes(attrs)
-                    .setAcceptsDelayedFocusGain(true)
-                    .build();
-            }
-            audioManager.requestAudioFocus(activeAudioFocusRequest);
-        } else {
-            audioManager.requestAudioFocus(
-                null,
-                AudioManager.STREAM_VOICE_CALL,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-            );
-        }
-
-        audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
-
-        // Pastikan volume panggilan suara tidak terjebak di level 0 saat panggilan dimulai.
-        int currentVoiceVolume = audioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
-        if (currentVoiceVolume == 0) {
-            int maxVoiceVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
-            if (maxVoiceVolume > 0) {
-                audioManager.setStreamVolume(
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (activeAudioFocusRequest == null) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build();
+                    activeAudioFocusRequest = new AudioFocusRequest.Builder(
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                    )
+                        .setAudioAttributes(attrs)
+                        .setOnAudioFocusChangeListener(callAudioFocusListener)
+                        .build();
+                }
+                audioManager.requestAudioFocus(activeAudioFocusRequest);
+            } else {
+                audioManager.requestAudioFocus(
+                    callAudioFocusListener,
                     AudioManager.STREAM_VOICE_CALL,
-                    Math.max(1, (int) Math.round(maxVoiceVolume * 0.65)),
-                    0
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
                 );
             }
+        } catch (Exception ignored) {
+            // Jangan gagalkan panggilan jika sistem menolak permintaan fokus audio.
+        }
+
+        try {
+            audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        } catch (Exception ignored) {
+            // Abaikan pembatasan mode audio perangkat tertentu.
+        }
+
+        try {
+            // Pastikan volume panggilan suara tidak terjebak di level 0 saat panggilan dimulai.
+            int currentVoiceVolume = audioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+            if (currentVoiceVolume == 0) {
+                int maxVoiceVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
+                if (maxVoiceVolume > 0) {
+                    audioManager.setStreamVolume(
+                        AudioManager.STREAM_VOICE_CALL,
+                        Math.max(1, (int) Math.round(maxVoiceVolume * 0.65)),
+                        0
+                    );
+                }
+            }
+        } catch (Exception ignored) {
+            // Abaikan jika perangkat membatasi pengaturan volume STREAM_VOICE_CALL.
         }
 
         applySpeakerOrEarpieceDevice(audioManager, speakerOn);
     }
 
     private void applySpeakerOrEarpieceDevice(AudioManager audioManager, boolean speakerOn) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            int desiredType = speakerOn
-                ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
-            List<AudioDeviceInfo> devices = audioManager.getAvailableCommunicationDevices();
-            AudioDeviceInfo target = null;
-            for (AudioDeviceInfo device : devices) {
-                if (device.getType() == desiredType) {
-                    target = device;
-                    break;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                int desiredType = speakerOn
+                    ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                    : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+                List<AudioDeviceInfo> devices = audioManager.getAvailableCommunicationDevices();
+                AudioDeviceInfo target = null;
+                for (AudioDeviceInfo device : devices) {
+                    if (device.getType() == desiredType) {
+                        target = device;
+                        break;
+                    }
                 }
-            }
-            if (target != null) {
-                audioManager.setCommunicationDevice(target);
+                if (target != null) {
+                    audioManager.setCommunicationDevice(target);
+                } else {
+                    audioManager.setSpeakerphoneOn(speakerOn);
+                }
             } else {
                 audioManager.setSpeakerphoneOn(speakerOn);
             }
-        } else {
-            audioManager.setSpeakerphoneOn(speakerOn);
+        } catch (Exception ignored) {
+            try {
+                audioManager.setSpeakerphoneOn(speakerOn);
+            } catch (Exception ignoredFallback) {
+                // Abaikan error routing speaker pada perangkat tertentu.
+            }
         }
     }
 
     private void resetNativeCallAudioState() {
+        configureLockScreenWake(false);
         AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (audioManager == null) {
             return;
@@ -748,7 +814,7 @@ public class MainActivity extends BridgeActivity {
                 audioManager.abandonAudioFocusRequest(activeAudioFocusRequest);
                 activeAudioFocusRequest = null;
             } else {
-                audioManager.abandonAudioFocus(null);
+                audioManager.abandonAudioFocus(callAudioFocusListener);
             }
         } catch (Exception ignored) {
             // Abaikan error pelepasan audio saat aktivitas ditutup.
@@ -760,13 +826,21 @@ public class MainActivity extends BridgeActivity {
             if (base64Data == null || base64Data.isEmpty()) {
                 return "error:Data media kosong";
             }
-            byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+            String cleanBase64 = base64Data.trim();
+            int commaIndex = cleanBase64.indexOf(',');
+            if (cleanBase64.startsWith("data:") && commaIndex >= 0) {
+                cleanBase64 = cleanBase64.substring(commaIndex + 1);
+            }
+            byte[] bytes = Base64.decode(cleanBase64, Base64.DEFAULT);
             if (bytes == null || bytes.length == 0) {
                 return "error:Berkas media tidak valid";
             }
             String safeMime = (mimeType != null && !mimeType.trim().isEmpty())
-                ? mimeType.trim()
+                ? mimeType.trim().toLowerCase()
                 : "image/jpeg";
+            if ("image/jpg".equals(safeMime) || "image/pjpeg".equals(safeMime)) {
+                safeMime = "image/jpeg";
+            }
             String safeName = (rawFileName != null && !rawFileName.trim().isEmpty())
                 ? rawFileName.trim().replaceAll("[^a-zA-Z0-9._-]", "_")
                 : "smessaging_media.jpg";
@@ -838,6 +912,12 @@ public class MainActivity extends BridgeActivity {
                 fos.write(bytes);
                 fos.flush();
             }
+            MediaScannerConnection.scanFile(
+                getApplicationContext(),
+                new String[] { outFile.getAbsolutePath() },
+                new String[] { safeMime },
+                null
+            );
             return "ok";
         } catch (Exception e) {
             return "error:" + (e.getMessage() != null ? e.getMessage() : "Gagal menyimpan media");
@@ -860,7 +940,11 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                 if (audioManager != null) {
-                    audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                    try {
+                        audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                    } catch (Exception ignored) {
+                        // Abaikan pembatasan mode audio perangkat tertentu.
+                    }
                     applySpeakerOrEarpieceDevice(audioManager, enabled);
                 }
             });

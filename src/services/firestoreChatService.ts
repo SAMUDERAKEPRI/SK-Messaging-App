@@ -191,11 +191,20 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
       : 'sent';
 
   const rawAtt = data.attachment;
+  const rawAttUrl =
+    rawAtt && typeof rawAtt === 'object' && typeof rawAtt.dataUrl === 'string'
+      ? rawAtt.dataUrl.replace(/\s+/g, '')
+      : '';
   const isSafeImageDataUrl =
-    rawAtt &&
-    typeof rawAtt === 'object' &&
-    typeof rawAtt.dataUrl === 'string' &&
-    /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(rawAtt.dataUrl);
+    /^data:image\/(jpeg|jpg|pjpeg|png|webp|gif)(?:;charset=[^;,]+)?;base64,[A-Za-z0-9+/=]+$/i.test(
+      rawAttUrl
+    );
+  const rawMime =
+    rawAtt && typeof rawAtt === 'object' && typeof rawAtt.mimeType === 'string'
+      ? rawAtt.mimeType.trim().toLowerCase()
+      : 'image/jpeg';
+  const normalizedMime =
+    rawMime === 'image/jpg' || rawMime === 'image/pjpeg' ? 'image/jpeg' : rawMime;
   const attachment: MessageAttachment | undefined =
     rawAtt &&
     typeof rawAtt === 'object' &&
@@ -203,8 +212,8 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
     isSafeImageDataUrl
       ? {
           kind: 'image',
-          dataUrl: rawAtt.dataUrl,
-          mimeType: typeof rawAtt.mimeType === 'string' ? rawAtt.mimeType : 'image/jpeg',
+          dataUrl: rawAttUrl,
+          mimeType: normalizedMime || 'image/jpeg',
           fileName: typeof rawAtt.fileName === 'string' ? rawAtt.fileName : 'lampiran.jpg',
           sizeBytes: typeof rawAtt.sizeBytes === 'number' ? rawAtt.sizeBytes : 0,
           width: typeof rawAtt.width === 'number' ? rawAtt.width : undefined,
@@ -583,12 +592,18 @@ export async function sendFirestoreMessage(params: {
     payload.replyToId = message.replyToId;
   }
   if (message.attachment) {
+    const cleanDataUrl = message.attachment.dataUrl.replace(/\s+/g, '');
+    if (cleanDataUrl.length > 650000 || message.attachment.sizeBytes > 600000) {
+      throw new Error(
+        'Ukuran berkas foto melebihi batas kirim server (maksimal 450 KB setelah kompresi).'
+      );
+    }
     payload.attachment = {
       kind: message.attachment.kind,
-      dataUrl: message.attachment.dataUrl,
-      mimeType: message.attachment.mimeType,
+      dataUrl: cleanDataUrl,
+      mimeType: message.attachment.mimeType.slice(0, 64),
       fileName: message.attachment.fileName.slice(0, 120),
-      sizeBytes: message.attachment.sizeBytes,
+      sizeBytes: Math.max(0, Math.round(message.attachment.sizeBytes)),
       ...(typeof message.attachment.width === 'number'
         ? { width: message.attachment.width }
         : {}),

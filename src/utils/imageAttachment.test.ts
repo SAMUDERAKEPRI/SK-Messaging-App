@@ -4,17 +4,27 @@ import {
   decodeDataUrlToBinary,
   estimateDataUrlBytes,
   formatFileSizeLabel,
+  MAX_ATTACHMENT_DATA_URL_LENGTH,
+  MAX_COMPRESSED_ATTACHMENT_BYTES,
+  normalizeImageMimeType,
   resolveDownloadFileName,
   saveAttachmentToDevice,
   validateAttachmentFileMeta,
 } from './imageAttachment';
 
-test('validateAttachmentFileMeta memvalidasi tipe MIME dan batas ukuran file', () => {
+test('validateAttachmentFileMeta memvalidasi tipe MIME, ekstensi fallback Android, dan batas ukuran file', () => {
   assert.equal(validateAttachmentFileMeta('image/jpeg', 200_000).valid, true);
+  assert.equal(validateAttachmentFileMeta('image/jpg', 200_000).valid, true);
   assert.equal(validateAttachmentFileMeta('image/png', 1_000_000).valid, true);
+  assert.equal(validateAttachmentFileMeta('', 200_000, 'IMG_20261203.jpg').valid, true);
+  assert.equal(validateAttachmentFileMeta('application/octet-stream', 200_000, 'foto.png').valid, true);
+  assert.equal(validateAttachmentFileMeta('', 200_000, 'dokumen.pdf').valid, false);
   assert.equal(validateAttachmentFileMeta('application/pdf', 100_000).valid, false);
   assert.equal(validateAttachmentFileMeta('image/svg+xml', 10_000).valid, false);
   assert.equal(validateAttachmentFileMeta('image/jpeg', 15 * 1024 * 1024).valid, false);
+  assert.equal(normalizeImageMimeType('IMAGE/JPG'), 'image/jpeg');
+  assert.ok(MAX_COMPRESSED_ATTACHMENT_BYTES * (4 / 3) < 650_000);
+  assert.ok(MAX_ATTACHMENT_DATA_URL_LENGTH < 650_000);
 });
 
 test('formatFileSizeLabel dan estimateDataUrlBytes menghitung ukuran yang akurat', () => {

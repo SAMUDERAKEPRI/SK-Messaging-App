@@ -60259,12 +60259,24 @@ function useNowTick(intervalMs = 3e4) {
 // src/utils/imageAttachment.ts
 var ALLOWED_IMAGE_MIME_TYPES = [
 	"image/jpeg",
+	"image/jpg",
+	"image/pjpeg",
 	"image/png",
 	"image/webp",
-	"image/gif"
+	"image/gif",
+	"image/bmp",
+	"image/heic",
+	"image/heif"
 ];
-var MAX_COMPRESSED_ATTACHMENT_BYTES = 491520;
+var MAX_COMPRESSED_ATTACHMENT_BYTES = 460800;
+var MAX_ATTACHMENT_DATA_URL_LENGTH = 62e4;
 var MAX_IMAGE_DIMENSION = 1280;
+var ALLOWED_IMAGE_EXTENSIONS = /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i;
+function normalizeImageMimeType(mimeType) {
+	const clean = (mimeType || "").split(";")[0].trim().toLowerCase();
+	if (clean === "image/jpg" || clean === "image/pjpeg") return "image/jpeg";
+	return clean;
+}
 function estimateDataUrlBytes(dataUrl) {
 	const commaIdx = dataUrl.indexOf(",");
 	if (commaIdx === -1) return dataUrl.length;
@@ -60279,13 +60291,20 @@ function formatFileSizeLabel(bytes) {
 	if (kb < 1024) return `${Math.round(kb)} KB`;
 	return `${(kb / 1024).toFixed(1)} MB`;
 }
-function validateAttachmentFileMeta(mimeType, sizeBytes) {
-	const normalizedMime = mimeType.toLowerCase().trim();
-	if (!normalizedMime.startsWith("image/")) return {
-		valid: false,
-		error: "Format berkas tidak didukung. Pilih file gambar (JPG, PNG, WebP, atau GIF)."
-	};
-	if (!ALLOWED_IMAGE_MIME_TYPES.includes(normalizedMime)) return {
+function validateAttachmentFileMeta(mimeType, sizeBytes, fileName) {
+	const normalizedMime = normalizeImageMimeType(mimeType);
+	const hasAllowedExtension = Boolean(fileName && ALLOWED_IMAGE_EXTENSIONS.test(fileName.trim()));
+	if (!normalizedMime) {
+		if (!hasAllowedExtension) return {
+			valid: false,
+			error: "Format berkas tidak didukung. Pilih file gambar (JPG, PNG, WebP, atau GIF)."
+		};
+	} else if (!normalizedMime.startsWith("image/")) {
+		if (!(normalizedMime === "application/octet-stream" && hasAllowedExtension)) return {
+			valid: false,
+			error: "Format berkas tidak didukung. Pilih file gambar (JPG, PNG, WebP, atau GIF)."
+		};
+	} else if (!ALLOWED_IMAGE_MIME_TYPES.includes(normalizedMime)) return {
 		valid: false,
 		error: "Gunakan gambar berformat JPG, PNG, WebP, atau GIF."
 	};
@@ -60299,95 +60318,113 @@ function readFileAsDataUrl(file) {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
 		reader.onload = () => {
-			if (typeof reader.result === "string") resolve(reader.result);
+			if (typeof reader.result === "string" && reader.result.length > 0) resolve(reader.result);
 			else reject(/* @__PURE__ */ new Error("Gagal membaca berkas gambar."));
 		};
 		reader.onerror = () => reject(/* @__PURE__ */ new Error("Berkas gambar tidak dapat dibaca."));
 		reader.readAsDataURL(file);
 	});
 }
-function loadImageElement(src) {
-	return new Promise((resolve, reject) => {
-		const img = new Image();
-		img.onload = () => resolve(img);
-		img.onerror = () => reject(/* @__PURE__ */ new Error("Gambar rusak atau tidak dapat diproses."));
-		img.src = src;
+async function loadImageElement(src) {
+	const img = await new Promise((resolve, reject) => {
+		const el = new Image();
+		el.onload = () => resolve(el);
+		el.onerror = () => reject(/* @__PURE__ */ new Error("Gambar rusak atau tidak dapat diproses."));
+		el.src = src;
 	});
+	if (typeof img.decode === "function") try {
+		await img.decode();
+	} catch {}
+	if (img.naturalWidth <= 0 || img.naturalHeight <= 0) throw new Error("Dimensi gambar tidak valid atau berkas rusak.");
+	return img;
+}
+async function loadDecodedImageFromFile(file) {
+	if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+		const objectUrl = URL.createObjectURL(file);
+		try {
+			return await loadImageElement(objectUrl);
+		} catch {} finally {
+			URL.revokeObjectURL(objectUrl);
+		}
+	}
+	return loadImageElement(await readFileAsDataUrl(file));
 }
 /**
-* Memvalidasi dan mengompres gambar di browser agar tetap ringan untuk localStorage
-* serta pengiriman WebSocket (target <= 480 KB).
+* Memvalidasi dan mengompres gambar di browser/WebView agar tetap ringan untuk localStorage
+* serta sinkronisasi Firestore (DataURL <= 620.000 karakter, biner <= 450 KB).
 */
 async function prepareImageAttachment(file, options) {
-	const metaCheck = validateAttachmentFileMeta(file.type, file.size);
+	const metaCheck = validateAttachmentFileMeta(file.type, file.size, file.name);
 	if (!metaCheck.valid) throw new Error(metaCheck.error ?? "Berkas gambar tidak valid.");
 	const safeName = (file.name || "lampiran.jpg").trim().slice(0, 120);
+	const normalizedInputMime = normalizeImageMimeType(file.type);
 	const maxBytes = options?.dataSaverMode ? 225280 : MAX_COMPRESSED_ATTACHMENT_BYTES;
+	const maxDataUrlLen = options?.dataSaverMode ? 31e4 : MAX_ATTACHMENT_DATA_URL_LENGTH;
 	const maxDimension = options?.dataSaverMode ? 800 : MAX_IMAGE_DIMENSION;
-	if (file.type.toLowerCase() === "image/gif" && file.size <= maxBytes) {
+	if (normalizedInputMime === "image/gif" && file.size <= maxBytes) {
 		const dataUrl = await readFileAsDataUrl(file);
-		const img = await loadImageElement(dataUrl);
-		return {
-			kind: "image",
-			dataUrl,
-			mimeType: "image/gif",
-			fileName: safeName,
-			sizeBytes: estimateDataUrlBytes(dataUrl),
-			width: img.naturalWidth || void 0,
-			height: img.naturalHeight || void 0
-		};
-	}
-	const objectUrl = URL.createObjectURL(file);
-	try {
-		const img = await loadImageElement(objectUrl);
-		const naturalW = Math.max(1, img.naturalWidth);
-		const naturalH = Math.max(1, img.naturalHeight);
-		let scale = Math.min(1, maxDimension / Math.max(naturalW, naturalH));
-		let targetW = Math.max(1, Math.round(naturalW * scale));
-		let targetH = Math.max(1, Math.round(naturalH * scale));
-		const canvas = document.createElement("canvas");
-		const ctx = canvas.getContext("2d");
-		if (!ctx) throw new Error("Peramban tidak mendukung pemrosesan gambar.");
-		const mimeCandidates = file.type.toLowerCase() === "image/png" ? ["image/webp", "image/jpeg"] : ["image/jpeg"];
-		const qualities = [
-			.84,
-			.72,
-			.58,
-			.44
-		];
-		for (let pass = 0; pass < 3; pass += 1) {
-			canvas.width = targetW;
-			canvas.height = targetH;
-			ctx.clearRect(0, 0, targetW, targetH);
-			ctx.fillStyle = "#FFFFFF";
-			ctx.fillRect(0, 0, targetW, targetH);
-			ctx.drawImage(img, 0, 0, targetW, targetH);
-			for (const outMime of mimeCandidates) for (const quality of qualities) {
-				const candidateUrl = canvas.toDataURL(outMime, quality);
-				if (!candidateUrl.startsWith(`data:${outMime}`)) continue;
-				const bytes = estimateDataUrlBytes(candidateUrl);
-				if (bytes <= maxBytes) return {
-					kind: "image",
-					dataUrl: candidateUrl,
-					mimeType: outMime,
-					fileName: safeName,
-					sizeBytes: bytes,
-					width: targetW,
-					height: targetH
-				};
-			}
-			scale *= .72;
-			targetW = Math.max(240, Math.round(naturalW * scale));
-			targetH = Math.max(240, Math.round(naturalH * scale));
+		if (dataUrl.length <= maxDataUrlLen) {
+			const img = await loadImageElement(dataUrl);
+			return {
+				kind: "image",
+				dataUrl,
+				mimeType: "image/gif",
+				fileName: safeName,
+				sizeBytes: estimateDataUrlBytes(dataUrl),
+				width: img.naturalWidth || void 0,
+				height: img.naturalHeight || void 0
+			};
 		}
-		throw new Error("Ukuran gambar tetap melebihi batas aman 500 KB setelah kompresi. Pilih gambar yang lebih ringkas.");
-	} finally {
-		URL.revokeObjectURL(objectUrl);
 	}
+	const img = await loadDecodedImageFromFile(file);
+	const naturalW = Math.max(1, img.naturalWidth);
+	const naturalH = Math.max(1, img.naturalHeight);
+	let scale = Math.min(1, maxDimension / Math.max(naturalW, naturalH));
+	let targetW = Math.max(1, Math.round(naturalW * scale));
+	let targetH = Math.max(1, Math.round(naturalH * scale));
+	const canvas = document.createElement("canvas");
+	const ctx = canvas.getContext("2d");
+	if (!ctx) throw new Error("Peramban tidak mendukung pemrosesan gambar.");
+	const mimeCandidates = normalizedInputMime === "image/png" ? ["image/webp", "image/jpeg"] : ["image/jpeg"];
+	const qualities = [
+		.84,
+		.72,
+		.58,
+		.44,
+		.34
+	];
+	for (let pass = 0; pass < 4; pass += 1) {
+		canvas.width = targetW;
+		canvas.height = targetH;
+		ctx.clearRect(0, 0, targetW, targetH);
+		ctx.fillStyle = "#FFFFFF";
+		ctx.fillRect(0, 0, targetW, targetH);
+		ctx.drawImage(img, 0, 0, targetW, targetH);
+		for (const outMime of mimeCandidates) for (const quality of qualities) {
+			const candidateUrl = canvas.toDataURL(outMime, quality);
+			if (!candidateUrl.startsWith(`data:${outMime};base64,`)) continue;
+			if (candidateUrl.length > maxDataUrlLen) continue;
+			const bytes = estimateDataUrlBytes(candidateUrl);
+			if (bytes > 0 && bytes <= maxBytes) return {
+				kind: "image",
+				dataUrl: candidateUrl,
+				mimeType: outMime,
+				fileName: safeName,
+				sizeBytes: bytes,
+				width: targetW,
+				height: targetH
+			};
+		}
+		scale *= .68;
+		targetW = Math.max(200, Math.round(naturalW * scale));
+		targetH = Math.max(200, Math.round(naturalH * scale));
+	}
+	throw new Error("Ukuran gambar tetap melebihi batas aman 450 KB setelah kompresi. Pilih gambar yang lebih ringkas.");
 }
 var MIME_TO_EXTENSION = {
 	"image/jpeg": "jpg",
 	"image/jpg": "jpg",
+	"image/pjpeg": "jpg",
 	"image/png": "png",
 	"image/webp": "webp",
 	"image/gif": "gif",
@@ -60396,7 +60433,7 @@ var MIME_TO_EXTENSION = {
 	"application/pdf": "pdf"
 };
 function resolveDownloadFileName(fileName, mimeType) {
-	const expectedExt = MIME_TO_EXTENSION[(mimeType || "").split(";")[0].trim().toLowerCase()] || "jpg";
+	const expectedExt = MIME_TO_EXTENSION[normalizeImageMimeType(mimeType)] || "jpg";
 	const rawBase = (fileName || "").trim().replace(/[\\/:*?"<>|]+/g, "_").replace(/\s+/g, "_");
 	if (!rawBase) return `smessaging_${Date.now()}.${expectedExt}`;
 	if (/\.[a-zA-Z0-9]{2,5}$/.test(rawBase)) return rawBase.slice(0, 120);
@@ -60408,7 +60445,7 @@ function decodeDataUrlToBinary(dataUrl) {
 	const meta = dataUrl.slice(5, commaIdx);
 	const rawData = dataUrl.slice(commaIdx + 1);
 	const metaParts = meta.split(";").map((p) => p.trim());
-	const mimeType = metaParts[0] && metaParts[0].includes("/") ? metaParts[0] : "image/jpeg";
+	const mimeType = normalizeImageMimeType(metaParts[0] && metaParts[0].includes("/") ? metaParts[0] : "image/jpeg") || "image/jpeg";
 	if (metaParts.some((p) => p.toLowerCase() === "base64")) {
 		const cleanBase64 = rawData.replace(/\s+/g, "");
 		const binary = atob(cleanBase64);
@@ -60573,8 +60610,12 @@ function StatusTicks({ status }) {
 }
 function MessageBubble({ message, isOwn, isGroup, currentUserId, replyToMessage, isMenuOpen, onToggleMenu, onCloseMenu, onReply, onCopy, onShare, onDelete, onToggleReaction, onPreviewAttachment, onSaveAttachment, onImageLoaded, now }) {
 	const [imageBroken, setImageBroken] = (0, import_react.useState)(false);
+	const [imageReloadKey, setImageReloadKey] = (0, import_react.useState)(0);
 	const [saveState, setSaveState] = (0, import_react.useState)("idle");
 	const saveResetTimerRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		setImageBroken(false);
+	}, [message.attachment?.dataUrl]);
 	(0, import_react.useEffect)(() => {
 		return () => {
 			if (saveResetTimerRef.current !== null) window.clearTimeout(saveResetTimerRef.current);
@@ -60773,13 +60814,12 @@ function MessageBubble({ message, isOwn, isGroup, currentUserId, replyToMessage,
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 										src: message.attachment.dataUrl,
 										alt: message.text.trim() || message.attachment.fileName,
-										width: message.attachment.width,
-										height: message.attachment.height,
+										decoding: "async",
 										referrerPolicy: "no-referrer",
 										onLoad: onImageLoaded,
 										onError: () => setImageBroken(true),
 										className: "block h-auto max-h-72 w-auto max-w-[min(100%,256px)] rounded-xl object-contain transition-transform duration-150 hover:scale-[1.01] sm:max-h-80 sm:max-w-[320px]"
-									})
+									}, imageReloadKey)
 								}), onSaveAttachment && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									disabled: saveState === "saving",
@@ -60811,13 +60851,26 @@ function MessageBubble({ message, isOwn, isGroup, currentUserId, replyToMessage,
 								})]
 							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "flex h-36 w-56 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-3 text-center text-xs text-slate-500",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ImageOff, {
-									className: "h-5 w-5 text-slate-400",
-									"aria-hidden": "true"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "mt-1.5 font-medium",
-									children: "Gambar tidak dapat dimuat"
-								})]
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ImageOff, {
+										className: "h-5 w-5 text-slate-400",
+										"aria-hidden": "true"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "mt-1.5 font-medium",
+										children: "Gambar tidak dapat dimuat"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: (e) => {
+											e.stopPropagation();
+											setImageBroken(false);
+											setImageReloadKey((k) => k + 1);
+										},
+										className: "mt-2 rounded-full bg-[#0099E5] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#0082C8]",
+										children: "Muat ulang"
+									})
+								]
 							})
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -61998,24 +62051,25 @@ async function prepareStatusImageDataUrl(file) {
 					canvas.height = height;
 					const ctx = canvas.getContext("2d");
 					if (!ctx) return result;
+					ctx.fillStyle = "#FFFFFF";
+					ctx.fillRect(0, 0, width, height);
 					ctx.drawImage(img, 0, 0, width, height);
 					return canvas.toDataURL("image/jpeg", quality);
 				};
-				const attempts = [
+				for (const [maxSide, quality] of [
 					[960, .78],
 					[960, .62],
 					[840, .5],
-					[720, .42]
-				];
-				let encoded = result;
-				for (const [maxSide, quality] of attempts) {
-					encoded = renderAt(maxSide, quality);
+					[720, .42],
+					[560, .36]
+				]) {
+					const encoded = renderAt(maxSide, quality);
 					if (encoded.length <= 62e4) {
 						resolve(encoded);
 						return;
 					}
 				}
-				resolve(encoded);
+				reject(/* @__PURE__ */ new Error("Ukuran foto status terlalu besar setelah kompresi. Pilih gambar yang lebih ringkas."));
 			};
 			img.src = result;
 		};
@@ -63871,11 +63925,14 @@ function mapMessageDoc(id, chatId, data) {
 	const statusRaw = data.status;
 	const status = statusRaw === "sent" || statusRaw === "delivered" || statusRaw === "read" ? statusRaw : "sent";
 	const rawAtt = data.attachment;
-	const isSafeImageDataUrl = rawAtt && typeof rawAtt === "object" && typeof rawAtt.dataUrl === "string" && /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(rawAtt.dataUrl);
+	const rawAttUrl = rawAtt && typeof rawAtt === "object" && typeof rawAtt.dataUrl === "string" ? rawAtt.dataUrl.replace(/\s+/g, "") : "";
+	const isSafeImageDataUrl = /^data:image\/(jpeg|jpg|pjpeg|png|webp|gif)(?:;charset=[^;,]+)?;base64,[A-Za-z0-9+/=]+$/i.test(rawAttUrl);
+	const rawMime = rawAtt && typeof rawAtt === "object" && typeof rawAtt.mimeType === "string" ? rawAtt.mimeType.trim().toLowerCase() : "image/jpeg";
+	const normalizedMime = rawMime === "image/jpg" || rawMime === "image/pjpeg" ? "image/jpeg" : rawMime;
 	const attachment = rawAtt && typeof rawAtt === "object" && rawAtt.kind === "image" && isSafeImageDataUrl ? {
 		kind: "image",
-		dataUrl: rawAtt.dataUrl,
-		mimeType: typeof rawAtt.mimeType === "string" ? rawAtt.mimeType : "image/jpeg",
+		dataUrl: rawAttUrl,
+		mimeType: normalizedMime || "image/jpeg",
 		fileName: typeof rawAtt.fileName === "string" ? rawAtt.fileName : "lampiran.jpg",
 		sizeBytes: typeof rawAtt.sizeBytes === "number" ? rawAtt.sizeBytes : 0,
 		width: typeof rawAtt.width === "number" ? rawAtt.width : void 0,
@@ -64084,15 +64141,19 @@ async function sendFirestoreMessage(params) {
 		createdAt: serverTimestamp()
 	};
 	if (message.replyToId) payload.replyToId = message.replyToId;
-	if (message.attachment) payload.attachment = {
-		kind: message.attachment.kind,
-		dataUrl: message.attachment.dataUrl,
-		mimeType: message.attachment.mimeType,
-		fileName: message.attachment.fileName.slice(0, 120),
-		sizeBytes: message.attachment.sizeBytes,
-		...typeof message.attachment.width === "number" ? { width: message.attachment.width } : {},
-		...typeof message.attachment.height === "number" ? { height: message.attachment.height } : {}
-	};
+	if (message.attachment) {
+		const cleanDataUrl = message.attachment.dataUrl.replace(/\s+/g, "");
+		if (cleanDataUrl.length > 65e4 || message.attachment.sizeBytes > 6e5) throw new Error("Ukuran berkas foto melebihi batas kirim server (maksimal 450 KB setelah kompresi).");
+		payload.attachment = {
+			kind: message.attachment.kind,
+			dataUrl: cleanDataUrl,
+			mimeType: message.attachment.mimeType.slice(0, 64),
+			fileName: message.attachment.fileName.slice(0, 120),
+			sizeBytes: Math.max(0, Math.round(message.attachment.sizeBytes)),
+			...typeof message.attachment.width === "number" ? { width: message.attachment.width } : {},
+			...typeof message.attachment.height === "number" ? { height: message.attachment.height } : {}
+		};
+	}
 	try {
 		const docRef = await addDoc(collection(db, "chats", chatId, "messages"), payload);
 		const preview = message.attachment ? message.text.trim() ? `Foto · ${message.text.trim()}` : "Foto" : message.text.trim() || "Pesan";
@@ -71245,7 +71306,7 @@ var Weekday;
 	Weekday[Weekday["Saturday"] = 7] = "Saturday";
 })(Weekday || (Weekday = {}));
 // node_modules/@capacitor/local-notifications/dist/esm/index.js
-var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-Czvxy5YT.js").then((m) => new m.LocalNotificationsWeb()), []) });
+var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-uw8id4FR.js").then((m) => new m.LocalNotificationsWeb()), []) });
 // src/services/notificationService.ts
 var MESSAGE_CHANNEL_ID = "sk_messages_v2";
 var CALL_CHANNEL_ID = "sk_calls_v2";
@@ -73808,7 +73869,7 @@ async function syncWebPushToken(uid) {
 	const vapidKey = readVapidKey();
 	if (!vapidKey) return null;
 	try {
-		const messagingMod = await __vitePreload(() => import("./index.esm-s3A3Y-YB.js"), []);
+		const messagingMod = await __vitePreload(() => import("./index.esm-DrfAY0vw.js"), []);
 		if (!await messagingMod.isSupported()) return null;
 		const swReg = await navigator.serviceWorker.getRegistration("/") ?? await navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: "/" });
 		const messaging = messagingMod.getMessaging(app);

@@ -98,8 +98,13 @@ export function MessageBubble({
   now,
 }: MessageBubbleProps) {
   const [imageBroken, setImageBroken] = useState(false);
+  const [imageReloadKey, setImageReloadKey] = useState(0);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setImageBroken(false);
+  }, [message.attachment?.dataUrl]);
 
   useEffect(() => {
     return () => {
@@ -320,10 +325,10 @@ export function MessageBubble({
                     className="block max-w-full overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00B4F0]"
                   >
                     <img
+                      key={imageReloadKey}
                       src={message.attachment.dataUrl}
                       alt={message.text.trim() || message.attachment.fileName}
-                      width={message.attachment.width}
-                      height={message.attachment.height}
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onLoad={onImageLoaded}
                       onError={() => setImageBroken(true)}
@@ -376,6 +381,17 @@ export function MessageBubble({
                 <div className="flex h-36 w-56 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-3 text-center text-xs text-slate-500">
                   <ImageOff className="h-5 w-5 text-slate-400" aria-hidden="true" />
                   <span className="mt-1.5 font-medium">Gambar tidak dapat dimuat</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setImageBroken(false);
+                      setImageReloadKey((k) => k + 1);
+                    }}
+                    className="mt-2 rounded-full bg-[#0099E5] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#0082C8]"
+                  >
+                    Muat ulang
+                  </button>
                 </div>
               )}
             </div>
