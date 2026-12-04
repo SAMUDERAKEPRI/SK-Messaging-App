@@ -136,6 +136,7 @@ export function ChatRoomView({
   const [lightboxSaveNote, setLightboxSaveNote] = useState<string | null>(null);
   const now = useNowTick();
 
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const lightboxSaveTimerRef = useRef<number | null>(null);
@@ -184,12 +185,25 @@ export function ChatRoomView({
   }, [previewAttachment, activeMenuMessageId, headerMenuOpen]);
 
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
-    bottomAnchorRef.current?.scrollIntoView({ behavior, block: 'end' });
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    container.scrollTo({ top: container.scrollHeight, behavior });
   };
 
   useEffect(() => {
     scrollToBottom('smooth');
   }, [thread?.id, messages.length, thread?.isTyping]);
+
+  useEffect(() => {
+    if (!thread?.id || typeof window === 'undefined' || !window.visualViewport) return;
+    const handleViewportResize = () => {
+      scrollToBottom('auto');
+    };
+    window.visualViewport.addEventListener('resize', handleViewportResize);
+    return () => {
+      window.visualViewport?.removeEventListener('resize', handleViewportResize);
+    };
+  }, [thread?.id]);
 
   const messageMap = useMemo(() => {
     const map = new Map<string, ChatMessage>();
@@ -328,7 +342,7 @@ export function ChatRoomView({
     <section
       key={thread.id}
       aria-label={`Ruang obrolan ${thread.title}`}
-      className="sk-screen-enter sk-chat-wallpaper relative flex h-full min-w-0 flex-1 flex-col overflow-x-hidden"
+      className="sk-screen-enter sk-chat-wallpaper relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       onClick={() => {
         if (activeMenuMessageId) {
           setActiveMenuMessageId(null);
@@ -339,7 +353,7 @@ export function ChatRoomView({
       }}
     >
       {/* Header gelap khas SMessaging (#0A2540) */}
-      <header className="relative flex items-center justify-between gap-3 bg-[#0A2540] px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 text-white shadow-xs sm:px-5 sm:py-3">
+      <header className="relative flex shrink-0 items-center justify-between gap-3 bg-[#0A2540] px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 text-white shadow-xs sm:px-5 sm:py-3">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <button
             type="button"
@@ -533,7 +547,10 @@ export function ChatRoomView({
         </div>
       )}
 
-      <div className="custom-scrollbar flex-1 space-y-2.5 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
+      <div
+        ref={messagesContainerRef}
+        className="custom-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5"
+      >
         <div className="mb-1 text-center">
           <span className="inline-block rounded-full bg-sky-100/80 px-3 py-1 text-[11px] font-medium text-[#0A2540]/80">
             Percakapan aman dan tersinkronisasi di SMessaging

@@ -129,7 +129,7 @@ export function MessageComposer({
     !isProcessingImage && (draft.trim().length > 0 || pendingAttachment !== null);
 
   return (
-    <div className="px-2.5 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+    <div className="shrink-0 px-2.5 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(0.875rem,env(safe-area-inset-bottom))]">
       {networkState !== 'online' && (
         <div className="mb-2 flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/95 px-3 py-2 text-xs text-amber-900 shadow-2xs">
           <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />

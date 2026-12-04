@@ -244,6 +244,7 @@ export default function App() {
       ? loadLocalCallHistory(initialBoot.initial.session.userId)
       : []
   );
+  const [keyboardViewportHeight, setKeyboardViewportHeight] = useState<number | null>(null);
 
   const transportRef = useRef<MessageTransport | null>(null);
   const callSessionRef = useRef<WebRTCCallSession | null>(null);
@@ -436,6 +437,64 @@ export default function App() {
       window.removeEventListener('beforeunload', handleUnload);
     };
   }, [state.session?.userId, state.session?.mode, state.preferences?.showOnlineStatus]);
+
+  // Jaga tinggi shell aplikasi tetap pas di atas keyboard virtual & cegah halaman terdorong ke atas.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !state.session || state.profile?.status !== 'active') {
+      setKeyboardViewportHeight(null);
+      return;
+    }
+
+    let rafId: number | null = null;
+    const syncViewportMetrics = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        if (window.scrollY !== 0 || window.scrollX !== 0) {
+          window.scrollTo(0, 0);
+        }
+        const vv = window.visualViewport;
+        if (!vv) {
+          setKeyboardViewportHeight(null);
+          return;
+        }
+        if (vv.height < window.innerHeight - 60) {
+          setKeyboardViewportHeight(Math.max(260, Math.round(vv.height)));
+        } else {
+          setKeyboardViewportHeight(null);
+        }
+      });
+    };
+
+    const handleWindowScroll = () => {
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
+    };
+
+    syncViewportMetrics();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncViewportMetrics);
+    vv?.addEventListener('scroll', syncViewportMetrics);
+    window.addEventListener('resize', syncViewportMetrics);
+    window.addEventListener('scroll', handleWindowScroll, { passive: true });
+    window.addEventListener('focusin', syncViewportMetrics);
+    window.addEventListener('focusout', syncViewportMetrics);
+
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      vv?.removeEventListener('resize', syncViewportMetrics);
+      vv?.removeEventListener('scroll', syncViewportMetrics);
+      window.removeEventListener('resize', syncViewportMetrics);
+      window.removeEventListener('scroll', handleWindowScroll);
+      window.removeEventListener('focusin', syncViewportMetrics);
+      window.removeEventListener('focusout', syncViewportMetrics);
+    };
+  }, [state.session, state.profile?.status]);
 
   // Inisialisasi channel, aksi klik notifikasi, layanan latar belakang Android, & sinkronisasi izin notifikasi.
   useEffect(() => {
@@ -2749,7 +2808,14 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F4FAFF] text-[#0A2540]">
+    <div
+      style={
+        keyboardViewportHeight !== null
+          ? { height: `${keyboardViewportHeight}px` }
+          : undefined
+      }
+      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F4FAFF] text-[#0A2540]"
+    >
       {(state.networkState !== 'online' || networkNotice) && (
         <div
           role="status"

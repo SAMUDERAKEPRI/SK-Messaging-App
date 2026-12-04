@@ -635,15 +635,34 @@ public class MainActivity extends BridgeActivity {
         ViewCompat.setOnApplyWindowInsetsListener(rootContentView, (view, windowInsets) -> {
             if (isImmersiveCallMode) {
                 view.setPadding(0, 0, 0, 0);
-                return windowInsets;
+                return new WindowInsetsCompat.Builder(windowInsets)
+                    .setInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout(),
+                        Insets.NONE
+                    )
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .setVisible(WindowInsetsCompat.Type.ime(), false)
+                    .build();
             }
             Insets systemBars = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
             Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-            int bottomPadding = Math.max(systemBars.bottom, imeInsets.bottom);
+            boolean imeVisible =
+                windowInsets.isVisible(WindowInsetsCompat.Type.ime()) || imeInsets.bottom > 0;
+            // Capacitor SystemBars sudah menerapkan padding IME pada DecorView.
+            // Jangan terapkan imeInsets.bottom lagi di rootContentView agar tidak muncul celah putih
+            // ganda di atas keyboard pada Android 15+ / HyperOS.
+            int bottomPadding = imeVisible ? 0 : systemBars.bottom;
             view.setPadding(systemBars.left, systemBars.top, systemBars.right, bottomPadding);
-            return windowInsets;
+            return new WindowInsetsCompat.Builder(windowInsets)
+                .setInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout(),
+                    Insets.NONE
+                )
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .setVisible(WindowInsetsCompat.Type.ime(), false)
+                .build();
         });
         ViewCompat.requestApplyInsets(rootContentView);
     }

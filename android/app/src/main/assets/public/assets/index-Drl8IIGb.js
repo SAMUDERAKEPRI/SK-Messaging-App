@@ -60989,7 +60989,7 @@ function MessageComposer({ threadId, resetVersion = 0, networkState, dataSaverMo
 	};
 	const canSend = !isProcessingImage && (draft.trim().length > 0 || pendingAttachment !== null);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "px-2.5 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(0.875rem,env(safe-area-inset-bottom))]",
+		className: "shrink-0 px-2.5 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(0.875rem,env(safe-area-inset-bottom))]",
 		children: [
 			networkState !== "online" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "mb-2 flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/95 px-3 py-2 text-xs text-amber-900 shadow-2xs",
@@ -61467,6 +61467,7 @@ function ChatRoomView({ thread, messages, allThreads = [], directoryUsers = [], 
 	const [lightboxSaveStatus, setLightboxSaveStatus] = (0, import_react.useState)("idle");
 	const [lightboxSaveNote, setLightboxSaveNote] = (0, import_react.useState)(null);
 	const now = useNowTick();
+	const messagesContainerRef = (0, import_react.useRef)(null);
 	const bottomAnchorRef = (0, import_react.useRef)(null);
 	const copyTimerRef = (0, import_react.useRef)(null);
 	const lightboxSaveTimerRef = (0, import_react.useRef)(null);
@@ -61510,9 +61511,11 @@ function ChatRoomView({ thread, messages, allThreads = [], directoryUsers = [], 
 		headerMenuOpen
 	]);
 	const scrollToBottom = (behavior = "smooth") => {
-		bottomAnchorRef.current?.scrollIntoView({
-			behavior,
-			block: "end"
+		const container = messagesContainerRef.current;
+		if (!container) return;
+		container.scrollTo({
+			top: container.scrollHeight,
+			behavior
 		});
 	};
 	(0, import_react.useEffect)(() => {
@@ -61522,6 +61525,16 @@ function ChatRoomView({ thread, messages, allThreads = [], directoryUsers = [], 
 		messages.length,
 		thread?.isTyping
 	]);
+	(0, import_react.useEffect)(() => {
+		if (!thread?.id || typeof window === "undefined" || !window.visualViewport) return;
+		const handleViewportResize = () => {
+			scrollToBottom("auto");
+		};
+		window.visualViewport.addEventListener("resize", handleViewportResize);
+		return () => {
+			window.visualViewport?.removeEventListener("resize", handleViewportResize);
+		};
+	}, [thread?.id]);
 	const messageMap = (0, import_react.useMemo)(() => {
 		const map = /* @__PURE__ */ new Map();
 		for (const msg of messages) map.set(msg.id, msg);
@@ -61624,14 +61637,14 @@ function ChatRoomView({ thread, messages, allThreads = [], directoryUsers = [], 
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		"aria-label": `Ruang obrolan ${thread.title}`,
-		className: "sk-screen-enter sk-chat-wallpaper relative flex h-full min-w-0 flex-1 flex-col overflow-x-hidden",
+		className: "sk-screen-enter sk-chat-wallpaper relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
 		onClick: () => {
 			if (activeMenuMessageId) setActiveMenuMessageId(null);
 			if (headerMenuOpen) setHeaderMenuOpen(false);
 		},
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-				className: "relative flex items-center justify-between gap-3 bg-[#0A2540] px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 text-white shadow-xs sm:px-5 sm:py-3",
+				className: "relative flex shrink-0 items-center justify-between gap-3 bg-[#0A2540] px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 text-white shadow-xs sm:px-5 sm:py-3",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex min-w-0 items-center gap-2.5 sm:gap-3",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -61785,7 +61798,8 @@ function ChatRoomView({ thread, messages, allThreads = [], directoryUsers = [], 
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "custom-scrollbar flex-1 space-y-2.5 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5",
+				ref: messagesContainerRef,
+				className: "custom-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "mb-1 text-center",
@@ -71306,7 +71320,7 @@ var Weekday;
 	Weekday[Weekday["Saturday"] = 7] = "Saturday";
 })(Weekday || (Weekday = {}));
 // node_modules/@capacitor/local-notifications/dist/esm/index.js
-var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-uw8id4FR.js").then((m) => new m.LocalNotificationsWeb()), []) });
+var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-DJnP9L9J.js").then((m) => new m.LocalNotificationsWeb()), []) });
 // src/services/notificationService.ts
 var MESSAGE_CHANNEL_ID = "sk_messages_v2";
 var CALL_CHANNEL_ID = "sk_calls_v2";
@@ -73869,7 +73883,7 @@ async function syncWebPushToken(uid) {
 	const vapidKey = readVapidKey();
 	if (!vapidKey) return null;
 	try {
-		const messagingMod = await __vitePreload(() => import("./index.esm-DrfAY0vw.js"), []);
+		const messagingMod = await __vitePreload(() => import("./index.esm-DeblKMRB.js"), []);
 		if (!await messagingMod.isSupported()) return null;
 		const swReg = await navigator.serviceWorker.getRegistration("/") ?? await navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: "/" });
 		const messaging = messagingMod.getMessaging(app);
@@ -74791,6 +74805,7 @@ function App() {
 	const [remoteCallRecords, setRemoteCallRecords] = (0, import_react.useState)([]);
 	const [syncedCallLogs, setSyncedCallLogs] = (0, import_react.useState)([]);
 	const [localCallHistory, setLocalCallHistory] = (0, import_react.useState)(() => initialBoot.initial.session?.userId ? loadLocalCallHistory(initialBoot.initial.session.userId) : []);
+	const [keyboardViewportHeight, setKeyboardViewportHeight] = (0, import_react.useState)(null);
 	const transportRef = (0, import_react.useRef)(null);
 	const callSessionRef = (0, import_react.useRef)(null);
 	const localDemoCallTimersRef = (0, import_react.useRef)([]);
@@ -74944,6 +74959,47 @@ function App() {
 		state.session?.mode,
 		state.preferences?.showOnlineStatus
 	]);
+	(0, import_react.useEffect)(() => {
+		if (typeof window === "undefined" || !state.session || state.profile?.status !== "active") {
+			setKeyboardViewportHeight(null);
+			return;
+		}
+		let rafId = null;
+		const syncViewportMetrics = () => {
+			if (rafId !== null) window.cancelAnimationFrame(rafId);
+			rafId = window.requestAnimationFrame(() => {
+				rafId = null;
+				if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+				const vv = window.visualViewport;
+				if (!vv) {
+					setKeyboardViewportHeight(null);
+					return;
+				}
+				if (vv.height < window.innerHeight - 60) setKeyboardViewportHeight(Math.max(260, Math.round(vv.height)));
+				else setKeyboardViewportHeight(null);
+			});
+		};
+		const handleWindowScroll = () => {
+			if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+		};
+		syncViewportMetrics();
+		const vv = window.visualViewport;
+		vv?.addEventListener("resize", syncViewportMetrics);
+		vv?.addEventListener("scroll", syncViewportMetrics);
+		window.addEventListener("resize", syncViewportMetrics);
+		window.addEventListener("scroll", handleWindowScroll, { passive: true });
+		window.addEventListener("focusin", syncViewportMetrics);
+		window.addEventListener("focusout", syncViewportMetrics);
+		return () => {
+			if (rafId !== null) window.cancelAnimationFrame(rafId);
+			vv?.removeEventListener("resize", syncViewportMetrics);
+			vv?.removeEventListener("scroll", syncViewportMetrics);
+			window.removeEventListener("resize", syncViewportMetrics);
+			window.removeEventListener("scroll", handleWindowScroll);
+			window.removeEventListener("focusin", syncViewportMetrics);
+			window.removeEventListener("focusout", syncViewportMetrics);
+		};
+	}, [state.session, state.profile?.status]);
 	(0, import_react.useEffect)(() => {
 		const uid = state.session?.userId;
 		if (!uid || state.profile?.status !== "active") {
@@ -76621,6 +76677,7 @@ function App() {
 		onLogout: handleConfirmLogout
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		style: keyboardViewportHeight !== null ? { height: `${keyboardViewportHeight}px` } : void 0,
 		className: "flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F4FAFF] text-[#0A2540]",
 		children: [
 			(state.networkState !== "online" || networkNotice) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
