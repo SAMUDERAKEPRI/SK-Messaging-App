@@ -758,6 +758,8 @@ service cloud.firestore {
           ) ||
           (
             existing().type == 'group' &&
+            (isGroupCreator(existing()) || isAdmin()) &&
+            incoming().updatedAt == request.time &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'title',
               'subtitle',

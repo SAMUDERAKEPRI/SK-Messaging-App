@@ -8,6 +8,7 @@ import {
   getDocs,
   onSnapshot,
   orderBy,
+  limit,
   query,
   serverTimestamp,
   setDoc,
@@ -509,14 +510,18 @@ export function subscribeThreadMessages(
 ): Unsubscribe {
   const { db } = requireFirebaseServices();
   const path = `chats/${chatId}/messages`;
-  const q = query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'asc'));
+  const q = query(
+    collection(db, 'chats', chatId, 'messages'),
+    orderBy('createdAt', 'desc'),
+    limit(50)
+  );
 
   return onSnapshot(
     q,
     (snapshot) => {
-      const messages = snapshot.docs.map((docSnap) =>
-        mapMessageDoc(docSnap.id, chatId, docSnap.data())
-      );
+      const messages = snapshot.docs
+        .map((docSnap) => mapMessageDoc(docSnap.id, chatId, docSnap.data()))
+        .reverse();
       onMessages(messages);
     },
     (error) => {

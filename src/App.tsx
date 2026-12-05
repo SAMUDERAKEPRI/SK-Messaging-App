@@ -126,6 +126,13 @@ function shouldBypassLanding(): boolean {
     return true;
   }
   try {
+    const host = window.location.hostname;
+    if (host === 'smessaging.web.id' || host === 'smessaging-info.web.app') {
+      return false;
+    }
+    if (host === 'app.smessaging.web.id' || host === 'com-samuderakepri.web.app') {
+      return true;
+    }
     const params = new URLSearchParams(window.location.search);
     return params.get('app') === '1' || params.get('autostart') === '1';
   } catch {

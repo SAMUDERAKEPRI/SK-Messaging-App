@@ -27,4 +27,14 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   }
 }
 
+if (typeof window !== 'undefined') {
+  const host = window.location.hostname;
+  const targetPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (host === 'smessaging-info.web.app' || host === 'smessaging-info.firebaseapp.com') {
+    window.location.replace(`https://smessaging.web.id${targetPath}`);
+  } else if (host === 'com-samuderakepri.web.app' || host === 'com-samuderakepri.firebaseapp.com') {
+    window.location.replace(`https://app.smessaging.web.id${targetPath}`);
+  }
+}
+
 createRoot(document.getElementById('root')!).render(<App />);
