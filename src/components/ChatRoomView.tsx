@@ -58,8 +58,10 @@ interface ChatRoomViewProps {
     threadId: string,
     text: string,
     replyToId?: string,
-    attachment?: MessageAttachment
+    attachment?: MessageAttachment,
+    pendingFile?: File
   ) => void;
+  onRetryMessage?: (message: ChatMessage) => void;
   onForwardMessage?: (
     target: ForwardTarget,
     sourceMessage: ChatMessage
@@ -115,6 +117,7 @@ export function ChatRoomView({
   onOpenThreadManage,
   onRequestDeleteThread,
   onSendMessage,
+  onRetryMessage,
   onForwardMessage,
   onToggleReaction,
   onDeleteMessage,
@@ -239,24 +242,28 @@ export function ChatRoomView({
 
   const handleSaveAttachment = async (
     attachment: MessageAttachment,
-    fromLightbox = false
+    fromLightbox = false,
+    onProgress?: (percent: number) => void
   ): Promise<boolean> => {
+    const mediaWord = attachment.kind === 'file' ? 'berkas' : 'media';
     if (fromLightbox) {
       if (lightboxSaveTimerRef.current !== null) {
         window.clearTimeout(lightboxSaveTimerRef.current);
         lightboxSaveTimerRef.current = null;
       }
       setLightboxSaveStatus('saving');
-      setLightboxSaveNote('Sedang menyimpan media ke perangkat...');
+      setLightboxSaveNote(`Sedang menyimpan ${mediaWord} ke perangkat...`);
     } else {
-      showToast('Sedang menyimpan media ke perangkat...', 'info');
+      showToast(`Sedang menyimpan ${mediaWord} ke perangkat...`, 'info');
     }
 
-    const result = await saveAttachmentToDevice(attachment);
+    const result = await saveAttachmentToDevice(attachment, { onProgress });
     if (result.ok) {
       const successMsg =
         result.target === 'android'
-          ? `Tersimpan di Galeri/SMessaging (${result.fileName})`
+          ? attachment.kind === 'file'
+            ? `Tersimpan di Unduhan/SMessaging (${result.fileName})`
+            : `Tersimpan di Galeri/SMessaging (${result.fileName})`
           : `Berhasil disimpan: ${result.fileName}`;
       showToast(successMsg, 'success');
       if (fromLightbox) {
@@ -271,7 +278,7 @@ export function ChatRoomView({
       return true;
     }
 
-    const errorMsg = result.error || 'Gagal menyimpan media ke perangkat.';
+    const errorMsg = result.error || `Gagal menyimpan ${mediaWord} ke perangkat.`;
     showToast(errorMsg, 'error');
     if (fromLightbox) {
       setLightboxSaveStatus('error');
@@ -563,7 +570,7 @@ export function ChatRoomView({
               Belum ada pesan di obrolan ini
             </p>
             <p className="mt-1 text-xs text-[#52667A]">
-              Mulai percakapan dengan menulis pesan atau melampirkan foto di bawah.
+              Mulai percakapan dengan menulis pesan, melampirkan foto, atau mengirim berkas (.zip/dokumen) di bawah.
             </p>
           </div>
         ) : (
@@ -584,9 +591,10 @@ export function ChatRoomView({
               onCopy={(target) => void handleCopyMessage(target)}
               onShare={(target) => setShareTargetMessage(target)}
               onDelete={handleDelete}
+              onRetryMessage={onRetryMessage}
               onToggleReaction={onToggleReaction}
               onPreviewAttachment={(att) => setPreviewAttachment(att)}
-              onSaveAttachment={(att) => handleSaveAttachment(att, false)}
+              onSaveAttachment={(att, onProgress) => handleSaveAttachment(att, false, onProgress)}
               onImageLoaded={() => scrollToBottom('smooth')}
               now={now}
             />
@@ -620,8 +628,8 @@ export function ChatRoomView({
         dataSaverMode={dataSaverMode}
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
-        onSend={(text, attachment) => {
-          onSendMessage(thread.id, text, replyTo?.id, attachment);
+        onSend={(text, attachment, pendingFile) => {
+          onSendMessage(thread.id, text, replyTo?.id, attachment, pendingFile);
           setReplyTo(null);
         }}
       />
@@ -712,7 +720,7 @@ export function ChatRoomView({
 
             <div className="flex flex-1 items-center justify-center overflow-auto bg-black/50 p-3 sm:p-5">
               <img
-                src={previewAttachment.dataUrl}
+                src={previewAttachment.downloadUrl || previewAttachment.dataUrl}
                 alt={previewAttachment.fileName}
                 referrerPolicy="no-referrer"
                 className="max-h-[76dvh] w-auto max-w-full rounded-lg object-contain shadow-lg"

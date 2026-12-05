@@ -68,9 +68,20 @@ import {
   deleteFirestoreContactAndChat,
   deleteFirestoreContactEntry,
   renameGroupFirestoreThread,
+  updateFirestoreMessageLinkPreview,
   upsertFirestoreContact,
   type FirestoreUserDirectoryEntry,
 } from './services/firestoreChatService';
+import {
+  clearPendingAttachmentFile,
+  getPendingAttachmentFile,
+  registerPendingAttachmentFile,
+  uploadAttachmentFileToStorage,
+} from './services/attachmentUploadService';
+import {
+  getCachedLinkPreview,
+  resolveLinkPreview,
+} from './services/linkPreviewService';
 import {
   FirestoreTransport,
   LocalSimulatedTransport,
@@ -117,27 +128,14 @@ import {
   toggleMessageReaction,
   upsertMessageSafely,
 } from './utils/messagingLogic';
+import { shouldBypassLandingForCurrentWindow } from './config/hostRouting';
+import { extractPrimaryUrlFromText, sanitizeOutgoingMessageText } from './utils/messageText';
 import { pickAvatarColor } from './utils/validation';
 
 type MobileView = 'list' | 'chat';
 
 function shouldBypassLanding(): boolean {
-  if (Capacitor.isNativePlatform()) {
-    return true;
-  }
-  try {
-    const host = window.location.hostname;
-    if (host === 'smessaging.web.id' || host === 'smessaging-info.web.app') {
-      return false;
-    }
-    if (host === 'app.smessaging.web.id' || host === 'com-samuderakepri.web.app') {
-      return true;
-    }
-    const params = new URLSearchParams(window.location.search);
-    return params.get('app') === '1' || params.get('autostart') === '1';
-  } catch {
-    return false;
-  }
+  return shouldBypassLandingForCurrentWindow();
 }
 
 function createInitialState(
@@ -288,6 +286,125 @@ export default function App() {
   const handleAcceptIncomingCallRef = useRef<(override?: CallRecord | null) => void>(() => {});
   const handleRejectIncomingCallRef = useRef<(override?: CallRecord | null) => void>(() => {});
 
+  const uploadingTempIdsRef = useRef<Set<string>>(new Set());
+
+  const startAttachmentUploadAndSend = useCallback(
+    async (message: ChatMessage, file: File, targetThread?: ChatThread) => {
+      const current = stateRef.current;
+      if (!message.attachment) return;
+
+      if (current.networkState !== 'online' || !current.session) {
+        setState((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.clientTempId === message.clientTempId
+              ? {
+                  ...m,
+                  status: 'queued',
+                  uploadProgress: undefined,
+                  uploadError: 'Menunggu koneksi internet untuk mengunggah berkas.',
+                }
+              : m
+          ),
+        }));
+        return;
+      }
+
+      if (uploadingTempIdsRef.current.has(message.clientTempId)) {
+        return;
+      }
+      uploadingTempIdsRef.current.add(message.clientTempId);
+
+      setState((prev) => ({
+        ...prev,
+        messages: prev.messages.map((m) =>
+          m.clientTempId === message.clientTempId
+            ? { ...m, status: 'sending', uploadProgress: 1, uploadError: undefined }
+            : m
+        ),
+      }));
+
+      try {
+        let uploadResult: { downloadUrl: string; storagePath?: string };
+        if (current.serverConfig.mode !== 'firebase') {
+          const objectUrl = URL.createObjectURL(file);
+          uploadResult = { downloadUrl: objectUrl };
+        } else {
+          uploadResult = await uploadAttachmentFileToStorage({
+            chatId: message.threadId,
+            senderId: message.senderId,
+            clientTempId: message.clientTempId,
+            file,
+            fileName: message.attachment.fileName,
+            mimeType: message.attachment.mimeType,
+            onProgress: (percent) => {
+              setState((prev) => ({
+                ...prev,
+                messages: prev.messages.map((m) =>
+                  m.clientTempId === message.clientTempId
+                    ? { ...m, uploadProgress: percent }
+                    : m
+                ),
+              }));
+            },
+          });
+        }
+
+        clearPendingAttachmentFile(message.clientTempId);
+
+        const latestBeforeSend =
+          stateRef.current.messages.find(
+            (m) => m.clientTempId === message.clientTempId
+          ) ?? message;
+
+        const updatedAttachment: MessageAttachment = {
+          ...(latestBeforeSend.attachment ?? message.attachment),
+          dataUrl: '',
+          downloadUrl: uploadResult.downloadUrl,
+          ...(uploadResult.storagePath ? { storagePath: uploadResult.storagePath } : {}),
+        };
+
+        const readyMessage: ChatMessage = {
+          ...latestBeforeSend,
+          attachment: updatedAttachment,
+          uploadProgress: undefined,
+          uploadError: undefined,
+          status: stateRef.current.networkState === 'online' ? 'sending' : 'queued',
+        };
+
+        setState((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.clientTempId === message.clientTempId ? readyMessage : m
+          ),
+        }));
+
+        transportRef.current?.sendMessage(readyMessage, targetThread);
+      } catch (err) {
+        const errText =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Gagal mengunggah berkas ke cloud. Ketuk Kirim Ulang.';
+        setState((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.clientTempId === message.clientTempId
+              ? {
+                  ...m,
+                  status: 'queued',
+                  uploadProgress: undefined,
+                  uploadError: errText,
+                }
+              : m
+          ),
+        }));
+      } finally {
+        uploadingTempIdsRef.current.delete(message.clientTempId);
+      }
+    },
+    []
+  );
+
   const flushQueuedOutbox = useCallback(() => {
     const transport = transportRef.current;
     const current = stateRef.current;
@@ -295,9 +412,32 @@ export default function App() {
     const queued = getQueuedOutboxMessages(current.messages, current.session.userId);
     for (const msg of queued) {
       const thread = current.threads.find((t) => t.id === msg.threadId);
+      if (
+        msg.attachment?.kind === 'file' &&
+        !msg.attachment.dataUrl &&
+        !msg.attachment.downloadUrl
+      ) {
+        const pendingFile = getPendingAttachmentFile(msg.clientTempId);
+        if (pendingFile) {
+          void startAttachmentUploadAndSend(msg, pendingFile, thread);
+        } else {
+          setState((prev) => ({
+            ...prev,
+            messages: prev.messages.map((item) =>
+              item.clientTempId === msg.clientTempId && !item.uploadError
+                ? {
+                    ...item,
+                    uploadError: 'Pilih ulang berkas jika halaman sempat dimuat ulang.',
+                  }
+                : item
+            ),
+          }));
+        }
+        continue;
+      }
       transport.sendMessage(msg, thread);
     }
-  }, []);
+  }, [startAttachmentUploadAndSend]);
 
   // Uji konektivitas awal Cloud Firestore hanya setelah pengguna terautentikasi.
   useEffect(() => {
@@ -877,6 +1017,9 @@ export default function App() {
 
   const handleMessageStatusChange = useCallback(
     (clientTempId: string, nextStatus: MessageStatus, serverId?: string) => {
+      const matched = stateRef.current.messages.find(
+        (m) => m.clientTempId === clientTempId
+      );
       setState((prev) => {
         let changed = false;
         const nextMessages = prev.messages.map((msg) => {
@@ -891,10 +1034,24 @@ export default function App() {
             status: canAdvanceMessageStatus(msg.status, nextStatus)
               ? nextStatus
               : msg.status,
+            uploadProgress: undefined,
+            uploadError: undefined,
           };
         });
         return changed ? { ...prev, messages: nextMessages } : prev;
       });
+
+      if (
+        serverId &&
+        matched?.linkPreview &&
+        stateRef.current.serverConfig.mode === 'firebase'
+      ) {
+        void updateFirestoreMessageLinkPreview(
+          matched.threadId,
+          serverId,
+          matched.linkPreview
+        );
+      }
     },
     []
   );
@@ -1539,13 +1696,19 @@ export default function App() {
     threadId: string,
     text: string,
     replyToId?: string,
-    attachment?: MessageAttachment
+    attachment?: MessageAttachment,
+    pendingFile?: File
   ) => {
     if (!state.session || !state.profile) return;
-    if (!text.trim() && !attachment) return;
+    const cleanedText = sanitizeOutgoingMessageText(text);
+    if (!cleanedText && !attachment) return;
 
     const now = Date.now();
     const clientTempId = `tmp_${now}_${Math.random().toString(36).slice(2, 8)}`;
+    const primaryUrl = extractPrimaryUrlFromText(cleanedText);
+    const cachedPreview = primaryUrl ? getCachedLinkPreview(primaryUrl) : null;
+
+    const needsCloudUpload = Boolean(pendingFile);
     const initialStatus: MessageStatus =
       state.networkState === 'online' ? 'sending' : 'queued';
 
@@ -1555,11 +1718,13 @@ export default function App() {
       threadId,
       senderId: state.session.userId,
       senderName: state.profile.displayName,
-      text,
+      text: cleanedText,
       timestamp: now,
       status: initialStatus,
       replyToId,
       ...(attachment ? { attachment } : {}),
+      ...(cachedPreview ? { linkPreview: cachedPreview } : {}),
+      ...(needsCloudUpload && initialStatus === 'sending' ? { uploadProgress: 1 } : {}),
     };
 
     const targetThread = state.threads.find((t) => t.id === threadId);
@@ -1574,8 +1739,79 @@ export default function App() {
       ),
     }));
 
-    transportRef.current?.sendMessage(newMessage, targetThread);
+    if (pendingFile) {
+      registerPendingAttachmentFile(clientTempId, pendingFile);
+      void startAttachmentUploadAndSend(newMessage, pendingFile, targetThread);
+    } else {
+      transportRef.current?.sendMessage(newMessage, targetThread);
+    }
+
+    if (primaryUrl && (!cachedPreview || cachedPreview.status !== 'ready')) {
+      void resolveLinkPreview(primaryUrl).then((resolved) => {
+        if (!resolved) return;
+        let knownServerId: string | null = null;
+        setState((prev) => ({
+          ...prev,
+          messages: prev.messages.map((msg) => {
+            if (msg.clientTempId !== clientTempId) return msg;
+            if (msg.id !== clientTempId && msg.status !== 'queued') {
+              knownServerId = msg.id;
+            }
+            return { ...msg, linkPreview: resolved };
+          }),
+        }));
+        if (knownServerId && stateRef.current.serverConfig.mode === 'firebase') {
+          void updateFirestoreMessageLinkPreview(threadId, knownServerId, resolved);
+        }
+      });
+    }
   };
+
+  const handleRetryMessage = useCallback(
+    (message: ChatMessage) => {
+      const current = stateRef.current;
+      if (!current.session) return;
+      const targetThread = current.threads.find((t) => t.id === message.threadId);
+
+      if (
+        message.attachment?.kind === 'file' &&
+        !message.attachment.dataUrl &&
+        !message.attachment.downloadUrl
+      ) {
+        const pendingFile = getPendingAttachmentFile(message.clientTempId);
+        if (pendingFile) {
+          void startAttachmentUploadAndSend(message, pendingFile, targetThread);
+        } else {
+          setState((prev) => ({
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m.clientTempId === message.clientTempId
+                ? {
+                    ...m,
+                    uploadError:
+                      'Berkas perlu dipilih ulang karena sesi unggah sebelumnya terputus.',
+                  }
+                : m
+            ),
+          }));
+        }
+        return;
+      }
+
+      const nextStatus: MessageStatus =
+        current.networkState === 'online' ? 'sending' : 'queued';
+      setState((prev) => ({
+        ...prev,
+        messages: prev.messages.map((m) =>
+          m.clientTempId === message.clientTempId
+            ? { ...m, status: nextStatus, uploadError: undefined }
+            : m
+        ),
+      }));
+      transportRef.current?.sendMessage(message, targetThread);
+    },
+    [startAttachmentUploadAndSend]
+  );
 
   const handleForwardMessage = async (
     target: ForwardTarget,
@@ -3007,6 +3243,7 @@ export default function App() {
               }
             }}
             onSendMessage={handleSendMessage}
+            onRetryMessage={handleRetryMessage}
             onForwardMessage={handleForwardMessage}
             onToggleReaction={handleToggleReaction}
             onDeleteMessage={handleDeleteMessage}

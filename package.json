@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/messagingLogic.test.ts src/utils/validation.test.ts src/utils/imageAttachment.test.ts src/config/exportGuide.test.ts src/services/authService.test.ts src/services/callService.test.ts src/services/notificationService.test.ts src/storage/chatRepository.test.ts",
+    "test": "tsx --test src/utils/messagingLogic.test.ts src/utils/validation.test.ts src/utils/imageAttachment.test.ts src/utils/messageText.test.ts src/config/hostRouting.test.ts src/config/exportGuide.test.ts src/services/authService.test.ts src/services/callService.test.ts src/services/notificationService.test.ts src/storage/chatRepository.test.ts",
     "cap:sync": "npm run build && npx cap sync android",
     "cap:copy": "npx cap copy android",
     "cap:open": "npx cap open android"

@@ -1,4 +1,4 @@
-import { Camera, Check, Copy, Search, Send, Share2, Users, X } from 'lucide-react';
+import { Camera, Check, Copy, FileArchive, Search, Send, Share2, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type {
@@ -29,15 +29,20 @@ interface ShareMessageModalProps {
 }
 
 async function buildShareFiles(message: ChatMessage): Promise<File[] | undefined> {
-  if (!message.attachment?.dataUrl || typeof File === 'undefined') {
+  const source = message.attachment?.downloadUrl || message.attachment?.dataUrl;
+  if (!source || typeof File === 'undefined') {
     return undefined;
   }
   try {
-    const res = await fetch(message.attachment.dataUrl);
+    const res = await fetch(source);
     const blob = await res.blob();
-    const fileName = message.attachment.fileName || 'smessaging-foto.jpg';
+    const defaultName =
+      message.attachment?.kind === 'file' ? 'smessaging-berkas.zip' : 'smessaging-foto.jpg';
+    const fileName = message.attachment?.fileName || defaultName;
+    const defaultMime =
+      message.attachment?.kind === 'file' ? 'application/zip' : 'image/jpeg';
     const file = new File([blob], fileName, {
-      type: message.attachment.mimeType || blob.type || 'image/jpeg',
+      type: message.attachment?.mimeType || blob.type || defaultMime,
     });
     if (
       typeof navigator !== 'undefined' &&
@@ -168,7 +173,11 @@ export function ShareMessageModal({
 
   const shareableText =
     message.text.trim() ||
-    (message.attachment?.fileName ? `[Foto: ${message.attachment.fileName}]` : '');
+    (message.attachment?.fileName
+      ? message.attachment.kind === 'file'
+        ? `[Berkas: ${message.attachment.fileName}]`
+        : `[Foto: ${message.attachment.fileName}]`
+      : '');
 
   const handleExternalShare = async () => {
     const shareFiles = await buildShareFiles(message);
@@ -250,10 +259,15 @@ export function ShareMessageModal({
           <div className="flex items-start gap-3 rounded-2xl border border-sky-100 bg-white p-3">
             {message.attachment?.kind === 'image' && (
               <img
-                src={message.attachment.dataUrl}
+                src={message.attachment.downloadUrl || message.attachment.dataUrl}
                 alt={message.attachment.fileName}
                 className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 object-cover"
               />
+            )}
+            {message.attachment?.kind === 'file' && (
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-sky-100 bg-[#E0F2FE] text-[#0088CC]">
+                <FileArchive className="h-5 w-5" aria-hidden="true" />
+              </div>
             )}
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-bold text-[#0099E5]">
@@ -262,6 +276,11 @@ export function ShareMessageModal({
               <p className="mt-0.5 line-clamp-3 text-xs leading-relaxed text-[#0A2540]">
                 {message.text.trim() ? (
                   message.text
+                ) : message.attachment?.kind === 'file' ? (
+                  <span className="inline-flex items-center gap-1 text-[#52667A]">
+                    <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Berkas lampiran ({message.attachment?.fileName})</span>
+                  </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[#52667A]">
                     <Camera className="h-3.5 w-3.5" aria-hidden="true" />

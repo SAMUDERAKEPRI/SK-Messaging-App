@@ -9,6 +9,7 @@ import {
   persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import appletConfig from '../../firebase-applet-config.json' with { type: 'json' };
 
 function cleanEnvValue(value: unknown): string {
@@ -91,6 +92,7 @@ export const isFirebaseConfigured: boolean =
 let firebaseApp: FirebaseApp | null = null;
 let firebaseAuth: Auth | null = null;
 let firestoreDb: Firestore | null = null;
+let firebaseStorage: FirebaseStorage | null = null;
 let googleAuthProvider: GoogleAuthProvider | null = null;
 
 function createFirestoreInstance(appInstance: FirebaseApp, databaseId: string): Firestore {
@@ -126,6 +128,11 @@ if (isFirebaseConfigured) {
   firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   firebaseAuth = getAuth(firebaseApp);
   firestoreDb = createFirestoreInstance(firebaseApp, firebaseConfig.firestoreDatabaseId);
+  try {
+    firebaseStorage = firebaseConfig.storageBucket ? getStorage(firebaseApp) : null;
+  } catch {
+    firebaseStorage = null;
+  }
   googleAuthProvider = new GoogleAuthProvider();
   googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 }
@@ -133,6 +140,7 @@ if (isFirebaseConfigured) {
 export const app: FirebaseApp | null = firebaseApp;
 export const auth: Auth | null = firebaseAuth;
 export const db: Firestore | null = firestoreDb;
+export const storage: FirebaseStorage | null = firebaseStorage;
 export const googleProvider: GoogleAuthProvider | null = googleAuthProvider;
 
 export enum OperationType {

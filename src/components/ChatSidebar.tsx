@@ -9,6 +9,7 @@ import {
   Loader2,
   MessageSquare,
   MessageSquarePlus,
+  Paperclip,
   Phone,
   Search,
   Settings,
@@ -413,7 +414,12 @@ export function ChatSidebar({
                     const isOwnLast = Boolean(
                       lastMessage && lastMessage.senderId === profile.id
                     );
-                    const hasAttachment = Boolean(lastMessage?.attachment?.kind === 'image');
+                    const hasImageAttachment = Boolean(
+                      lastMessage?.attachment?.kind === 'image'
+                    );
+                    const hasFileAttachment = Boolean(
+                      lastMessage?.attachment?.kind === 'file'
+                    );
                     const previewText = thread.isTyping
                       ? thread.type === 'group' && thread.typingUserName
                         ? `${thread.typingUserName} sedang mengetik...`
@@ -472,8 +478,14 @@ export function ChatSidebar({
                                 {!thread.isTyping && isOwnLast && lastMessage && (
                                   <SidebarStatusIcon status={lastMessage.status} />
                                 )}
-                                {!thread.isTyping && hasAttachment && (
+                                {!thread.isTyping && hasImageAttachment && (
                                   <Camera
+                                    className="h-3.5 w-3.5 shrink-0 text-slate-400"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {!thread.isTyping && hasFileAttachment && (
+                                  <Paperclip
                                     className="h-3.5 w-3.5 shrink-0 text-slate-400"
                                     aria-hidden="true"
                                   />

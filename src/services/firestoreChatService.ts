@@ -28,10 +28,16 @@ import type {
   ChatThread,
   ContactEntry,
   MessageAttachment,
+  MessageLinkPreview,
   MessageReactions,
   MessageStatus,
   UserProfile,
 } from '../types/messaging';
+import {
+  normalizeAttachmentMimeType,
+  sanitizeAttachmentFileName,
+} from '../utils/imageAttachment';
+import { isSafeHttpUrl } from '../utils/messageText';
 import {
   formatLastSeenStatus,
   isSamePhoneNumber,
@@ -192,35 +198,100 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
       : 'sent';
 
   const rawAtt = data.attachment;
-  const rawAttUrl =
-    rawAtt && typeof rawAtt === 'object' && typeof rawAtt.dataUrl === 'string'
-      ? rawAtt.dataUrl.replace(/\s+/g, '')
-      : '';
-  const isSafeImageDataUrl =
-    /^data:image\/(jpeg|jpg|pjpeg|png|webp|gif)(?:;charset=[^;,]+)?;base64,[A-Za-z0-9+/=]+$/i.test(
-      rawAttUrl
+  let attachment: MessageAttachment | undefined;
+
+  if (rawAtt && typeof rawAtt === 'object') {
+    const attKind =
+      rawAtt.kind === 'image' ? 'image' : rawAtt.kind === 'file' ? 'file' : null;
+    const rawAttDataUrl =
+      typeof rawAtt.dataUrl === 'string' ? rawAtt.dataUrl.replace(/\s+/g, '') : '';
+    const rawDownloadUrl =
+      typeof rawAtt.downloadUrl === 'string' && rawAtt.downloadUrl.startsWith('https://')
+        ? rawAtt.downloadUrl.trim().slice(0, 1024)
+        : undefined;
+    const rawStoragePath =
+      typeof rawAtt.storagePath === 'string' && rawAtt.storagePath.length <= 256
+        ? rawAtt.storagePath.trim()
+        : undefined;
+    const rawFileName =
+      typeof rawAtt.fileName === 'string' ? rawAtt.fileName : undefined;
+    const normalizedMime = normalizeAttachmentMimeType(
+      typeof rawAtt.mimeType === 'string' ? rawAtt.mimeType : undefined,
+      rawFileName
     );
-  const rawMime =
-    rawAtt && typeof rawAtt === 'object' && typeof rawAtt.mimeType === 'string'
-      ? rawAtt.mimeType.trim().toLowerCase()
-      : 'image/jpeg';
-  const normalizedMime =
-    rawMime === 'image/jpg' || rawMime === 'image/pjpeg' ? 'image/jpeg' : rawMime;
-  const attachment: MessageAttachment | undefined =
-    rawAtt &&
-    typeof rawAtt === 'object' &&
-    rawAtt.kind === 'image' &&
-    isSafeImageDataUrl
-      ? {
+    const safeFileName = sanitizeAttachmentFileName(
+      rawFileName,
+      attKind === 'file' ? 'zip' : 'jpg'
+    );
+
+    if (attKind === 'image') {
+      const isSafeImageDataUrl =
+        /^data:image\/(jpeg|jpg|pjpeg|png|webp|gif)(?:;charset=[^;,]+)?;base64,[A-Za-z0-9+/=]+$/i.test(
+          rawAttDataUrl
+        );
+      if (isSafeImageDataUrl || rawDownloadUrl) {
+        attachment = {
           kind: 'image',
-          dataUrl: rawAttUrl,
+          dataUrl: isSafeImageDataUrl ? rawAttDataUrl : '',
+          ...(rawDownloadUrl ? { downloadUrl: rawDownloadUrl } : {}),
+          ...(rawStoragePath ? { storagePath: rawStoragePath } : {}),
           mimeType: normalizedMime || 'image/jpeg',
-          fileName: typeof rawAtt.fileName === 'string' ? rawAtt.fileName : 'lampiran.jpg',
+          fileName: safeFileName,
           sizeBytes: typeof rawAtt.sizeBytes === 'number' ? rawAtt.sizeBytes : 0,
           width: typeof rawAtt.width === 'number' ? rawAtt.width : undefined,
           height: typeof rawAtt.height === 'number' ? rawAtt.height : undefined,
-        }
-      : undefined;
+        };
+      }
+    } else if (attKind === 'file') {
+      const isSafeFileDataUrl =
+        /^data:(?:application\/(?:zip|x-zip-compressed|x-zip|pdf|msword|vnd\.openxmlformats-officedocument\.[^;,]+|vnd\.ms-excel)|multipart\/x-zip|text\/(?:plain|csv))(?:;charset=[^;,]+)?;base64,[A-Za-z0-9+/=]+$/i.test(
+          rawAttDataUrl
+        );
+      if (isSafeFileDataUrl || rawDownloadUrl) {
+        attachment = {
+          kind: 'file',
+          dataUrl: isSafeFileDataUrl ? rawAttDataUrl : '',
+          ...(rawDownloadUrl ? { downloadUrl: rawDownloadUrl } : {}),
+          ...(rawStoragePath ? { storagePath: rawStoragePath } : {}),
+          mimeType: normalizedMime || 'application/zip',
+          fileName: safeFileName,
+          sizeBytes: typeof rawAtt.sizeBytes === 'number' ? rawAtt.sizeBytes : 0,
+        };
+      }
+    }
+  }
+
+  let linkPreview: MessageLinkPreview | undefined;
+  const rawPreview = data.linkPreview;
+  if (
+    rawPreview &&
+    typeof rawPreview === 'object' &&
+    typeof rawPreview.url === 'string' &&
+    isSafeHttpUrl(rawPreview.url) &&
+    typeof rawPreview.domain === 'string' &&
+    typeof rawPreview.title === 'string' &&
+    rawPreview.title.trim()
+  ) {
+    const safeImg =
+      typeof rawPreview.imageUrl === 'string' && isSafeHttpUrl(rawPreview.imageUrl)
+        ? rawPreview.imageUrl.slice(0, 1024)
+        : undefined;
+    linkPreview = {
+      url: rawPreview.url.slice(0, 1024),
+      domain: rawPreview.domain.slice(0, 255),
+      title: rawPreview.title.trim().slice(0, 240),
+      ...(typeof rawPreview.description === 'string' && rawPreview.description.trim()
+        ? { description: rawPreview.description.trim().slice(0, 400) }
+        : {}),
+      ...(safeImg ? { imageUrl: safeImg } : {}),
+      ...(typeof rawPreview.siteName === 'string' && rawPreview.siteName.trim()
+        ? { siteName: rawPreview.siteName.trim().slice(0, 120) }
+        : {}),
+      ...(rawPreview.status === 'ready' || rawPreview.status === 'fallback'
+        ? { status: rawPreview.status }
+        : {}),
+    };
+  }
 
   const rawReactions = data.reactions;
   let reactions: MessageReactions | undefined;
@@ -249,6 +320,7 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
     status,
     replyToId: typeof data.replyToId === 'string' && data.replyToId ? data.replyToId : undefined,
     attachment,
+    ...(linkPreview ? { linkPreview } : {}),
     reactions,
   };
 }
@@ -597,17 +669,40 @@ export async function sendFirestoreMessage(params: {
     payload.replyToId = message.replyToId;
   }
   if (message.attachment) {
-    const cleanDataUrl = message.attachment.dataUrl.replace(/\s+/g, '');
-    if (cleanDataUrl.length > 650000 || message.attachment.sizeBytes > 600000) {
-      throw new Error(
-        'Ukuran berkas foto melebihi batas kirim server (maksimal 450 KB setelah kompresi).'
-      );
+    const cleanDataUrl = (message.attachment.dataUrl || '').replace(/\s+/g, '');
+    const cleanDownloadUrl =
+      message.attachment.downloadUrl && message.attachment.downloadUrl.startsWith('https://')
+        ? message.attachment.downloadUrl.trim().slice(0, 1024)
+        : undefined;
+
+    if (!cleanDownloadUrl) {
+      if (cleanDataUrl.length > 650000 || message.attachment.sizeBytes > 600000) {
+        throw new Error(
+          'Ukuran berkas melebihi batas kirim langsung (maksimal 450 KB).'
+        );
+      }
+    } else if (message.attachment.sizeBytes > 10 * 1024 * 1024) {
+      throw new Error('Ukuran berkas melebihi batas maksimal 10 MB.');
     }
+
+    const safeFileName = sanitizeAttachmentFileName(
+      message.attachment.fileName,
+      message.attachment.kind === 'file' ? 'zip' : 'jpg'
+    );
+    const safeMime = (
+      normalizeAttachmentMimeType(message.attachment.mimeType, safeFileName) ||
+      (message.attachment.kind === 'file' ? 'application/zip' : 'image/jpeg')
+    ).slice(0, 128);
+
     payload.attachment = {
       kind: message.attachment.kind,
-      dataUrl: cleanDataUrl,
-      mimeType: message.attachment.mimeType.slice(0, 64),
-      fileName: message.attachment.fileName.slice(0, 120),
+      dataUrl: cleanDownloadUrl ? '' : cleanDataUrl,
+      ...(cleanDownloadUrl ? { downloadUrl: cleanDownloadUrl } : {}),
+      ...(message.attachment.storagePath
+        ? { storagePath: message.attachment.storagePath.slice(0, 256) }
+        : {}),
+      mimeType: safeMime,
+      fileName: safeFileName,
       sizeBytes: Math.max(0, Math.round(message.attachment.sizeBytes)),
       ...(typeof message.attachment.width === 'number'
         ? { width: message.attachment.width }
@@ -618,12 +713,34 @@ export async function sendFirestoreMessage(params: {
     };
   }
 
+  if (message.linkPreview && isSafeHttpUrl(message.linkPreview.url)) {
+    payload.linkPreview = {
+      url: message.linkPreview.url.slice(0, 1024),
+      domain: message.linkPreview.domain.slice(0, 255),
+      title: message.linkPreview.title.slice(0, 240),
+      ...(message.linkPreview.description
+        ? { description: message.linkPreview.description.slice(0, 400) }
+        : {}),
+      ...(message.linkPreview.imageUrl && isSafeHttpUrl(message.linkPreview.imageUrl)
+        ? { imageUrl: message.linkPreview.imageUrl.slice(0, 1024) }
+        : {}),
+      ...(message.linkPreview.siteName
+        ? { siteName: message.linkPreview.siteName.slice(0, 120) }
+        : {}),
+      ...(message.linkPreview.status ? { status: message.linkPreview.status } : {}),
+    };
+  }
+
   try {
     const docRef = await addDoc(collection(db, 'chats', chatId, 'messages'), payload);
     const preview = message.attachment
-      ? message.text.trim()
-        ? `Foto · ${message.text.trim()}`
-        : 'Foto'
+      ? message.attachment.kind === 'file'
+        ? message.text.trim()
+          ? `Berkas (${message.attachment.fileName}) · ${message.text.trim()}`
+          : `Berkas · ${message.attachment.fileName}`
+        : message.text.trim()
+          ? `Foto · ${message.text.trim()}`
+          : 'Foto'
       : message.text.trim() || 'Pesan';
 
     await updateDoc(doc(db, 'chats', chatId), {
@@ -636,6 +753,35 @@ export async function sendFirestoreMessage(params: {
     return docRef.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, messagesPath);
+  }
+}
+
+export async function updateFirestoreMessageLinkPreview(
+  chatId: string,
+  messageId: string,
+  linkPreview: MessageLinkPreview
+): Promise<void> {
+  if (!isSafeHttpUrl(linkPreview.url)) return;
+  const { db } = requireFirebaseServices();
+  const path = `chats/${chatId}/messages/${messageId}`;
+  try {
+    await updateDoc(doc(db, 'chats', chatId, 'messages', messageId), {
+      linkPreview: {
+        url: linkPreview.url.slice(0, 1024),
+        domain: linkPreview.domain.slice(0, 255),
+        title: linkPreview.title.slice(0, 240),
+        ...(linkPreview.description
+          ? { description: linkPreview.description.slice(0, 400) }
+          : {}),
+        ...(linkPreview.imageUrl && isSafeHttpUrl(linkPreview.imageUrl)
+          ? { imageUrl: linkPreview.imageUrl.slice(0, 1024) }
+          : {}),
+        ...(linkPreview.siteName ? { siteName: linkPreview.siteName.slice(0, 120) } : {}),
+        ...(linkPreview.status ? { status: linkPreview.status } : {}),
+      },
+    });
+  } catch {
+    // Non-blocking: jangan ganggu alur chat jika update linkPreview tertolak/offline.
   }
 }
 

@@ -7,19 +7,32 @@ import {
   Copy,
   CornerUpLeft,
   Download,
+  ExternalLink,
+  FileArchive,
+  FileText,
+  Globe,
   ImageOff,
   Loader2,
+  RotateCcw,
   Share2,
   SmilePlus,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { getCachedLinkPreview, resolveLinkPreview } from '../services/linkPreviewService';
 import {
   QUICK_REACTION_EMOJIS,
   type ChatMessage,
   type MessageAttachment,
+  type MessageLinkPreview,
   type MessageStatus,
 } from '../types/messaging';
+import {
+  extractFileExtension,
+  formatFileSizeLabel,
+  isZipAttachment,
+} from '../utils/imageAttachment';
+import { extractPrimaryUrlFromText, parseMessageTokens } from '../utils/messageText';
 import { formatChatTimestamp, formatFullDateTime } from '../utils/validation';
 
 interface MessageBubbleProps {
@@ -35,9 +48,13 @@ interface MessageBubbleProps {
   onCopy: (message: ChatMessage) => void;
   onShare: (message: ChatMessage) => void;
   onDelete: (message: ChatMessage) => void;
+  onRetryMessage?: (message: ChatMessage) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onPreviewAttachment?: (attachment: MessageAttachment) => void;
-  onSaveAttachment?: (attachment: MessageAttachment) => Promise<boolean>;
+  onSaveAttachment?: (
+    attachment: MessageAttachment,
+    onProgress?: (percent: number) => void
+  ) => Promise<boolean>;
   onImageLoaded?: () => void;
   now?: number;
 }
@@ -91,20 +108,73 @@ export function MessageBubble({
   onCopy,
   onShare,
   onDelete,
+  onRetryMessage,
   onToggleReaction,
   onPreviewAttachment,
   onSaveAttachment,
   onImageLoaded,
   now,
 }: MessageBubbleProps) {
+  const imageSrc = message.attachment?.downloadUrl || message.attachment?.dataUrl || '';
   const [imageBroken, setImageBroken] = useState(false);
   const [imageReloadKey, setImageReloadKey] = useState(0);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveProgress, setSaveProgress] = useState<number | null>(null);
   const saveResetTimerRef = useRef<number | null>(null);
+
+  const primaryUrl = useMemo(
+    () => message.linkPreview?.url ?? extractPrimaryUrlFromText(message.text),
+    [message.linkPreview?.url, message.text]
+  );
+
+  const [resolvedLinkPreview, setResolvedLinkPreview] =
+    useState<MessageLinkPreview | null>(
+      () => message.linkPreview ?? (primaryUrl ? getCachedLinkPreview(primaryUrl) : null)
+    );
+  const [previewImageBroken, setPreviewImageBroken] = useState(false);
+
+  const messageTokens = useMemo(
+    () => (message.text.trim() ? parseMessageTokens(message.text) : []),
+    [message.text]
+  );
 
   useEffect(() => {
     setImageBroken(false);
-  }, [message.attachment?.dataUrl]);
+  }, [imageSrc]);
+
+  useEffect(() => {
+    setPreviewImageBroken(false);
+    if (message.linkPreview) {
+      setResolvedLinkPreview(message.linkPreview);
+      return;
+    }
+    if (!primaryUrl) {
+      setResolvedLinkPreview(null);
+      return;
+    }
+
+    const cached = getCachedLinkPreview(primaryUrl);
+    if (cached) {
+      setResolvedLinkPreview(cached);
+      if (cached.status === 'ready') {
+        return;
+      }
+    }
+
+    const controller = new AbortController();
+    let active = true;
+
+    void resolveLinkPreview(primaryUrl, { signal: controller.signal }).then((fetched) => {
+      if (active && fetched) {
+        setResolvedLinkPreview(fetched);
+      }
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [message.linkPreview, primaryUrl]);
 
   useEffect(() => {
     return () => {
@@ -121,11 +191,16 @@ export function MessageBubble({
       saveResetTimerRef.current = null;
     }
     setSaveState('saving');
+    setSaveProgress(0);
     try {
-      const ok = await onSaveAttachment(message.attachment);
+      const ok = await onSaveAttachment(message.attachment, (pct) => {
+        setSaveProgress(pct);
+      });
       setSaveState(ok ? 'saved' : 'error');
     } catch {
       setSaveState('error');
+    } finally {
+      setSaveProgress(null);
     }
     saveResetTimerRef.current = window.setTimeout(() => {
       setSaveState('idle');
@@ -142,16 +217,37 @@ export function MessageBubble({
       ? 'Foto lampiran'
       : replyToMessage.attachment?.kind === 'image'
         ? `Foto · ${replyToMessage.text}`
-        : replyToMessage.text
+        : replyToMessage.attachment?.kind === 'file' && !replyToMessage.text.trim()
+          ? `Berkas · ${replyToMessage.attachment.fileName}`
+          : replyToMessage.attachment?.kind === 'file'
+            ? `Berkas (${replyToMessage.attachment.fileName}) · ${replyToMessage.text}`
+            : replyToMessage.text
     : '';
 
   const hasCopyableText = Boolean(message.text.trim() || message.attachment?.fileName);
+  const canDownloadAttachment = Boolean(
+    message.attachment && (message.attachment.downloadUrl || message.attachment.dataUrl)
+  );
+  const needsRetry =
+    isOwn &&
+    Boolean(onRetryMessage) &&
+    (Boolean(message.uploadError) || message.status === 'queued');
+
+  const fileAttachment = message.attachment?.kind === 'file' ? message.attachment : null;
+  const isZipFile = fileAttachment
+    ? isZipAttachment(fileAttachment.mimeType, fileAttachment.fileName)
+    : false;
+  const fileExtBadge = fileAttachment
+    ? (extractFileExtension(fileAttachment.fileName) || (isZipFile ? 'zip' : 'file'))
+        .toUpperCase()
+        .slice(0, 5)
+    : 'FILE';
 
   return (
     <div
       className={`group relative flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
     >
-      {/* Pill reaksi cepat + menu aksi ringkas saat hover/focus/tap (mengambang agar tidak memakan tinggi daftar pesan) */}
+      {/* Pill reaksi cepat + menu aksi ringkas saat hover/focus/tap */}
       <div
         className={`absolute bottom-full z-20 mb-1 flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 shadow-lg transition-all duration-150 ${
           isOwn ? 'right-0' : 'left-0'
@@ -203,7 +299,7 @@ export function MessageBubble({
             <span className="hidden sm:inline">Balas</span>
           </button>
 
-          {message.attachment && onSaveAttachment && (
+          {canDownloadAttachment && onSaveAttachment && message.attachment && (
             <button
               type="button"
               onClick={(e) => {
@@ -270,27 +366,27 @@ export function MessageBubble({
       </div>
 
       <div
-        className={`flex max-w-[88%] items-end gap-1.5 sm:max-w-[72%] ${
+        className={`flex min-w-0 max-w-[88%] items-end gap-1.5 sm:max-w-[72%] ${
           isOwn ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
         <div
           onClick={() => onToggleMenu(message.id)}
-          className={`rounded-2xl px-3.5 py-2.5 transition-colors ${
+          className={`min-w-0 max-w-full overflow-hidden rounded-2xl px-3.5 py-2.5 transition-colors ${
             isOwn
               ? 'rounded-br-sm bg-gradient-to-br from-[#00B8F5] to-[#0095D9] text-white shadow-sm'
               : 'rounded-bl-sm border border-sky-100 bg-white text-[#0A2540] shadow-2xs'
           }`}
         >
           {!isOwn && isGroup && (
-            <p className="mb-0.5 text-xs font-bold text-[#0099E5]">
+            <p className="mb-0.5 truncate text-xs font-bold text-[#0099E5]">
               {message.senderName}
             </p>
           )}
 
           {replyToMessage && (
             <div
-              className={`mb-1.5 rounded-xl px-2.5 py-1.5 text-xs ${
+              className={`mb-1.5 min-w-0 rounded-xl px-2.5 py-1.5 text-xs ${
                 isOwn
                   ? 'bg-white/20 text-white'
                   : 'bg-[#F4FAFF] text-[#0A2540]'
@@ -304,6 +400,9 @@ export function MessageBubble({
                 {replyToMessage.attachment?.kind === 'image' && (
                   <Camera className="h-3 w-3 shrink-0" aria-hidden="true" />
                 )}
+                {replyToMessage.attachment?.kind === 'file' && (
+                  <FileArchive className="h-3 w-3 shrink-0" aria-hidden="true" />
+                )}
                 <span className="truncate">{replyPreviewText}</span>
               </p>
             </div>
@@ -311,7 +410,7 @@ export function MessageBubble({
 
           {message.attachment?.kind === 'image' && (
             <div className={message.text.trim() ? 'mb-1.5' : 'mb-1'}>
-              {!imageBroken ? (
+              {!imageBroken && imageSrc ? (
                 <div className="relative inline-block max-w-full overflow-hidden rounded-xl bg-slate-900/5 ring-1 ring-black/10">
                   <button
                     type="button"
@@ -326,7 +425,7 @@ export function MessageBubble({
                   >
                     <img
                       key={imageReloadKey}
-                      src={message.attachment.dataUrl}
+                      src={imageSrc}
                       alt={message.text.trim() || message.attachment.fileName}
                       decoding="async"
                       referrerPolicy="no-referrer"
@@ -397,10 +496,222 @@ export function MessageBubble({
             </div>
           )}
 
-          <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-0.5">
-            {message.text.trim() ? (
-              <p className="whitespace-pre-wrap break-words text-[14.5px] leading-snug">
-                {message.text}
+          {fileAttachment && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`mb-1.5 w-full min-w-[210px] max-w-[280px] rounded-xl p-2.5 ${
+                isOwn
+                  ? 'border border-white/25 bg-white/15 text-white'
+                  : 'border border-sky-200/80 bg-[#F4FAFF] text-[#0A2540]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl ${
+                    isOwn
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#E0F2FE] text-[#0088CC]'
+                  }`}
+                >
+                  {isZipFile ? (
+                    <FileArchive className="h-5 w-5" aria-hidden="true" />
+                  ) : (
+                    <FileText className="h-5 w-5" aria-hidden="true" />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold">
+                    {fileAttachment.fileName}
+                  </p>
+                  <p
+                    className={`mt-0.5 text-[11px] font-medium tabular-nums ${
+                      isOwn ? 'text-sky-100' : 'text-[#52667A]'
+                    }`}
+                  >
+                    {fileExtBadge} · {formatFileSizeLabel(fileAttachment.sizeBytes)}
+                  </p>
+                </div>
+
+                {canDownloadAttachment && onSaveAttachment && (
+                  <button
+                    type="button"
+                    disabled={saveState === 'saving'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleTriggerSaveAttachment();
+                    }}
+                    aria-label={`Unduh berkas ${fileAttachment.fileName}`}
+                    title="Unduh & simpan berkas"
+                    className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
+                      saveState === 'saved'
+                        ? 'bg-emerald-600 text-white'
+                        : saveState === 'error'
+                          ? 'bg-rose-600 text-white'
+                          : isOwn
+                            ? 'bg-white text-[#0A2540] hover:bg-sky-50'
+                            : 'bg-[#0099E5] text-white hover:bg-[#0082C8]'
+                    }`}
+                  >
+                    {saveState === 'saving' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : saveState === 'saved' ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : saveState === 'error' ? (
+                      <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {saveState === 'saving'
+                        ? saveProgress !== null && saveProgress > 0
+                          ? `${saveProgress}%`
+                          : 'Unduh...'
+                        : saveState === 'saved'
+                          ? 'Tersimpan'
+                          : saveState === 'error'
+                            ? 'Gagal'
+                            : 'Unduh'}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {typeof message.uploadProgress === 'number' &&
+                message.status === 'sending' && (
+                  <div className="mt-2">
+                    <div className="mb-1 flex items-center justify-between text-[10px] font-medium tabular-nums">
+                      <span>Mengunggah berkas...</span>
+                      <span>{message.uploadProgress}%</span>
+                    </div>
+                    <div
+                      className={`h-1.5 w-full overflow-hidden rounded-full ${
+                        isOwn ? 'bg-white/25' : 'bg-sky-100'
+                      }`}
+                    >
+                      <div
+                        className={`h-full rounded-full transition-all duration-200 ${
+                          isOwn ? 'bg-white' : 'bg-[#0099E5]'
+                        }`}
+                        style={{ width: `${Math.max(4, message.uploadProgress)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+            </div>
+          )}
+
+          {resolvedLinkPreview && (
+            <a
+              href={resolvedLinkPreview.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className={`mb-2 block max-w-full overflow-hidden rounded-xl border transition-colors ${
+                isOwn
+                  ? 'border-white/25 bg-white/15 text-white hover:bg-white/20'
+                  : 'border-sky-200/80 bg-[#F4FAFF] text-[#0A2540] hover:bg-[#E8F5FE]'
+              }`}
+            >
+              {resolvedLinkPreview.imageUrl && !previewImageBroken && (
+                <div className="h-32 w-full overflow-hidden bg-slate-900/10">
+                  <img
+                    src={resolvedLinkPreview.imageUrl}
+                    alt={resolvedLinkPreview.title}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setPreviewImageBroken(true)}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              )}
+
+              <div className="min-w-0 px-2.5 py-2">
+                <div
+                  className={`flex items-center justify-between gap-2 text-[10.5px] font-semibold ${
+                    isOwn ? 'text-sky-100' : 'text-[#0088CC]'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-1 truncate">
+                    <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {resolvedLinkPreview.siteName || resolvedLinkPreview.domain}
+                    </span>
+                  </span>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </div>
+
+                <p className="mt-0.5 line-clamp-2 text-xs font-bold leading-snug break-words">
+                  {resolvedLinkPreview.title}
+                </p>
+
+                {resolvedLinkPreview.description && (
+                  <p
+                    className={`mt-0.5 line-clamp-2 text-[11px] leading-snug break-words ${
+                      isOwn ? 'text-sky-100/90' : 'text-[#52667A]'
+                    }`}
+                  >
+                    {resolvedLinkPreview.description}
+                  </p>
+                )}
+              </div>
+            </a>
+          )}
+
+          {needsRetry && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`mb-1.5 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] ${
+                isOwn
+                  ? 'bg-rose-950/35 text-amber-100'
+                  : 'bg-rose-50 text-rose-700'
+              }`}
+            >
+              <span className="min-w-0 flex-1 truncate">
+                {message.uploadError || 'Tertunda. Siap dikirim ulang.'}
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRetryMessage?.(message);
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#0A2540] shadow-2xs hover:bg-sky-50"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Kirim Ulang</span>
+              </button>
+            </div>
+          )}
+
+          <div className="flex min-w-0 max-w-full flex-wrap items-end justify-between gap-x-3 gap-y-0.5">
+            {messageTokens.length > 0 ? (
+              <p className="min-w-0 max-w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[14.5px] leading-snug">
+                {messageTokens.map((token, idx) => {
+                  if (token.type === 'bold') {
+                    return (
+                      <strong key={idx} className="font-bold">
+                        {token.value}
+                      </strong>
+                    );
+                  }
+                  if (token.type === 'link') {
+                    return (
+                      <a
+                        key={idx}
+                        href={token.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-medium underline decoration-current/75 underline-offset-2 break-all [overflow-wrap:anywhere]"
+                      >
+                        {token.value}
+                      </a>
+                    );
+                  }
+                  return <Fragment key={idx}>{token.value}</Fragment>;
+                })}
               </p>
             ) : (
               <span />

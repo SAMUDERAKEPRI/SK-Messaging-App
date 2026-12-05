@@ -6,6 +6,7 @@ import type {
   ChatThread,
   ContactEntry,
   MessageAttachment,
+  MessageLinkPreview,
   MessageReactions,
   NetworkState,
   PersistedMessagingState,
@@ -13,6 +14,8 @@ import type {
   UserAppPreferences,
   UserProfile,
 } from '../types/messaging';
+import { sanitizeAttachmentFileName } from '../utils/imageAttachment';
+import { isSafeHttpUrl } from '../utils/messageText';
 import { sanitizeContactSubtitle } from '../utils/validation';
 
 export const DEFAULT_USER_PREFERENCES: UserAppPreferences = {
@@ -102,16 +105,83 @@ function sanitizeProfile(raw: unknown): UserProfile | null {
 
 function sanitizeAttachment(raw: unknown): MessageAttachment | undefined {
   if (!isRecord(raw)) return undefined;
-  if (raw.kind !== 'image' || typeof raw.dataUrl !== 'string') return undefined;
-  if (!raw.dataUrl.startsWith('data:image/')) return undefined;
+  const kind = raw.kind === 'image' ? 'image' : raw.kind === 'file' ? 'file' : null;
+  if (!kind) return undefined;
+
+  const dataUrl = typeof raw.dataUrl === 'string' ? raw.dataUrl : '';
+  const downloadUrl =
+    typeof raw.downloadUrl === 'string' && raw.downloadUrl.startsWith('https://')
+      ? raw.downloadUrl
+      : undefined;
+  const storagePath =
+    typeof raw.storagePath === 'string' && raw.storagePath.length <= 256
+      ? raw.storagePath
+      : undefined;
+
+  if (kind === 'image') {
+    const validImgSource = dataUrl.startsWith('data:image/') || Boolean(downloadUrl);
+    if (!validImgSource) return undefined;
+  } else {
+    const validFileSource =
+      dataUrl.startsWith('data:application/') ||
+      dataUrl.startsWith('data:text/') ||
+      Boolean(downloadUrl) ||
+      dataUrl === '';
+    if (!validFileSource) return undefined;
+  }
+
+  const mimeType =
+    typeof raw.mimeType === 'string' && raw.mimeType
+      ? raw.mimeType.slice(0, 128)
+      : kind === 'image'
+        ? 'image/jpeg'
+        : 'application/zip';
+
   return {
-    kind: 'image',
-    dataUrl: raw.dataUrl,
-    mimeType: typeof raw.mimeType === 'string' ? raw.mimeType : 'image/jpeg',
-    fileName: typeof raw.fileName === 'string' ? raw.fileName.slice(0, 120) : 'lampiran.jpg',
+    kind,
+    dataUrl,
+    ...(downloadUrl ? { downloadUrl } : {}),
+    ...(storagePath ? { storagePath } : {}),
+    mimeType,
+    fileName: sanitizeAttachmentFileName(
+      typeof raw.fileName === 'string' ? raw.fileName : undefined,
+      kind === 'image' ? 'jpg' : 'zip'
+    ),
     sizeBytes: typeof raw.sizeBytes === 'number' ? Math.max(0, raw.sizeBytes) : 0,
     width: typeof raw.width === 'number' ? raw.width : undefined,
     height: typeof raw.height === 'number' ? raw.height : undefined,
+  };
+}
+
+function sanitizeLinkPreview(raw: unknown): MessageLinkPreview | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (
+    typeof raw.url !== 'string' ||
+    !isSafeHttpUrl(raw.url) ||
+    typeof raw.domain !== 'string' ||
+    typeof raw.title !== 'string' ||
+    !raw.title.trim()
+  ) {
+    return undefined;
+  }
+  const imageUrl =
+    typeof raw.imageUrl === 'string' && isSafeHttpUrl(raw.imageUrl)
+      ? raw.imageUrl.slice(0, 1024)
+      : undefined;
+  return {
+    url: raw.url.slice(0, 1024),
+    domain: raw.domain.slice(0, 255),
+    title: raw.title.trim().slice(0, 240),
+    description:
+      typeof raw.description === 'string' && raw.description.trim()
+        ? raw.description.trim().slice(0, 400)
+        : undefined,
+    ...(imageUrl ? { imageUrl } : {}),
+    siteName:
+      typeof raw.siteName === 'string' && raw.siteName.trim()
+        ? raw.siteName.trim().slice(0, 120)
+        : undefined,
+    status: raw.status === 'ready' || raw.status === 'fallback' ? raw.status : undefined,
   };
 }
 
@@ -259,6 +329,7 @@ function sanitizeMessages(
       status: normalizedStatus,
       replyToId: typeof item.replyToId === 'string' ? item.replyToId : undefined,
       attachment: sanitizeAttachment(item.attachment),
+      linkPreview: sanitizeLinkPreview(item.linkPreview),
       reactions: sanitizeReactions(item.reactions),
     });
   }

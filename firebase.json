@@ -4,6 +4,9 @@
     "indexes": "firestore.indexes.json",
     "database": "ai-studio-remixsk-de5d571e-1996-4bb6-975d-6236693b371c"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "hosting": [
     {
       "target": "app",

@@ -12,12 +12,76 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
   'image/heif',
 ] as const;
 
+export const ALLOWED_DOCUMENT_EXTENSIONS = [
+  'zip',
+  'pdf',
+  'txt',
+  'csv',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+] as const;
+
+export const ALLOWED_ZIP_MIME_TYPES = [
+  'application/zip',
+  'application/x-zip-compressed',
+  'application/x-zip',
+  'multipart/x-zip',
+] as const;
+
+export const ALLOWED_DOCUMENT_MIME_TYPES = [
+  ...ALLOWED_ZIP_MIME_TYPES,
+  'application/pdf',
+  'text/plain',
+  'text/csv',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+] as const;
+
 export const MAX_RAW_IMAGE_BYTES = 12 * 1024 * 1024; // 12 MB sebelum kompresi
 export const MAX_COMPRESSED_ATTACHMENT_BYTES = 450 * 1024; // Batas biner aman agar DataURL Base64 <= 620 KB
+export const MAX_INLINE_FILE_BYTES = 450 * 1024; // Berkas non-gambar <= 450 KB dikirim langsung via Firestore DataURL
+export const MAX_CLOUD_FILE_BYTES = 10 * 1024 * 1024; // Berkas .zip & dokumen besar hingga 10 MB via Cloud Storage
 export const MAX_ATTACHMENT_DATA_URL_LENGTH = 620_000; // Di bawah batas 650.000 karakter di firestore.rules
 export const MAX_IMAGE_DIMENSION = 1280;
 
 const ALLOWED_IMAGE_EXTENSIONS = /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i;
+
+const DOCUMENT_MIME_BY_EXTENSION: Record<string, string> = {
+  zip: 'application/zip',
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+
+const MIME_TO_EXTENSION: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/pjpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'application/zip': 'zip',
+  'application/x-zip-compressed': 'zip',
+  'application/x-zip': 'zip',
+  'multipart/x-zip': 'zip',
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+};
 
 export function normalizeImageMimeType(mimeType?: string): string {
   const clean = (mimeType || '').split(';')[0].trim().toLowerCase();
@@ -25,6 +89,71 @@ export function normalizeImageMimeType(mimeType?: string): string {
     return 'image/jpeg';
   }
   return clean;
+}
+
+export function extractFileExtension(fileName?: string): string {
+  if (!fileName) return '';
+  const baseName = fileName.split(/[\\/]/).pop()?.trim() || '';
+  const dotIdx = baseName.lastIndexOf('.');
+  if (dotIdx <= 0 || dotIdx === baseName.length - 1) return '';
+  return baseName.slice(dotIdx + 1).toLowerCase();
+}
+
+export function normalizeAttachmentMimeType(
+  mimeType?: string,
+  fileName?: string
+): string {
+  const clean = normalizeImageMimeType(mimeType);
+  if ((ALLOWED_ZIP_MIME_TYPES as readonly string[]).includes(clean)) {
+    return 'application/zip';
+  }
+  const ext = extractFileExtension(fileName);
+  if ((!clean || clean === 'application/octet-stream') && ext && DOCUMENT_MIME_BY_EXTENSION[ext]) {
+    return DOCUMENT_MIME_BY_EXTENSION[ext];
+  }
+  return clean;
+}
+
+export function isZipAttachment(mimeType?: string, fileName?: string): boolean {
+  const norm = normalizeAttachmentMimeType(mimeType, fileName);
+  return norm === 'application/zip' || extractFileExtension(fileName) === 'zip';
+}
+
+/**
+ * Membersihkan nama berkas dari segmen path traversal (../, /, \), karakter kontrol,
+ * dan karakter ilegal sistem berkas sebelum disimpan/ditampilkan.
+ */
+export function sanitizeAttachmentFileName(
+  fileName?: string,
+  fallbackExtension = 'bin'
+): string {
+  const rawSegment = (fileName || '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .split(/[\\/]/)
+    .pop()
+    ?.trim() || '';
+
+  const withoutTraversal = rawSegment
+    .replace(/\.\.+/g, '.')
+    .replace(/^\.+/, '')
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .replace(/\s+/g, '_');
+
+  if (!withoutTraversal) {
+    return `smessaging_${Date.now()}.${fallbackExtension}`;
+  }
+
+  if (withoutTraversal.length <= 120) {
+    return withoutTraversal;
+  }
+
+  const ext = extractFileExtension(withoutTraversal);
+  if (ext && ext.length <= 8) {
+    const stemMax = Math.max(12, 120 - ext.length - 1);
+    const stem = withoutTraversal.slice(0, withoutTraversal.length - ext.length - 1);
+    return `${stem.slice(0, stemMax)}.${ext}`;
+  }
+  return withoutTraversal.slice(0, 120);
 }
 
 export function estimateDataUrlBytes(dataUrl: string): number {
@@ -87,6 +216,96 @@ export function validateAttachmentFileMeta(
   return { valid: true };
 }
 
+export interface AttachmentValidationResult {
+  valid: boolean;
+  kind?: 'image' | 'file';
+  normalizedMime?: string;
+  safeFileName?: string;
+  requiresCloudUpload?: boolean;
+  error?: string;
+}
+
+/**
+ * Validasi menyeluruh untuk lampiran pesan: gambar (JPG/PNG/WebP/GIF)
+ * maupun arsip/dokumen (.zip, .pdf, .doc/.docx, .xls/.xlsx, .txt, .csv).
+ */
+export function validateMessageAttachmentMeta(
+  mimeType: string,
+  sizeBytes: number,
+  fileName?: string
+): AttachmentValidationResult {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+    return {
+      valid: false,
+      error: 'Berkas kosong atau rusak tidak dapat dikirim.',
+    };
+  }
+
+  const ext = extractFileExtension(fileName);
+  const normalizedImageMime = normalizeImageMimeType(mimeType);
+  const looksLikeImage =
+    normalizedImageMime.startsWith('image/') ||
+    Boolean(fileName && ALLOWED_IMAGE_EXTENSIONS.test(fileName.trim()));
+
+  if (looksLikeImage) {
+    const imageCheck = validateAttachmentFileMeta(mimeType, sizeBytes, fileName);
+    if (!imageCheck.valid) {
+      return { valid: false, error: imageCheck.error };
+    }
+    return {
+      valid: true,
+      kind: 'image',
+      normalizedMime: normalizedImageMime || 'image/jpeg',
+      safeFileName: sanitizeAttachmentFileName(fileName, 'jpg'),
+      requiresCloudUpload: false,
+    };
+  }
+
+  const normalizedDocMime = normalizeAttachmentMimeType(mimeType, fileName);
+  const isAllowedDocExt =
+    ext.length > 0 &&
+    (ALLOWED_DOCUMENT_EXTENSIONS as readonly string[]).includes(ext);
+  const isAllowedDocMime = (ALLOWED_DOCUMENT_MIME_TYPES as readonly string[]).includes(
+    normalizedDocMime
+  );
+
+  if (!isAllowedDocExt && !isAllowedDocMime) {
+    return {
+      valid: false,
+      error:
+        'Format berkas tidak didukung. Gunakan gambar (JPG/PNG/WebP/GIF), arsip ZIP (.zip), PDF, atau dokumen Office/teks.',
+    };
+  }
+
+  // Jika ekstensi ada namun bukan daftar yang diizinkan (misal malware.exe ber-MIME palsu), tolak tegas.
+  if (ext && !isAllowedDocExt) {
+    return {
+      valid: false,
+      error:
+        'Ekstensi berkas ini tidak diizinkan demi keamanan. Gunakan gambar, .zip, .pdf, atau dokumen Office.',
+    };
+  }
+
+  if (sizeBytes > MAX_CLOUD_FILE_BYTES) {
+    return {
+      valid: false,
+      error: 'Ukuran berkas melebihi batas maksimal 10 MB.',
+    };
+  }
+
+  const resolvedExt = ext || MIME_TO_EXTENSION[normalizedDocMime] || 'zip';
+  const resolvedMime =
+    normalizedDocMime || DOCUMENT_MIME_BY_EXTENSION[resolvedExt] || 'application/zip';
+
+  return {
+    valid: true,
+    kind: 'file',
+    normalizedMime: resolvedMime,
+    safeFileName: sanitizeAttachmentFileName(fileName, resolvedExt),
+    requiresCloudUpload: sizeBytes > MAX_INLINE_FILE_BYTES,
+  };
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -94,10 +313,10 @@ function readFileAsDataUrl(file: File): Promise<string> {
       if (typeof reader.result === 'string' && reader.result.length > 0) {
         resolve(reader.result);
       } else {
-        reject(new Error('Gagal membaca berkas gambar.'));
+        reject(new Error('Gagal membaca berkas lampiran.'));
       }
     };
-    reader.onerror = () => reject(new Error('Berkas gambar tidak dapat dibaca.'));
+    reader.onerror = () => reject(new Error('Berkas lampiran tidak dapat dibaca.'));
     reader.readAsDataURL(file);
   });
 }
@@ -156,7 +375,7 @@ export async function prepareImageAttachment(
     throw new Error(metaCheck.error ?? 'Berkas gambar tidak valid.');
   }
 
-  const safeName = (file.name || 'lampiran.jpg').trim().slice(0, 120);
+  const safeName = sanitizeAttachmentFileName(file.name || 'lampiran.jpg', 'jpg');
   const normalizedInputMime = normalizeImageMimeType(file.type);
   const maxBytes = options?.dataSaverMode ? 220 * 1024 : MAX_COMPRESSED_ATTACHMENT_BYTES;
   const maxDataUrlLen = options?.dataSaverMode ? 310_000 : MAX_ATTACHMENT_DATA_URL_LENGTH;
@@ -237,23 +456,76 @@ export async function prepareImageAttachment(
   );
 }
 
-const MIME_TO_EXTENSION: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/jpg': 'jpg',
-  'image/pjpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-  'video/mp4': 'mp4',
-  'video/webm': 'webm',
-  'application/pdf': 'pdf',
-};
+export interface PreparedMessageAttachmentResult {
+  attachment: MessageAttachment;
+  pendingFile?: File;
+}
+
+/**
+ * Menyiapkan lampiran gambar maupun berkas arsip/dokumen (.zip, .pdf, dll.).
+ * - Berkas <= 450 KB dikemas sebagai DataURL siap kirim via Firestore.
+ * - Berkas > 450 KB (hingga 10 MB) dikembalikan bersama `pendingFile` untuk diunggah ke Cloud Storage saat dikirim.
+ */
+export async function prepareMessageAttachment(
+  file: File,
+  options?: { dataSaverMode?: boolean }
+): Promise<PreparedMessageAttachmentResult> {
+  const check = validateMessageAttachmentMeta(file.type, file.size, file.name);
+  if (!check.valid || !check.kind) {
+    throw new Error(check.error ?? 'Berkas lampiran tidak valid.');
+  }
+
+  if (check.kind === 'image') {
+    const imageAtt = await prepareImageAttachment(file, options);
+    return { attachment: imageAtt };
+  }
+
+  const safeName = check.safeFileName || sanitizeAttachmentFileName(file.name, 'zip');
+  const safeMime = check.normalizedMime || 'application/zip';
+
+  if (!check.requiresCloudUpload && file.size <= MAX_INLINE_FILE_BYTES) {
+    const rawDataUrl = await readFileAsDataUrl(file);
+    const commaIdx = rawDataUrl.indexOf(',');
+    if (commaIdx === -1) {
+      throw new Error('Gagal mengemas isi berkas.');
+    }
+    const base64Payload = rawDataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+    const normalizedDataUrl = `data:${safeMime};base64,${base64Payload}`;
+    if (normalizedDataUrl.length <= MAX_ATTACHMENT_DATA_URL_LENGTH) {
+      return {
+        attachment: {
+          kind: 'file',
+          dataUrl: normalizedDataUrl,
+          mimeType: safeMime,
+          fileName: safeName,
+          sizeBytes: file.size,
+        },
+      };
+    }
+  }
+
+  return {
+    attachment: {
+      kind: 'file',
+      dataUrl: '',
+      mimeType: safeMime,
+      fileName: safeName,
+      sizeBytes: file.size,
+    },
+    pendingFile: file,
+  };
+}
 
 export function resolveDownloadFileName(fileName?: string, mimeType?: string): string {
-  const cleanMime = normalizeImageMimeType(mimeType);
+  const cleanMime = normalizeAttachmentMimeType(mimeType, fileName);
   const expectedExt = MIME_TO_EXTENSION[cleanMime] || 'jpg';
-  const rawBase = (fileName || '')
-    .trim()
+  const baseSegment = (fileName || '')
+    .split(/[\\/]/)
+    .pop()
+    ?.trim() || '';
+  const rawBase = baseSegment
+    .replace(/\.\.+/g, '.')
+    .replace(/^\.+/, '')
     .replace(/[\\/:*?"<>|]+/g, '_')
     .replace(/\s+/g, '_');
 
@@ -281,7 +553,7 @@ export function decodeDataUrlToBinary(dataUrl: string): {
   const rawData = dataUrl.slice(commaIdx + 1);
   const metaParts = meta.split(';').map((p) => p.trim());
   const rawMime = metaParts[0] && metaParts[0].includes('/') ? metaParts[0] : 'image/jpeg';
-  const mimeType = normalizeImageMimeType(rawMime) || 'image/jpeg';
+  const mimeType = normalizeAttachmentMimeType(rawMime) || 'image/jpeg';
   const isBase64 = metaParts.some((p) => p.toLowerCase() === 'base64');
 
   if (isBase64) {
@@ -319,6 +591,42 @@ function blobToBase64String(blob: Blob): Promise<string> {
   });
 }
 
+async function readResponseBlobWithProgress(
+  response: Response,
+  fallbackMime: string,
+  onProgress?: (percent: number) => void
+): Promise<Blob> {
+  const totalHeader = Number.parseInt(response.headers.get('content-length') || '0', 10);
+  const body = response.body;
+  if (!body || typeof body.getReader !== 'function' || !Number.isFinite(totalHeader) || totalHeader <= 0) {
+    const blob = await response.blob();
+    onProgress?.(100);
+    return blob;
+  }
+
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      loaded += value.byteLength;
+      const pct = Math.min(99, Math.max(1, Math.round((loaded / totalHeader) * 100)));
+      onProgress?.(pct);
+    }
+  }
+  onProgress?.(100);
+  const contentType = response.headers.get('content-type') || fallbackMime;
+  const blobParts: BlobPart[] = chunks.map((chunk) => {
+    const copy = new ArrayBuffer(chunk.byteLength);
+    new Uint8Array(copy).set(chunk);
+    return copy;
+  });
+  return new Blob(blobParts, { type: contentType });
+}
+
 export interface SaveAttachmentResult {
   ok: boolean;
   fileName: string;
@@ -327,13 +635,17 @@ export interface SaveAttachmentResult {
 }
 
 /**
- * Mengunduh / menyimpan foto atau berkas lampiran ke penyimpanan perangkat pengguna.
+ * Mengunduh / menyimpan foto atau berkas lampiran (.zip, dokumen) ke penyimpanan perangkat pengguna.
  */
 export async function saveAttachmentToDevice(
-  attachment: Pick<MessageAttachment, 'dataUrl' | 'fileName' | 'mimeType'>
+  attachment: Pick<MessageAttachment, 'dataUrl' | 'downloadUrl' | 'fileName' | 'mimeType'> & {
+    kind?: MessageAttachment['kind'];
+  },
+  options?: { onProgress?: (percent: number) => void }
 ): Promise<SaveAttachmentResult> {
   const resolvedName = resolveDownloadFileName(attachment.fileName, attachment.mimeType);
-  if (!attachment.dataUrl) {
+  const source = (attachment.downloadUrl || attachment.dataUrl || '').trim();
+  if (!source) {
     return {
       ok: false,
       fileName: resolvedName,
@@ -344,25 +656,32 @@ export async function saveAttachmentToDevice(
 
   try {
     let blob: Blob;
-    let resolvedMime = attachment.mimeType || 'image/jpeg';
+    let resolvedMime =
+      normalizeAttachmentMimeType(attachment.mimeType, attachment.fileName) ||
+      (attachment.kind === 'file' ? 'application/zip' : 'image/jpeg');
     let base64Payload: string | null = null;
 
-    if (attachment.dataUrl.startsWith('data:')) {
-      const decoded = decodeDataUrlToBinary(attachment.dataUrl);
-      resolvedMime = decoded.mimeType || resolvedMime;
+    if (source.startsWith('data:')) {
+      options?.onProgress?.(35);
+      const decoded = decodeDataUrlToBinary(source);
+      resolvedMime =
+        normalizeAttachmentMimeType(decoded.mimeType, attachment.fileName) || resolvedMime;
       base64Payload = decoded.base64;
       const buffer = new ArrayBuffer(decoded.bytes.byteLength);
       new Uint8Array(buffer).set(decoded.bytes);
       blob = new Blob([buffer], { type: resolvedMime });
-    } else {
-      const response = await fetch(attachment.dataUrl);
+      options?.onProgress?.(100);
+    } else if (source.startsWith('https://')) {
+      const response = await fetch(source);
       if (!response.ok) {
-        throw new Error('Gagal mengunduh media dari sumber.');
+        throw new Error('Gagal mengunduh berkas dari server.');
       }
-      blob = await response.blob();
-      if (blob.type) {
-        resolvedMime = blob.type;
+      blob = await readResponseBlobWithProgress(response, resolvedMime, options?.onProgress);
+      if (blob.type && blob.type !== 'application/octet-stream') {
+        resolvedMime = normalizeAttachmentMimeType(blob.type, attachment.fileName) || resolvedMime;
       }
+    } else {
+      throw new Error('Sumber unduhan berkas tidak valid.');
     }
 
     const finalFileName = resolveDownloadFileName(attachment.fileName, resolvedMime);

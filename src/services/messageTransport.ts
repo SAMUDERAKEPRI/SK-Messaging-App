@@ -171,7 +171,9 @@ export class LocalSimulatedTransport implements MessageTransport {
     ];
     const rawText =
       originalMessage.attachment && !originalMessage.text.trim()
-        ? 'Foto lampiran sudah kami terima dengan jelas. Terima kasih!'
+        ? originalMessage.attachment.kind === 'file'
+          ? 'Berkas lampiran sudah kami terima dengan baik. Terima kasih!'
+          : 'Foto lampiran sudah kami terima dengan jelas. Terima kasih!'
         : pool[this.replyCounter % pool.length];
     this.replyCounter += 1;
 

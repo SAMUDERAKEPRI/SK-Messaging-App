@@ -2,6 +2,8 @@ import {
   AlertCircle,
   Camera,
   CornerUpLeft,
+  FileArchive,
+  FileText,
   Loader2,
   Paperclip,
   SendHorizontal,
@@ -12,8 +14,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage, MessageAttachment, NetworkState } from '../types/messaging';
 import {
   formatFileSizeLabel,
-  prepareImageAttachment,
+  isZipAttachment,
+  prepareMessageAttachment,
 } from '../utils/imageAttachment';
+import {
+  normalizePastedOrDraftText,
+  sanitizeOutgoingMessageText,
+} from '../utils/messageText';
 
 interface MessageComposerProps {
   threadId: string;
@@ -22,7 +29,7 @@ interface MessageComposerProps {
   dataSaverMode?: boolean;
   replyTo: ChatMessage | null;
   onCancelReply: () => void;
-  onSend: (text: string, attachment?: MessageAttachment) => void;
+  onSend: (text: string, attachment?: MessageAttachment, pendingFile?: File) => void;
 }
 
 export function MessageComposer({
@@ -38,19 +45,25 @@ export function MessageComposer({
   const [pendingAttachment, setPendingAttachment] = useState<MessageAttachment | null>(
     null
   );
-  const [isProcessingImage, setIsProcessingImage] = useState<boolean>(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [isProcessingAttachment, setIsProcessingAttachment] = useState<boolean>(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setDraft('');
     setPendingAttachment(null);
+    setPendingFile(null);
     setAttachmentError(null);
-    setIsProcessingImage(false);
+    setIsProcessingAttachment(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+    if (photoInputRef.current) {
+      photoInputRef.current.value = '';
     }
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -68,49 +81,94 @@ export function MessageComposer({
     el.style.height = `${Math.max(44, Math.min(el.scrollHeight, 128))}px`;
   };
 
+  const processSelectedFile = async (file: File) => {
+    setAttachmentError(null);
+    setIsProcessingAttachment(true);
+    try {
+      const prepared = await prepareMessageAttachment(file, { dataSaverMode });
+      setPendingAttachment(prepared.attachment);
+      setPendingFile(prepared.pendingFile ?? null);
+      textareaRef.current?.focus();
+    } catch (err) {
+      setPendingAttachment(null);
+      setPendingFile(null);
+      setAttachmentError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memproses lampiran. Silakan coba berkas lain.'
+      );
+    } finally {
+      setIsProcessingAttachment(false);
+    }
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-
-    setAttachmentError(null);
-    setIsProcessingImage(true);
-    try {
-      const prepared = await prepareImageAttachment(file, { dataSaverMode });
-      setPendingAttachment(prepared);
-      textareaRef.current?.focus();
-    } catch (err) {
-      setPendingAttachment(null);
-      setAttachmentError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memproses lampiran gambar. Silakan coba gambar lain.'
-      );
-    } finally {
-      setIsProcessingImage(false);
-    }
+    await processSelectedFile(file);
   };
 
   const handleClearAttachment = () => {
     setPendingAttachment(null);
+    setPendingFile(null);
     setAttachmentError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+    if (photoInputRef.current) {
+      photoInputRef.current.value = '';
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const clipboard = e.clipboardData;
+    if (!clipboard) return;
+
+    const rawPlain = clipboard.getData('text/plain');
+    if (rawPlain) {
+      e.preventDefault();
+      const normalizedPaste = normalizePastedOrDraftText(rawPlain);
+      const target = e.currentTarget;
+      const start = target.selectionStart ?? draft.length;
+      const end = target.selectionEnd ?? draft.length;
+      const nextValue = draft.slice(0, start) + normalizedPaste + draft.slice(end);
+      setDraft(nextValue);
+
+      const nextCursor = start + normalizedPaste.length;
+      window.requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) {
+          el.setSelectionRange(nextCursor, nextCursor);
+          resizeTextarea(el);
+        }
+      });
+      return;
+    }
+
+    const pastedFile = clipboard.files?.[0];
+    if (pastedFile) {
+      e.preventDefault();
+      void processSelectedFile(pastedFile);
     }
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (isProcessingImage) return;
-    const cleaned = draft.trim();
+    if (isProcessingAttachment) return;
+    const cleaned = sanitizeOutgoingMessageText(draft);
     if (!cleaned && !pendingAttachment) return;
 
-    onSend(cleaned, pendingAttachment ?? undefined);
+    onSend(cleaned, pendingAttachment ?? undefined, pendingFile ?? undefined);
     setDraft('');
     setPendingAttachment(null);
+    setPendingFile(null);
     setAttachmentError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+    if (photoInputRef.current) {
+      photoInputRef.current.value = '';
     }
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -126,7 +184,12 @@ export function MessageComposer({
   };
 
   const canSend =
-    !isProcessingImage && (draft.trim().length > 0 || pendingAttachment !== null);
+    !isProcessingAttachment &&
+    (sanitizeOutgoingMessageText(draft).length > 0 || pendingAttachment !== null);
+
+  const isPendingZip =
+    pendingAttachment?.kind === 'file' &&
+    isZipAttachment(pendingAttachment.mimeType, pendingAttachment.fileName);
 
   return (
     <div className="shrink-0 px-2.5 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(0.875rem,env(safe-area-inset-bottom))]">
@@ -173,7 +236,11 @@ export function MessageComposer({
                 ? 'Foto lampiran'
                 : replyTo.attachment?.kind === 'image'
                   ? `Foto · ${replyTo.text}`
-                  : replyTo.text}
+                  : replyTo.attachment?.kind === 'file' && !replyTo.text.trim()
+                    ? `Berkas · ${replyTo.attachment.fileName}`
+                    : replyTo.attachment?.kind === 'file'
+                      ? `Berkas (${replyTo.attachment.fileName}) · ${replyTo.text}`
+                      : replyTo.text}
             </p>
           </div>
           <button
@@ -190,18 +257,30 @@ export function MessageComposer({
       {pendingAttachment && (
         <div className="mb-2 flex items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-white/95 p-2.5 shadow-2xs">
           <div className="flex min-w-0 items-center gap-3">
-            <img
-              src={pendingAttachment.dataUrl}
-              alt={pendingAttachment.fileName}
-              referrerPolicy="no-referrer"
-              className="h-14 w-14 shrink-0 rounded-xl border border-sky-100 object-cover"
-            />
+            {pendingAttachment.kind === 'image' ? (
+              <img
+                src={pendingAttachment.downloadUrl || pendingAttachment.dataUrl}
+                alt={pendingAttachment.fileName}
+                referrerPolicy="no-referrer"
+                className="h-14 w-14 shrink-0 rounded-xl border border-sky-100 object-cover"
+              />
+            ) : (
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-sky-100 bg-[#E0F2FE]/80 text-[#0088CC]">
+                {isPendingZip ? (
+                  <FileArchive className="h-6 w-6" aria-hidden="true" />
+                ) : (
+                  <FileText className="h-6 w-6" aria-hidden="true" />
+                )}
+              </div>
+            )}
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-[#0A2540]">
                 {pendingAttachment.fileName}
               </p>
               <p className="mt-0.5 text-[11px] font-medium text-[#0088CC] tabular-nums">
-                Siap dikirim · {formatFileSizeLabel(pendingAttachment.sizeBytes)}
+                {pendingFile
+                  ? `Siap diunggah (> 450 KB) · ${formatFileSizeLabel(pendingAttachment.sizeBytes)}`
+                  : `Siap dikirim · ${formatFileSizeLabel(pendingAttachment.sizeBytes)}`}
               </p>
             </div>
           </div>
@@ -209,7 +288,7 @@ export function MessageComposer({
           <button
             type="button"
             onClick={handleClearAttachment}
-            aria-label="Batalkan lampiran gambar"
+            aria-label="Batalkan lampiran"
             title="Hapus lampiran"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
           >
@@ -222,6 +301,16 @@ export function MessageComposer({
       <form onSubmit={handleSubmit} className="flex items-end gap-2">
         <input
           ref={fileInputRef}
+          id="message-file-input"
+          type="file"
+          accept="image/*,.zip,application/zip,application/x-zip-compressed,application/x-zip,multipart/x-zip,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv"
+          onChange={(e) => void handleFileChange(e)}
+          className="sr-only"
+          aria-label="Pilih lampiran gambar atau berkas ZIP/dokumen"
+        />
+
+        <input
+          ref={photoInputRef}
           id="message-image-input"
           type="file"
           accept="image/*"
@@ -234,12 +323,12 @@ export function MessageComposer({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={isProcessingImage}
-            aria-label="Lampirkan gambar"
-            title="Lampirkan gambar"
+            disabled={isProcessingAttachment}
+            aria-label="Lampirkan berkas (.zip, PDF, dokumen, gambar)"
+            title="Lampirkan berkas (.zip, PDF, dokumen, foto)"
             className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5] disabled:opacity-50"
           >
-            {isProcessingImage ? (
+            {isProcessingAttachment ? (
               <Loader2 className="h-4.5 w-4.5 animate-spin text-[#0099E5]" aria-hidden="true" />
             ) : (
               <Paperclip className="h-5 w-5" aria-hidden="true" />
@@ -255,20 +344,26 @@ export function MessageComposer({
             rows={1}
             value={draft}
             onChange={(e) => {
-              setDraft(e.target.value);
+              const normalized = normalizePastedOrDraftText(e.target.value);
+              setDraft(normalized);
               resizeTextarea(e.target);
             }}
+            onPaste={handlePaste}
             onKeyDown={handleKeyDown}
             placeholder={
-              pendingAttachment ? 'Keterangan foto...' : 'Ketik pesan...'
+              pendingAttachment
+                ? pendingAttachment.kind === 'file'
+                  ? 'Keterangan berkas...'
+                  : 'Keterangan foto...'
+                : 'Ketik pesan...'
             }
             className="min-h-[44px] max-h-[128px] min-w-0 flex-1 resize-none bg-transparent px-1 py-[11px] text-sm leading-[1.4] text-[#0A2540] placeholder:truncate placeholder:text-[#52667A]/70 focus:outline-none"
           />
 
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isProcessingImage}
+            onClick={() => photoInputRef.current?.click()}
+            disabled={isProcessingAttachment}
             aria-label="Ambil atau pilih foto"
             title="Pilih foto"
             className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5] disabled:opacity-50"

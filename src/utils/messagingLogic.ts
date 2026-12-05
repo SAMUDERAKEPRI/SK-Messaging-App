@@ -54,6 +54,10 @@ export function getMessagePreviewSummary(
   if (message.attachment?.kind === 'image') {
     return trimmedText ? `${prefix}Foto · ${trimmedText}` : `${prefix}Foto`;
   }
+  if (message.attachment?.kind === 'file') {
+    const fileLabel = message.attachment.fileName || 'Berkas';
+    return trimmedText ? `${prefix}Berkas (${fileLabel}) · ${trimmedText}` : `${prefix}Berkas · ${fileLabel}`;
+  }
   return `${prefix}${trimmedText || 'Pesan'}`;
 }
 
@@ -157,11 +161,16 @@ export function upsertMessageSafely(
     : existing.status;
 
   const updated = [...messages];
+  const isNowDeliveredOrSent =
+    resolvedStatus === 'sent' || resolvedStatus === 'delivered' || resolvedStatus === 'read';
   updated[existingIndex] = {
     ...existing,
     ...incoming,
     reactions: incoming.reactions ?? existing.reactions,
     attachment: incoming.attachment ?? existing.attachment,
+    linkPreview: incoming.linkPreview ?? existing.linkPreview,
+    uploadProgress: isNowDeliveredOrSent ? undefined : incoming.uploadProgress ?? existing.uploadProgress,
+    uploadError: isNowDeliveredOrSent ? undefined : incoming.uploadError ?? existing.uploadError,
     status: resolvedStatus,
   };
   return updated;

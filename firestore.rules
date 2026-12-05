@@ -219,12 +219,51 @@ service cloud.firestore {
     function isValidAttachment(att) {
       return att is map &&
         att.keys().hasAll(['kind', 'dataUrl', 'mimeType', 'fileName', 'sizeBytes']) &&
-        att.keys().hasOnly(['kind', 'dataUrl', 'mimeType', 'fileName', 'sizeBytes', 'width', 'height']) &&
-        att.kind == 'image' &&
+        att.keys().hasOnly([
+          'kind',
+          'dataUrl',
+          'downloadUrl',
+          'storagePath',
+          'mimeType',
+          'fileName',
+          'sizeBytes',
+          'width',
+          'height'
+        ]) &&
+        att.kind in ['image', 'file'] &&
         att.dataUrl is string && att.dataUrl.size() <= 650000 &&
-        att.mimeType is string && att.mimeType.size() <= 64 &&
-        att.fileName is string && att.fileName.size() <= 120 &&
-        att.sizeBytes is number && att.sizeBytes >= 0 && att.sizeBytes <= 600000;
+        att.mimeType is string && att.mimeType.size() >= 1 && att.mimeType.size() <= 128 &&
+        att.fileName is string && att.fileName.size() >= 1 && att.fileName.size() <= 120 &&
+        att.sizeBytes is number && att.sizeBytes >= 0 && att.sizeBytes <= 10485760 &&
+        (!('storagePath' in att) || (att.storagePath is string && att.storagePath.size() <= 256)) &&
+        (!('downloadUrl' in att) || (att.downloadUrl is string && att.downloadUrl.size() >= 10 && att.downloadUrl.size() <= 1024 && att.downloadUrl.matches('^https://.*'))) &&
+        (!('width' in att) || (att.width is number && att.width >= 0 && att.width <= 10000)) &&
+        (!('height' in att) || (att.height is number && att.height >= 0 && att.height <= 10000)) &&
+        (
+          (att.dataUrl.size() > 0 && att.sizeBytes <= 600000) ||
+          ('downloadUrl' in att && att.downloadUrl is string && att.downloadUrl.size() >= 10 && att.sizeBytes <= 10485760)
+        );
+    }
+
+    function isValidLinkPreview(lp) {
+      return lp is map &&
+        lp.keys().hasAll(['url', 'domain', 'title']) &&
+        lp.keys().hasOnly([
+          'url',
+          'domain',
+          'title',
+          'description',
+          'imageUrl',
+          'siteName',
+          'status'
+        ]) &&
+        lp.url is string && lp.url.size() >= 8 && lp.url.size() <= 1024 && lp.url.matches('^https?://.*') &&
+        lp.domain is string && lp.domain.size() >= 1 && lp.domain.size() <= 255 &&
+        lp.title is string && lp.title.size() >= 1 && lp.title.size() <= 240 &&
+        (!('description' in lp) || (lp.description is string && lp.description.size() <= 400)) &&
+        (!('imageUrl' in lp) || (lp.imageUrl is string && lp.imageUrl.size() >= 8 && lp.imageUrl.size() <= 1024 && lp.imageUrl.matches('^https?://.*'))) &&
+        (!('siteName' in lp) || (lp.siteName is string && lp.siteName.size() <= 120)) &&
+        (!('status' in lp) || lp.status in ['ready', 'fallback']);
     }
 
     function isValidMessage(data, chatId) {
@@ -248,6 +287,7 @@ service cloud.firestore {
         'status',
         'replyToId',
         'attachment',
+        'linkPreview',
         'reactions',
         'createdAt'
       ]) &&
@@ -261,6 +301,7 @@ service cloud.firestore {
       data.status in ['sent', 'delivered', 'read'] &&
       (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() <= 128)) &&
       (!('attachment' in data) || isValidAttachment(data.attachment)) &&
+      (!('linkPreview' in data) || isValidLinkPreview(data.linkPreview)) &&
       (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 12)) &&
       data.createdAt is timestamp;
     }
@@ -803,6 +844,10 @@ service cloud.firestore {
             (
               existing().senderId == request.auth.uid &&
               incoming().diff(existing()).affectedKeys().hasOnly(['text'])
+            ) ||
+            (
+              existing().senderId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['linkPreview'])
             )
           );
         allow delete: if isValidId(chatId) &&

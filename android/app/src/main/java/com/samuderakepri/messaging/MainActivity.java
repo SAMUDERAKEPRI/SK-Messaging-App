@@ -861,8 +861,23 @@ public class MainActivity extends BridgeActivity {
                 safeMime = "image/jpeg";
             }
             String safeName = (rawFileName != null && !rawFileName.trim().isEmpty())
-                ? rawFileName.trim().replaceAll("[^a-zA-Z0-9._-]", "_")
-                : "smessaging_media.jpg";
+                ? rawFileName.trim()
+                : "";
+            int slashIdx = Math.max(safeName.lastIndexOf('/'), safeName.lastIndexOf('\\'));
+            if (slashIdx >= 0 && slashIdx + 1 < safeName.length()) {
+                safeName = safeName.substring(slashIdx + 1);
+            }
+            safeName = safeName.replaceAll("[^a-zA-Z0-9._-]", "_").replaceAll("\\.\\.+", ".");
+            while (safeName.startsWith(".")) {
+                safeName = safeName.substring(1);
+            }
+            if (safeName.isEmpty()) {
+                safeName = safeMime.startsWith("image/")
+                    ? "smessaging_media.jpg"
+                    : safeMime.contains("zip")
+                        ? "smessaging_archive.zip"
+                        : "smessaging_file.bin";
+            }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentResolver resolver = getContentResolver();

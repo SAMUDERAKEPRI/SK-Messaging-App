@@ -30,13 +30,25 @@ export const QUICK_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '🙏', 
 export type QuickReactionEmoji = (typeof QUICK_REACTION_EMOJIS)[number];
 
 export interface MessageAttachment {
-  kind: 'image';
+  kind: 'image' | 'file';
   dataUrl: string;
+  downloadUrl?: string;
+  storagePath?: string;
   mimeType: string;
   fileName: string;
   sizeBytes: number;
   width?: number;
   height?: number;
+}
+
+export interface MessageLinkPreview {
+  url: string;
+  domain: string;
+  title: string;
+  description?: string;
+  imageUrl?: string;
+  siteName?: string;
+  status?: 'ready' | 'fallback';
 }
 
 export type MessageReactions = Record<string, string[]>;
@@ -127,7 +139,10 @@ export interface ChatMessage {
   status: MessageStatus;
   replyToId?: string;
   attachment?: MessageAttachment;
+  linkPreview?: MessageLinkPreview;
   reactions?: MessageReactions;
+  uploadProgress?: number;
+  uploadError?: string;
 }
 
 export interface UserAppPreferences {

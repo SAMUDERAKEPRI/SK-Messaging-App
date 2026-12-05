@@ -80,7 +80,8 @@
         "text": { "type": "string", "maxLength": 4000 },
         "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
         "replyToId": { "type": "string", "maxLength": 128 },
-        "attachment": { "type": "object" },
+        "attachment": { "type": "object", "description": "Lampiran gambar atau berkas (.zip, PDF, dokumen Office/teks) via DataURL (<= 450 KB) atau Cloud Storage downloadUrl (<= 10 MB)" },
+        "linkPreview": { "type": "object", "description": "Metadata pratinjau tautan web (url, domain, title, description, imageUrl, siteName, status)" },
         "reactions": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" }
       },

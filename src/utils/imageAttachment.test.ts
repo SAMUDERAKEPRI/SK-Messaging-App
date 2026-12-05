@@ -9,7 +9,9 @@ import {
   normalizeImageMimeType,
   resolveDownloadFileName,
   saveAttachmentToDevice,
+  sanitizeAttachmentFileName,
   validateAttachmentFileMeta,
+  validateMessageAttachmentMeta,
 } from './imageAttachment';
 
 test('validateAttachmentFileMeta memvalidasi tipe MIME, ekstensi fallback Android, dan batas ukuran file', () => {
@@ -27,6 +29,35 @@ test('validateAttachmentFileMeta memvalidasi tipe MIME, ekstensi fallback Androi
   assert.ok(MAX_ATTACHMENT_DATA_URL_LENGTH < 650_000);
 });
 
+test('validateMessageAttachmentMeta menerima .zip lintas MIME/ekstensi serta menolak file berbahaya', () => {
+  const zipStd = validateMessageAttachmentMeta('application/zip', 120_000, 'laporan.zip');
+  assert.equal(zipStd.valid, true);
+  assert.equal(zipStd.kind, 'file');
+  assert.equal(zipStd.normalizedMime, 'application/zip');
+  assert.equal(zipStd.requiresCloudUpload, false);
+
+  const zipWin = validateMessageAttachmentMeta('application/x-zip-compressed', 2_500_000, 'arsip-kepri.zip');
+  assert.equal(zipWin.valid, true);
+  assert.equal(zipWin.kind, 'file');
+  assert.equal(zipWin.normalizedMime, 'application/zip');
+  assert.equal(zipWin.requiresCloudUpload, true);
+
+  const zipOctet = validateMessageAttachmentMeta('application/octet-stream', 300_000, 'data.zip');
+  assert.equal(zipOctet.valid, true);
+  assert.equal(zipOctet.normalizedMime, 'application/zip');
+
+  const tooBig = validateMessageAttachmentMeta('application/zip', 12 * 1024 * 1024, 'jumbo.zip');
+  assert.equal(tooBig.valid, false);
+
+  const exeBlocked = validateMessageAttachmentMeta('application/octet-stream', 50_000, 'installer.exe');
+  assert.equal(exeBlocked.valid, false);
+
+  const forgedMimeExe = validateMessageAttachmentMeta('application/zip', 50_000, 'payload.exe');
+  assert.equal(forgedMimeExe.valid, false);
+
+  assert.equal(sanitizeAttachmentFileName('../../../etc/passwd.zip', 'zip'), 'passwd.zip');
+});
+
 test('formatFileSizeLabel dan estimateDataUrlBytes menghitung ukuran yang akurat', () => {
   assert.equal(formatFileSizeLabel(512), '512 B');
   assert.equal(formatFileSizeLabel(1024 * 120), '120 KB');
@@ -36,6 +67,7 @@ test('formatFileSizeLabel dan estimateDataUrlBytes menghitung ukuran yang akurat
 test('resolveDownloadFileName membersihkan nama berkas dan menambahkan ekstensi sesuai MIME', () => {
   assert.equal(resolveDownloadFileName('foto liburan:kepri?.png', 'image/png'), 'foto_liburan_kepri_.png');
   assert.equal(resolveDownloadFileName('dokumen tanpa ekstensi', 'image/webp'), 'dokumen_tanpa_ekstensi.webp');
+  assert.equal(resolveDownloadFileName('arsip kepri', 'application/x-zip-compressed'), 'arsip_kepri.zip');
   const fallback = resolveDownloadFileName('', 'image/png');
   assert.match(fallback, /^smessaging_\d+\.png$/);
 });
@@ -94,6 +126,16 @@ test('saveAttachmentToDevice menangani sumber kosong dan menyimpan lewat bridge 
       mime: 'image/jpeg',
       name: 'foto_uji.jpg',
     });
+
+    const zipResult = await saveAttachmentToDevice({
+      kind: 'file',
+      dataUrl: 'data:application/zip;base64,UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==',
+      fileName: 'paket-uji.zip',
+      mimeType: 'application/x-zip-compressed',
+    });
+    assert.equal(zipResult.ok, true);
+    assert.equal(zipResult.target, 'android');
+    assert.equal(zipResult.fileName, 'paket-uji.zip');
   } finally {
     if (originalWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;
