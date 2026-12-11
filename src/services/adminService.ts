@@ -77,6 +77,18 @@ export interface AdminAuditLogRecord {
   createdAt?: string;
 }
 
+export interface AdminFeedbackRecord {
+  id: string;
+  reporterUid: string;
+  reporterName: string;
+  kind: 'bug' | 'suggestion';
+  title: string;
+  details: string;
+  appVersion: string;
+  platform: string;
+  createdAt?: string;
+}
+
 export const DEFAULT_APP_CONFIG: AppGlobalConfig = {
   allowRegistration: true,
   maintenanceMode: false,
@@ -479,3 +491,84 @@ export function subscribeAdminAuditLogs(
     return () => {};
   }
 }
+
+export function subscribeFeedbackForAdmin(
+  onFeedback: (entries: AdminFeedbackRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  try {
+    const { db } = requireFirebaseServices();
+    const path = 'feedback';
+    const q = query(
+      collection(db, path),
+      orderBy('createdAt', 'desc'),
+      limit(80)
+    );
+
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const list: AdminFeedbackRecord[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            reporterUid: typeof d.reporterUid === 'string' ? d.reporterUid : '',
+            reporterName:
+              typeof d.reporterName === 'string' && d.reporterName.trim()
+                ? d.reporterName.trim()
+                : 'Pengguna SMessaging',
+            kind: d.kind === 'suggestion' ? 'suggestion' : 'bug',
+            title:
+              typeof d.title === 'string' && d.title.trim()
+                ? d.title.trim()
+                : 'Masukan SMessaging',
+            details: typeof d.details === 'string' ? d.details : '',
+            appVersion:
+              typeof d.appVersion === 'string' ? d.appVersion : '1.0.0',
+            platform: typeof d.platform === 'string' ? d.platform : 'Web',
+            createdAt: toIsoString(d.createdAt ?? d.createdAtClient),
+          };
+        });
+        onFeedback(list);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+  } catch (err) {
+    onError?.(err instanceof Error ? err : new Error(String(err)));
+    return () => {};
+  }
+}
+
+export async function deleteFeedbackAsAdmin(feedbackId: string): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const path = `feedback/${feedbackId}`;
+  try {
+    await deleteDoc(doc(db, 'feedback', feedbackId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function formatAdminCsvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function buildAdminCsv(
+  headers: string[],
+  rows: Array<Array<unknown>>
+): string {
+  const lines = [
+    headers.map((h) => formatAdminCsvCell(h)).join(','),
+    ...rows.map((row) => row.map((cell) => formatAdminCsvCell(cell)).join(',')),
+  ];
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+

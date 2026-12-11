@@ -616,9 +616,18 @@ export default function App() {
     };
   }, [state.session?.userId, state.session?.mode, state.preferences?.showOnlineStatus]);
 
-  // Jaga tinggi shell aplikasi tetap pas di atas keyboard virtual & cegah halaman terdorong ke atas.
+  // Jaga tinggi shell aplikasi tetap pas di atas keyboard virtual & cegah halaman terdorong ke atas (khusus layar chat aktif, bukan /admin).
   useEffect(() => {
-    if (typeof window === 'undefined' || !state.session || state.profile?.status !== 'active') {
+    const maintenanceLocked = Boolean(
+      appConfig.maintenanceMode && state.profile?.role !== 'admin'
+    );
+    if (
+      typeof window === 'undefined' ||
+      adminRouteActive ||
+      maintenanceLocked ||
+      !state.session ||
+      state.profile?.status !== 'active'
+    ) {
       setKeyboardViewportHeight(null);
       return;
     }
@@ -672,7 +681,13 @@ export default function App() {
       window.removeEventListener('focusin', syncViewportMetrics);
       window.removeEventListener('focusout', syncViewportMetrics);
     };
-  }, [state.session, state.profile?.status]);
+  }, [
+    adminRouteActive,
+    appConfig.maintenanceMode,
+    state.session,
+    state.profile?.role,
+    state.profile?.status,
+  ]);
 
   // Inisialisasi channel, aksi klik notifikasi, layanan latar belakang Android, & sinkronisasi izin notifikasi.
   useEffect(() => {

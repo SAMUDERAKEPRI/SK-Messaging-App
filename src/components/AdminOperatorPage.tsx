@@ -2,14 +2,23 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  Bug,
+  Check,
   CheckCircle2,
+  ChevronRight,
   Clock,
+  Copy,
+  Download,
   Eye,
   EyeOff,
   FileText,
+  Inbox,
+  LayoutDashboard,
+  Lightbulb,
   Lock,
   LogOut,
   Mail,
+  Menu,
   MessageSquareOff,
   Phone,
   Search,
@@ -17,24 +26,30 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
+  SlidersHorizontal,
   Trash2,
   UserCheck,
   UserX,
   Users,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { auth, firebaseConfig, isFirebaseConfigured } from '../lib/firebase';
 import {
+  buildAdminCsv,
+  deleteFeedbackAsAdmin,
   deleteGroupAsAdmin,
   deleteUserAccountAsAdmin,
   recordAdminAuditLog,
   subscribeAdminAuditLogs,
   subscribeAllGroupsForAdmin,
   subscribeAllUsersForAdmin,
+  subscribeFeedbackForAdmin,
   updateAppGlobalConfig,
   updateUserRoleAndStatus,
   type AdminAuditAction,
   type AdminAuditLogRecord,
+  type AdminFeedbackRecord,
   type AdminGroupRecord,
   type AdminUserRecord,
 } from '../services/adminService';
@@ -46,6 +61,7 @@ import type {
   UserProfile,
   UserRole,
 } from '../types/messaging';
+import { useRegisterBackOverlay } from '../utils/androidBackHandler';
 import { formatFullDateTime } from '../utils/validation';
 import { Avatar } from './Avatar';
 import { BrandMark } from './BrandLogo';
@@ -60,40 +76,92 @@ interface AdminOperatorPageProps {
   onExitAdmin: () => void;
 }
 
-type OperatorTab = 'queue' | 'accounts' | 'groups' | 'audit';
+type OperatorSection =
+  | 'overview'
+  | 'queue'
+  | 'accounts'
+  | 'groups'
+  | 'reports'
+  | 'settings'
+  | 'audit';
+
 type AccountFilter = 'all' | 'active' | 'pending' | 'suspended';
+type RoleFilter = 'all' | 'member' | 'admin';
+type ReportFilter = 'all' | 'bug' | 'suggestion';
+type AuditFilter = 'all' | AdminAuditAction;
+
+const SECTION_META: Record<
+  OperatorSection,
+  { title: string; subtitle: string }
+> = {
+  overview: {
+    title: 'Ringkasan Operasional',
+    subtitle: 'Pantau kesehatan platform, antrean persetujuan, dan aktivitas tata kelola terbaru.',
+  },
+  queue: {
+    title: 'Antrean Verifikasi Akun',
+    subtitle: 'Tinjau pendaftar baru sebelum diberi akses penuh ke obrolan dan panggilan.',
+  },
+  accounts: {
+    title: 'Direktori Pengguna',
+    subtitle: 'Kelola peran, status akses, dan profil pengguna terdaftar secara terpusat.',
+  },
+  groups: {
+    title: 'Pemantauan Grup',
+    subtitle: 'Awasi ruang obrolan grup aktif serta tindak pelanggaran ketentuan layanan dan PSE.',
+  },
+  reports: {
+    title: 'Laporan & Masukan Pengguna',
+    subtitle: 'Tindak lanjuti laporan kendala teknis dan saran produk dari pengguna aplikasi.',
+  },
+  settings: {
+    title: 'Pengaturan Platform',
+    subtitle: 'Kontrol pembukaan registrasi, mode pemeliharaan global, dan identitas kepatuhan.',
+  },
+  audit: {
+    title: 'Log Audit Operator',
+    subtitle: 'Jejak tindakan administratif yang tercatat permanen untuk akuntabilitas operasional.',
+  },
+};
 
 const AUDIT_ACTION_LABELS: Record<
   AdminAuditAction,
-  { label: string; toneClass: string }
+  { label: string; textClass: string; bgClass: string }
 > = {
   approve_user: {
     label: 'Setujui Akun',
-    toneClass: 'bg-emerald-100 text-emerald-800',
+    textClass: 'text-emerald-700',
+    bgClass: 'bg-emerald-50 border-emerald-200',
   },
   activate_user: {
     label: 'Aktifkan Akun',
-    toneClass: 'bg-emerald-100 text-emerald-800',
+    textClass: 'text-emerald-700',
+    bgClass: 'bg-emerald-50 border-emerald-200',
   },
   suspend_user: {
     label: 'Tangguhkan Akun',
-    toneClass: 'bg-amber-100 text-amber-800',
+    textClass: 'text-amber-700',
+    bgClass: 'bg-amber-50 border-amber-200',
   },
   change_role: {
     label: 'Ubah Peran',
-    toneClass: 'bg-sky-100 text-[#0A2540]',
+    textClass: 'text-[#0077B6]',
+    bgClass: 'bg-sky-50 border-sky-200',
   },
   delete_user: {
     label: 'Hapus Akun',
-    toneClass: 'bg-rose-100 text-rose-800',
+    textClass: 'text-rose-700',
+    bgClass: 'bg-rose-50 border-rose-200',
   },
   delete_group: {
     label: 'Tutup Grup (PSE)',
-    toneClass: 'bg-rose-100 text-rose-800',
+    textClass: 'text-rose-700',
+    bgClass: 'bg-rose-50 border-rose-200',
   },
   update_config: {
     label: 'Ubah Konfigurasi',
-    toneClass: 'bg-slate-100 text-slate-700',
+    textClass: 'text-slate-700',
+    bgClass: 'bg-slate-50 border-slate-200',
   },
 };
 
@@ -106,6 +174,77 @@ function isBootstrappedOperatorEmail(
   return (
     normalized === 'admin@smessaging.web.id' ||
     normalized === 'ronnypaslan@gmail.com'
+  );
+}
+
+function formatDateSafe(iso?: string): string {
+  if (!iso) return '-';
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return '-';
+  return formatFullDateTime(ms);
+}
+
+function triggerCsvDownload(fileName: string, csvContent: string): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function copyToClipboardSafe(value: string): Promise<boolean> {
+  if (!value) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // Gunakan fallback textarea bila clipboard API diblokir.
+  }
+  try {
+    const el = document.createElement('textarea');
+    el.value = value;
+    el.setAttribute('readonly', '');
+    el.style.position = 'fixed';
+    el.style.opacity = '0';
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(el);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function renderAccountStatusLabel(status: UserAccountStatus) {
+  if (status === 'active') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
+        <span>Aktif</span>
+      </span>
+    );
+  }
+  if (status === 'pending') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+        <span>Menunggu</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700">
+      <span className="h-1.5 w-1.5 rounded-full bg-rose-600" aria-hidden="true" />
+      <span>Ditangguhkan</span>
+    </span>
   );
 }
 
@@ -123,13 +262,32 @@ export function AdminOperatorPage({
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<OperatorTab>('queue');
+  const [activeSection, setActiveSection] = useState<OperatorSection>('overview');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [groups, setGroups] = useState<AdminGroupRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogRecord[]>([]);
+  const [feedbackEntries, setFeedbackEntries] = useState<AdminFeedbackRecord[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [loadingGroups, setLoadingGroups] = useState(true);
+  const [loadingFeedback, setLoadingFeedback] = useState(true);
+
   const [accountSearch, setAccountSearch] = useState('');
   const [accountFilter, setAccountFilter] = useState<AccountFilter>('all');
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+  const [selectedPendingUids, setSelectedPendingUids] = useState<string[]>([]);
+
   const [groupSearch, setGroupSearch] = useState('');
+  const [reportFilter, setReportFilter] = useState<ReportFilter>('all');
+  const [reportSearch, setReportSearch] = useState('');
+  const [auditFilter, setAuditFilter] = useState<AuditFilter>('all');
+  const [auditSearch, setAuditSearch] = useState('');
+
+  const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
+  const [inspectedGroupId, setInspectedGroupId] = useState<string | null>(null);
+  const [inspectedFeedbackId, setInspectedFeedbackId] = useState<string | null>(null);
+  const [copiedIdValue, setCopiedIdValue] = useState<string | null>(null);
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
@@ -140,6 +298,8 @@ export function AdminOperatorPage({
   const [confirmTarget, setConfirmTarget] = useState<
     | { kind: 'delete_user'; user: AdminUserRecord }
     | { kind: 'delete_group'; group: AdminGroupRecord }
+    | { kind: 'delete_feedback'; entry: AdminFeedbackRecord }
+    | { kind: 'enable_maintenance' }
     | null
   >(null);
 
@@ -151,30 +311,89 @@ export function AdminOperatorPage({
         isBootstrappedOperatorEmail(fbUser?.email, fbUser?.emailVerified))
   );
 
+  useRegisterBackOverlay(mobileNavOpen, () => setMobileNavOpen(false));
+  useRegisterBackOverlay(Boolean(inspectedUserId), () => setInspectedUserId(null));
+  useRegisterBackOverlay(Boolean(inspectedGroupId), () => setInspectedGroupId(null));
+  useRegisterBackOverlay(Boolean(inspectedFeedbackId), () => setInspectedFeedbackId(null));
+
+  useEffect(() => {
+    if (!inspectedUserId && !inspectedGroupId && !inspectedFeedbackId && !mobileNavOpen) {
+      return;
+    }
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (inspectedUserId) {
+        setInspectedUserId(null);
+      } else if (inspectedGroupId) {
+        setInspectedGroupId(null);
+      } else if (inspectedFeedbackId) {
+        setInspectedFeedbackId(null);
+      } else if (mobileNavOpen) {
+        setMobileNavOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [inspectedUserId, inspectedGroupId, inspectedFeedbackId, mobileNavOpen]);
+
   useEffect(() => {
     if (!isOperatorAuthorized || !isFirebaseConfigured) return;
 
+    setLoadingUsers(true);
+    setLoadingGroups(true);
+    setLoadingFeedback(true);
+
     const unsubUsers = subscribeAllUsersForAdmin(
-      (list) => setUsers(list),
-      (err) => setFeedback({ type: 'error', message: err.message })
+      (list) => {
+        setUsers(list);
+        setLoadingUsers(false);
+      },
+      (err) => {
+        setLoadingUsers(false);
+        setFeedback({ type: 'error', message: err.message });
+      }
     );
     const unsubGroups = subscribeAllGroupsForAdmin(
-      (list) => setGroups(list),
-      (err) => setFeedback({ type: 'error', message: err.message })
+      (list) => {
+        setGroups(list);
+        setLoadingGroups(false);
+      },
+      (err) => {
+        setLoadingGroups(false);
+        setFeedback({ type: 'error', message: err.message });
+      }
+    );
+    const unsubFeedback = subscribeFeedbackForAdmin(
+      (list) => {
+        setFeedbackEntries(list);
+        setLoadingFeedback(false);
+      },
+      () => {
+        setLoadingFeedback(false);
+      }
     );
     const unsubLogs = subscribeAdminAuditLogs(
       (list) => setAuditLogs(list),
       () => {
-        // Jika indeks/koleksi log belum memiliki entri, tetap tampilkan dashboard tanpa crash.
+        // Tetap tampilkan dashboard apabila koleksi log audit belum memiliki indeks atau entri.
       }
     );
 
     return () => {
       unsubUsers();
       unsubGroups();
+      unsubFeedback();
       unsubLogs();
     };
   }, [isOperatorAuthorized]);
+
+  const usersById = useMemo(() => {
+    const map = new Map<string, AdminUserRecord>();
+    for (const u of users) {
+      map.set(u.uid, u);
+    }
+    return map;
+  }, [users]);
 
   const pendingUsers = useMemo(
     () => users.filter((u) => u.status === 'pending'),
@@ -188,15 +407,29 @@ export function AdminOperatorPage({
     () => users.filter((u) => u.status === 'suspended').length,
     [users]
   );
+  const adminUsersCount = useMemo(
+    () => users.filter((u) => u.role === 'admin').length,
+    [users]
+  );
   const onlineUsersCount = useMemo(
     () => users.filter((u) => u.status === 'active' && u.isOnline).length,
     [users]
   );
+  const bugReportsCount = useMemo(
+    () => feedbackEntries.filter((f) => f.kind === 'bug').length,
+    [feedbackEntries]
+  );
+
+  useEffect(() => {
+    const pendingSet = new Set(pendingUsers.map((u) => u.uid));
+    setSelectedPendingUids((prev) => prev.filter((id) => pendingSet.has(id)));
+  }, [pendingUsers]);
 
   const filteredAccounts = useMemo(() => {
     const q = accountSearch.trim().toLowerCase();
     return users.filter((u) => {
       if (accountFilter !== 'all' && u.status !== accountFilter) return false;
+      if (roleFilter !== 'all' && u.role !== roleFilter) return false;
       if (!q) return true;
       return (
         u.displayName.toLowerCase().includes(q) ||
@@ -205,19 +438,69 @@ export function AdminOperatorPage({
         u.uid.toLowerCase().includes(q)
       );
     });
-  }, [users, accountSearch, accountFilter]);
+  }, [users, accountSearch, accountFilter, roleFilter]);
 
   const filteredGroups = useMemo(() => {
     const q = groupSearch.trim().toLowerCase();
     return groups.filter((g) => {
       if (!q) return true;
+      const creatorName = g.createdBy
+        ? usersById.get(g.createdBy)?.displayName?.toLowerCase() ?? ''
+        : '';
       return (
         g.title.toLowerCase().includes(q) ||
         (g.subtitle?.toLowerCase().includes(q) ?? false) ||
-        g.id.toLowerCase().includes(q)
+        g.id.toLowerCase().includes(q) ||
+        creatorName.includes(q)
       );
     });
-  }, [groups, groupSearch]);
+  }, [groups, groupSearch, usersById]);
+
+  const filteredReports = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    return feedbackEntries.filter((entry) => {
+      if (reportFilter !== 'all' && entry.kind !== reportFilter) return false;
+      if (!q) return true;
+      return (
+        entry.title.toLowerCase().includes(q) ||
+        entry.details.toLowerCase().includes(q) ||
+        entry.reporterName.toLowerCase().includes(q) ||
+        entry.platform.toLowerCase().includes(q)
+      );
+    });
+  }, [feedbackEntries, reportFilter, reportSearch]);
+
+  const filteredAuditLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    return auditLogs.filter((entry) => {
+      if (auditFilter !== 'all' && entry.action !== auditFilter) return false;
+      if (!q) return true;
+      return (
+        entry.targetLabel.toLowerCase().includes(q) ||
+        entry.actorName.toLowerCase().includes(q) ||
+        (entry.actorEmail?.toLowerCase().includes(q) ?? false) ||
+        (entry.details?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [auditLogs, auditFilter, auditSearch]);
+
+  const inspectedUser = useMemo(
+    () => (inspectedUserId ? usersById.get(inspectedUserId) ?? null : null),
+    [inspectedUserId, usersById]
+  );
+
+  const inspectedGroup = useMemo(
+    () => (inspectedGroupId ? groups.find((g) => g.id === inspectedGroupId) ?? null : null),
+    [inspectedGroupId, groups]
+  );
+
+  const inspectedFeedback = useMemo(
+    () =>
+      inspectedFeedbackId
+        ? feedbackEntries.find((f) => f.id === inspectedFeedbackId) ?? null
+        : null,
+    [inspectedFeedbackId, feedbackEntries]
+  );
 
   const handleOperatorLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -230,7 +513,7 @@ export function AdminOperatorPage({
 
     if (!isFirebaseConfigured) {
       setLoginError(
-        'Konfigurasi Firebase belum aktif. Panel Operator memerlukan koneksi Cloud Firestore produksi.'
+        'Konfigurasi Firebase belum aktif. Konsol Admin memerlukan koneksi Cloud Firestore produksi.'
       );
       return;
     }
@@ -264,7 +547,7 @@ export function AdminOperatorPage({
       setLoginError(
         err instanceof Error
           ? err.message
-          : 'Gagal masuk ke Panel Operator SMessaging.'
+          : 'Gagal masuk ke Konsol Admin SMessaging.'
       );
     } finally {
       setIsLoggingIn(false);
@@ -275,6 +558,16 @@ export function AdminOperatorPage({
   const actorName =
     profile?.displayName || fbUser?.displayName || 'Admin Operator';
   const actorEmail = profile?.email || fbUser?.email || undefined;
+
+  const handleCopyValue = (value: string) => {
+    void copyToClipboardSafe(value).then((ok) => {
+      if (!ok) return;
+      setCopiedIdValue(value);
+      window.setTimeout(() => {
+        setCopiedIdValue((prev) => (prev === value ? null : prev));
+      }, 1800);
+    });
+  };
 
   const handleUpdateUser = async (
     target: AdminUserRecord,
@@ -311,6 +604,49 @@ export function AdminOperatorPage({
     }
   };
 
+  const handleBatchApproveSelected = async () => {
+    if (selectedPendingUids.length === 0) return;
+    setFeedback(null);
+    setBusyKey('batch:approve');
+    const targets = pendingUsers.filter((u) => selectedPendingUids.includes(u.uid));
+    let approvedCount = 0;
+
+    try {
+      for (const applicant of targets) {
+        await updateUserRoleAndStatus(applicant.uid, {
+          role: 'member',
+          status: 'active',
+        });
+        await recordAdminAuditLog({
+          actorUid,
+          actorEmail,
+          actorName,
+          action: 'approve_user',
+          targetType: 'user',
+          targetId: applicant.uid,
+          targetLabel: applicant.displayName || applicant.email || applicant.uid,
+          details: `Persetujuan massal pendaftar baru (${applicant.phoneNumber})`,
+        });
+        approvedCount += 1;
+      }
+      setSelectedPendingUids([]);
+      setFeedback({
+        type: 'success',
+        message: `${approvedCount} akun pendaftar berhasil disetujui menjadi anggota aktif.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Sebagian akun gagal diproses saat persetujuan massal.',
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleToggleConfig = async (
     field: 'allowRegistration' | 'maintenanceMode',
     nextValue: boolean
@@ -341,7 +677,7 @@ export function AdminOperatorPage({
       });
       setFeedback({
         type: 'success',
-        message: 'Konfigurasi global berhasil diperbarui.',
+        message: 'Konfigurasi platform berhasil diperbarui.',
       });
     } catch (err) {
       setFeedback({
@@ -356,11 +692,16 @@ export function AdminOperatorPage({
     }
   };
 
-  const handleConfirmDestructiveAction = async () => {
+  const handleConfirmAction = async () => {
     const target = confirmTarget;
     if (!target) return;
     setConfirmTarget(null);
     setFeedback(null);
+
+    if (target.kind === 'enable_maintenance') {
+      await handleToggleConfig('maintenanceMode', true);
+      return;
+    }
 
     if (target.kind === 'delete_user') {
       setBusyKey(`user:${target.user.uid}`);
@@ -379,6 +720,9 @@ export function AdminOperatorPage({
             target.user.uid,
           details: `Menghapus akun bermasalah (${target.user.email || target.user.phoneNumber})`,
         });
+        if (inspectedUserId === target.user.uid) {
+          setInspectedUserId(null);
+        }
         setFeedback({
           type: 'success',
           message: `Akun ${target.user.displayName} berhasil dihapus dari direktori SMessaging.`,
@@ -388,6 +732,29 @@ export function AdminOperatorPage({
           type: 'error',
           message:
             err instanceof Error ? err.message : 'Gagal menghapus akun pengguna.',
+        });
+      } finally {
+        setBusyKey(null);
+      }
+      return;
+    }
+
+    if (target.kind === 'delete_feedback') {
+      setBusyKey(`feedback:${target.entry.id}`);
+      try {
+        await deleteFeedbackAsAdmin(target.entry.id);
+        if (inspectedFeedbackId === target.entry.id) {
+          setInspectedFeedbackId(null);
+        }
+        setFeedback({
+          type: 'success',
+          message: `Laporan "${target.entry.title}" ditandai selesai dan dihapus dari antrean.`,
+        });
+      } catch (err) {
+        setFeedback({
+          type: 'error',
+          message:
+            err instanceof Error ? err.message : 'Gagal menghapus laporan masukan.',
         });
       } finally {
         setBusyKey(null);
@@ -408,6 +775,9 @@ export function AdminOperatorPage({
         targetLabel: target.group.title,
         details: `Menutup dan menghapus grup (${target.group.participantCount} anggota) untuk penegakan aturan PSE.`,
       });
+      if (inspectedGroupId === target.group.id) {
+        setInspectedGroupId(null);
+      }
       setFeedback({
         type: 'success',
         message: `Grup "${target.group.title}" beserta seluruh riwayat pesannya berhasil ditutup dan dihapus.`,
@@ -425,137 +795,231 @@ export function AdminOperatorPage({
     }
   };
 
+  const handleExportAccountsCsv = () => {
+    const csv = buildAdminCsv(
+      ['UID', 'Nama', 'Telepon', 'Email', 'Peran', 'Status', 'Online', 'Dibuat'],
+      filteredAccounts.map((u) => [
+        u.uid,
+        u.displayName,
+        u.phoneNumber,
+        u.email,
+        u.role,
+        u.status,
+        u.isOnline ? 'online' : 'offline',
+        u.createdAt ?? '',
+      ])
+    );
+    triggerCsvDownload(
+      `smessaging-pengguna-${new Date().toISOString().slice(0, 10)}.csv`,
+      csv
+    );
+  };
+
+  const handleExportAuditCsv = () => {
+    const csv = buildAdminCsv(
+      ['Waktu', 'Aksi', 'Target', 'Tipe', 'Detail', 'Operator', 'Email Operator'],
+      filteredAuditLogs.map((log) => [
+        log.createdAt ?? '',
+        AUDIT_ACTION_LABELS[log.action]?.label ?? log.action,
+        log.targetLabel,
+        log.targetType,
+        log.details ?? '',
+        log.actorName,
+        log.actorEmail ?? '',
+      ])
+    );
+    triggerCsvDownload(
+      `smessaging-audit-log-${new Date().toISOString().slice(0, 10)}.csv`,
+      csv
+    );
+  };
+
+  const navigateSection = (section: OperatorSection) => {
+    setActiveSection(section);
+    setMobileNavOpen(false);
+    setFeedback(null);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  // =========================================================================
+  // 1. PORTAL MASUK ADMIN (BELUM LOGIN)
+  // =========================================================================
   if (!isSignedIn) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F4FAFF] px-4 py-8 text-[#0A2540]">
-        <div className="w-full max-w-md rounded-3xl border border-sky-100 bg-white p-6 shadow-xl sm:p-8">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <BrandMark size="md" />
-              <div>
-                <h1 className="font-display text-lg font-extrabold text-[#0A2540]">
-                  Operator SMessaging
-                </h1>
-                <p className="text-xs text-[#52667A]">
-                  Portal Administrasi &amp; Kepatuhan PSE
-                </p>
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#F4FAFF] px-4 py-8 text-[#0A2540]">
+        <div className="grid w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-12">
+          <div className="flex flex-col justify-between bg-[#0A2540] p-7 text-white lg:col-span-5 lg:p-9">
+            <div>
+              <div className="flex items-center gap-3">
+                <BrandMark size="md" className="ring-white/20" />
+                <div>
+                  <p className="font-display text-lg font-extrabold tracking-tight text-white">
+                    SMessaging
+                  </p>
+                  <p className="text-xs font-medium text-sky-200">
+                    Konsol Admin &amp; Kepatuhan
+                  </p>
+                </div>
               </div>
+
+              <h1 className="mt-8 font-display text-2xl font-extrabold leading-tight tracking-tight text-white">
+                Pusat Kendali Operasional SMessaging
+              </h1>
+              <p className="mt-3 text-sm leading-relaxed text-slate-300">
+                Kelola verifikasi akun anggota, moderasi grup, laporan pengguna, dan konfigurasi layanan resmi PT Media Samudera Kepri.
+              </p>
+
+              <ul className="mt-7 space-y-3 border-t border-white/10 pt-6 text-xs text-slate-200">
+                <li className="flex items-start gap-2.5">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
+                  <span>Otorisasi khusus operator terverifikasi dan role Admin aktif</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
+                  <span>Persetujuan akun terpusat, penangguhan, dan penegakan aturan grup PSE</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
+                  <span>Audit log permanen untuk setiap perubahan tata kelola sistem</span>
+                </li>
+              </ul>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-lg bg-[#0A2540] px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#38BDF8] uppercase">
-              <Lock className="h-3 w-3" aria-hidden="true" />
-              <span>/admin</span>
-            </span>
+
+            <div className="mt-8 border-t border-white/10 pt-4 text-[11px] text-slate-300">
+              <span>PT Media Samudera Kepri</span>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              <span className="font-mono text-sky-200">/admin</span>
+            </div>
           </div>
 
-          <div className="mt-5 rounded-2xl border border-sky-100 bg-[#F4FAFF] p-3.5 text-xs leading-relaxed text-[#52667A]">
-            Halaman ini khusus operator internal PT Media Samudera Kepri. Masuk menggunakan akun administrator resmi (seperti{' '}
-            <span className="font-mono font-semibold text-[#0A2540]">
-              admin@smessaging.web.id
-            </span>{' '}
-            atau akun berstatus Admin).
-          </div>
-
-          {loginError && (
-            <div
-              role="alert"
-              className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{loginError}</span>
-            </div>
-          )}
-
-          <form onSubmit={(e) => void handleOperatorLogin(e)} className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor="admin-login-email"
-                className="block text-xs font-bold text-[#0A2540]"
-              >
-                Email Administrator
-              </label>
-              <input
-                id="admin-login-email"
-                type="email"
-                required
-                autoComplete="email"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="admin@smessaging.web.id"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3.5 text-sm text-[#0A2540] focus:border-[#0099E5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="admin-login-password"
-                className="block text-xs font-bold text-[#0A2540]"
-              >
-                Kata Sandi
-              </label>
-              <div className="relative mt-1.5">
-                <input
-                  id="admin-login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Masukkan kata sandi administrator"
-                  className="min-h-[44px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 pr-11 pl-3.5 text-sm text-[#0A2540] focus:border-[#0099E5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
-                  className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-sky-50"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="h-4 w-4" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="btn-sk-primary flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white shadow-sm disabled:opacity-60"
-            >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {isLoggingIn ? 'Memverifikasi Akses...' : 'Masuk Dashboard Operator'}
+          <div className="flex flex-col justify-center p-7 sm:p-9 lg:col-span-7">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-extrabold text-[#0A2540]">
+                Masuk Operator
+              </h2>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                <Lock className="h-3.5 w-3.5 text-[#0077B6]" aria-hidden="true" />
+                <span>Akses Terbatas</span>
               </span>
-            </button>
-          </form>
+            </div>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Gunakan akun administrator resmi seperti{' '}
+              <span className="font-mono text-xs font-semibold text-[#0A2540]">
+                admin@smessaging.web.id
+              </span>{' '}
+              untuk membuka konsol operator.
+            </p>
 
-          <div className="mt-5 border-t border-slate-100 pt-4 text-center">
-            <button
-              type="button"
-              onClick={onExitAdmin}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0088CC] hover:underline"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Kembali ke Aplikasi Utama SMessaging</span>
-            </button>
+            {loginError && (
+              <div
+                role="alert"
+                className="mt-5 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-medium text-rose-800"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{loginError}</span>
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleOperatorLogin(e)} className="mt-6 space-y-4">
+              <div>
+                <label
+                  htmlFor="admin-login-email"
+                  className="block text-xs font-bold text-[#0A2540]"
+                >
+                  Email Administrator
+                </label>
+                <input
+                  id="admin-login-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="admin@smessaging.web.id"
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-[#0A2540] transition-colors focus:border-[#0077B6] focus:outline-none focus:ring-2 focus:ring-[#0077B6]/20"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-login-password"
+                  className="block text-xs font-bold text-[#0A2540]"
+                >
+                  Kata Sandi
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    id="admin-login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Masukkan kata sandi administrator"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pr-11 pl-3.5 text-sm text-[#0A2540] transition-colors focus:border-[#0077B6] focus:outline-none focus:ring-2 focus:ring-[#0077B6]/20"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                    className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isLoggingIn}
+                className="btn-sk-primary flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white disabled:opacity-60"
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {isLoggingIn ? 'Memverifikasi Akses...' : 'Masuk Konsol Admin'}
+                </span>
+              </button>
+            </form>
+
+            <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4">
+              <button
+                type="button"
+                onClick={onExitAdmin}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0077B6] hover:underline"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Kembali ke Aplikasi SMessaging</span>
+              </button>
+              <span className="text-[11px] text-slate-500">
+                smessaging.web.id
+              </span>
+            </div>
           </div>
         </div>
       </div>
     );
   }
 
+  // =========================================================================
+  // 2. GERBANG PENOLAKAN AKSES NON-ADMIN
+  // =========================================================================
   if (!isOperatorAuthorized) {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F4FAFF] px-4 py-8 text-[#0A2540]">
-        <div className="w-full max-w-md rounded-3xl border border-rose-200 bg-white p-6 text-center shadow-xl sm:p-8">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
-            <ShieldAlert className="h-7 w-7" aria-hidden="true" />
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-7 text-center shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
+            <ShieldAlert className="h-6 w-6" aria-hidden="true" />
           </div>
           <h1 className="mt-4 font-display text-lg font-extrabold text-[#0A2540]">
             Akses Terbatas Khusus Operator
           </h1>
-          <p className="mt-2 text-xs leading-relaxed text-[#52667A]">
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
             Akun yang sedang aktif (
             <span className="font-semibold text-[#0A2540]">
               {profile?.email || profile?.displayName}
@@ -575,7 +1039,7 @@ export function AdminOperatorPage({
             <button
               type="button"
               onClick={onExitAdmin}
-              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-sky-200 bg-white px-4 text-xs font-semibold text-[#0A2540] hover:bg-sky-50"
+              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-[#0A2540] hover:bg-slate-50"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Kembali ke Aplikasi SMessaging</span>
@@ -586,333 +1050,1206 @@ export function AdminOperatorPage({
     );
   }
 
+  const navGroups: Array<{
+    groupLabel: string;
+    items: Array<{
+      id: OperatorSection;
+      label: string;
+      icon: typeof LayoutDashboard;
+      count?: number;
+      highlight?: 'amber' | 'neutral';
+    }>;
+  }> = [
+    {
+      groupLabel: 'Ikhtisar',
+      items: [
+        {
+          id: 'overview',
+          label: 'Ringkasan',
+          icon: LayoutDashboard,
+        },
+      ],
+    },
+    {
+      groupLabel: 'Operasional & Moderasi',
+      items: [
+        {
+          id: 'queue',
+          label: 'Antrean Verifikasi',
+          icon: Clock,
+          count: pendingUsers.length,
+          highlight: pendingUsers.length > 0 ? 'amber' : 'neutral',
+        },
+        {
+          id: 'accounts',
+          label: 'Direktori Pengguna',
+          icon: Users,
+          count: users.length,
+        },
+        {
+          id: 'groups',
+          label: 'Pemantauan Grup',
+          icon: Activity,
+          count: groups.length,
+        },
+        {
+          id: 'reports',
+          label: 'Laporan & Masukan',
+          icon: Inbox,
+          count: feedbackEntries.length,
+        },
+      ],
+    },
+    {
+      groupLabel: 'Tata Kelola & Keamanan',
+      items: [
+        {
+          id: 'settings',
+          label: 'Pengaturan Platform',
+          icon: SlidersHorizontal,
+        },
+        {
+          id: 'audit',
+          label: 'Log Audit Operator',
+          icon: FileText,
+          count: auditLogs.length,
+        },
+      ],
+    },
+  ];
+
+  const renderSidebarContent = () => (
+    <div className="flex h-full flex-col bg-[#0A2540] text-white">
+      <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <BrandMark size="sm" className="ring-white/20" />
+          <div className="min-w-0">
+            <p className="truncate font-display text-sm font-extrabold tracking-tight text-white">
+              SMessaging
+            </p>
+            <p className="truncate text-[11px] font-medium text-sky-200/90">
+              Admin Console
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(false)}
+          aria-label="Tutup menu navigasi admin"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white lg:hidden"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <nav
+        aria-label="Menu utama konsol admin"
+        className="custom-scrollbar flex-1 space-y-6 overflow-y-auto px-3 py-5"
+      >
+        {navGroups.map((group) => (
+          <div key={group.groupLabel}>
+            <p className="px-3 text-[11px] font-semibold tracking-wide text-slate-400">
+              {group.groupLabel}
+            </p>
+            <ul className="mt-2 space-y-1">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeSection === item.id;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => navigateSection(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#0077B6] text-white'
+                          : 'text-slate-200 hover:bg-white/8 hover:text-white'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            active ? 'text-white' : 'text-sky-300/90'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {typeof item.count === 'number' && item.count > 0 && (
+                        <span
+                          className={`shrink-0 font-mono text-[11px] tabular-nums ${
+                            item.highlight === 'amber'
+                              ? 'rounded-md bg-amber-500 px-1.5 py-0.5 font-bold text-[#0A2540]'
+                              : active
+                                ? 'text-sky-100'
+                                : 'text-slate-400'
+                          }`}
+                        >
+                          {item.count}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <div className="border-t border-white/10 p-4">
+        <div className="flex items-center gap-2.5">
+          <Avatar
+            name={actorName}
+            colorClass={profile?.avatarColor || 'bg-[#0077B6] text-white'}
+            size="sm"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-bold text-white">{actorName}</p>
+            <p className="truncate text-[11px] text-slate-300">
+              {actorEmail || 'Operator Aktif'}
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onExitAdmin}
+            className="flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/8 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/15 whitespace-nowrap"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Chat App</span>
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-rose-700 whitespace-nowrap"
+          >
+            <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Keluar</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // =========================================================================
+  // 3. WORKSPACE KONSOL ADMIN UTAMA
+  // =========================================================================
+  const currentMeta = SECTION_META[activeSection];
+
   return (
-    <div className="min-h-[100dvh] bg-[#F4FAFF] text-[#0A2540]">
-      {/* Header Operator */}
-      <header className="sticky top-0 z-30 border-b border-sky-900/20 bg-[#0A2540] text-white shadow-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#38BDF8]">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+    <div className="flex min-h-[100dvh] w-full bg-[#F8FAFC] text-[#0A2540]">
+      <aside className="hidden w-64 shrink-0 lg:sticky lg:top-0 lg:block lg:h-[100dvh]">
+        {renderSidebarContent()}
+      </aside>
+
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] shadow-xl">
+            {renderSidebarContent()}
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Buka menu navigasi admin"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-[#0A2540] hover:bg-slate-50 lg:hidden"
+              >
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs">
+                <span className="hidden font-semibold text-slate-500 sm:inline whitespace-nowrap">
+                  SMessaging Admin
+                </span>
+                <ChevronRight
+                  className="hidden h-3.5 w-3.5 shrink-0 text-slate-400 sm:inline"
+                  aria-hidden="true"
+                />
+                <span className="truncate font-display text-sm font-bold text-[#0A2540]">
+                  {currentMeta.title}
+                </span>
+              </nav>
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate font-display text-base font-extrabold text-white sm:text-lg">
-                  Panel Admin Operator SMessaging
-                </h1>
-                <span className="hidden rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300 sm:inline-flex">
-                  {firebaseConfig.projectId || 'Live'}
+
+            <div className="flex shrink-0 items-center gap-3">
+              <div className="hidden items-center gap-2 text-xs text-slate-600 md:flex">
+                <span
+                  className={`font-semibold ${
+                    appConfig.maintenanceMode ? 'text-amber-700' : 'text-emerald-700'
+                  }`}
+                >
+                  {appConfig.maintenanceMode ? 'Mode Pemeliharaan' : 'Operasional Normal'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-[11px] text-slate-500">
+                  {firebaseConfig.projectId || 'cloud-firestore'}
                 </span>
               </div>
-              <p className="truncate text-xs text-sky-200/90">
-                Operator: {actorName} {actorEmail ? `(${actorEmail})` : ''}
-              </p>
+
+              <button
+                type="button"
+                onClick={onExitAdmin}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0A2540] transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Buka Aplikasi</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="font-display text-xl font-extrabold tracking-tight text-[#0A2540] sm:text-2xl">
+                {currentMeta.title}
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">{currentMeta.subtitle}</p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={onExitAdmin}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+          {feedback && (
+            <div
+              role={feedback.type === 'error' ? 'alert' : 'status'}
+              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold ${
+                feedback.type === 'error'
+                  ? 'border-rose-200 bg-rose-50 text-rose-800'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              }`}
             >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Aplikasi Chat</span>
-            </button>
-            <button
-              type="button"
-              onClick={onLogout}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-rose-500/90 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-rose-600"
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Keluar</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
-        {/* Ringkasan Statistik */}
-        <section
-          aria-label="Ringkasan statistik platform"
-          className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-        >
-          <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs">
-            <p className="text-[11px] font-bold tracking-wide text-[#52667A] uppercase">
-              Total Pengguna
-            </p>
-            <p className="mt-1 text-2xl font-extrabold text-[#0A2540] tabular-nums">
-              {users.length}
-            </p>
-            <p className="mt-0.5 text-[11px] text-emerald-700">
-              {activeUsersCount} aktif · {onlineUsersCount} online
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-2xs">
-            <p className="text-[11px] font-bold tracking-wide text-amber-800 uppercase">
-              Antrean Persetujuan
-            </p>
-            <p className="mt-1 text-2xl font-extrabold text-amber-950 tabular-nums">
-              {pendingUsers.length}
-            </p>
-            <p className="mt-0.5 text-[11px] text-amber-800">
-              Menunggu verifikasi operator
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs">
-            <p className="text-[11px] font-bold tracking-wide text-[#52667A] uppercase">
-              Grup Aktif
-            </p>
-            <p className="mt-1 text-2xl font-extrabold text-[#0A2540] tabular-nums">
-              {groups.length}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[#52667A]">
-              Pemantauan kepatuhan PSE
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-            <p className="text-[11px] font-bold tracking-wide text-[#52667A] uppercase">
-              Ditangguhkan
-            </p>
-            <p className="mt-1 text-2xl font-extrabold text-rose-700 tabular-nums">
-              {suspendedUsersCount}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[#52667A]">
-              {auditLogs.length} catatan audit terbaru
-            </p>
-          </div>
-        </section>
-
-        {/* Tab Navigasi Operator */}
-        <div
-          role="tablist"
-          aria-label="Navigasi Panel Operator"
-          className="flex gap-1.5 overflow-x-auto rounded-2xl border border-sky-100 bg-white p-1.5 shadow-2xs"
-        >
-          {(
-            [
-              {
-                id: 'queue' as const,
-                label: 'Antrean Persetujuan',
-                icon: Clock,
-                badge: pendingUsers.length,
-              },
-              {
-                id: 'accounts' as const,
-                label: 'Semua Akun',
-                icon: Users,
-                badge: users.length,
-              },
-              {
-                id: 'groups' as const,
-                label: 'Grup & Aktivitas',
-                icon: Activity,
-                badge: groups.length,
-              },
-              {
-                id: 'audit' as const,
-                label: 'Audit Log & Sistem',
-                icon: FileText,
-                badge: auditLogs.length,
-              },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
+              <div className="flex items-center gap-2">
+                {feedback.type === 'error' ? (
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{feedback.message}</span>
+              </div>
               <button
-                key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  setFeedback(null);
-                }}
-                className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
-                  active
-                    ? 'bg-[#0A2540] text-white shadow-xs'
-                    : 'text-[#52667A] hover:bg-sky-50 hover:text-[#0A2540]'
-                }`}
+                onClick={() => setFeedback(null)}
+                aria-label="Tutup pemberitahuan"
+                className="rounded-md p-1 hover:bg-black/5"
               >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-                <span>{tab.label}</span>
-                {tab.badge > 0 && (
-                  <span
-                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                      tab.id === 'queue'
-                        ? 'bg-amber-500 text-white'
-                        : active
-                          ? 'bg-white/20 text-white'
-                          : 'bg-sky-100 text-[#0A2540]'
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          {activeSection === 'overview' && (
+            <div className="space-y-6">
+              <section
+                aria-label="Ringkasan metrik platform"
+                className="grid grid-cols-1 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"
+              >
+                <button
+                  type="button"
+                  onClick={() => navigateSection('accounts')}
+                  className="p-5 text-left transition-colors hover:bg-slate-50"
+                >
+                  <p className="text-xs font-semibold text-slate-600">Total Pengguna</p>
+                  <p className="mt-2 font-display text-3xl font-extrabold text-[#0A2540] tabular-nums">
+                    {loadingUsers ? '—' : users.length}
+                  </p>
+                  <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+                    <span className="font-semibold text-emerald-700">{activeUsersCount} aktif</span>
+                    <span className="mx-1.5" aria-hidden="true">·</span>
+                    <span>{onlineUsersCount} online</span>
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateSection('queue')}
+                  className="p-5 text-left transition-colors hover:bg-slate-50"
+                >
+                  <p className="text-xs font-semibold text-slate-600">Antrean Verifikasi</p>
+                  <p
+                    className={`mt-2 font-display text-3xl font-extrabold tabular-nums ${
+                      pendingUsers.length > 0 ? 'text-amber-700' : 'text-[#0A2540]'
                     }`}
                   >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+                    {loadingUsers ? '—' : pendingUsers.length}
+                  </p>
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    {pendingUsers.length > 0
+                      ? 'Perlu persetujuan operator'
+                      : 'Tidak ada antrean tertunda'}
+                  </p>
+                </button>
 
-        {feedback && (
-          <div
-            role={feedback.type === 'error' ? 'alert' : 'status'}
-            className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-xs font-semibold ${
-              feedback.type === 'error'
-                ? 'border-rose-200 bg-rose-50 text-rose-800'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-            }`}
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{feedback.message}</span>
-          </div>
-        )}
+                <button
+                  type="button"
+                  onClick={() => navigateSection('groups')}
+                  className="p-5 text-left transition-colors hover:bg-slate-50"
+                >
+                  <p className="text-xs font-semibold text-slate-600">Grup Obrolan Aktif</p>
+                  <p className="mt-2 font-display text-3xl font-extrabold text-[#0A2540] tabular-nums">
+                    {loadingGroups ? '—' : groups.length}
+                  </p>
+                  <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+                    {suspendedUsersCount} akun ditangguhkan
+                  </p>
+                </button>
 
-        {/* TAB 1: ANTREAN PERSETUJUAN */}
-        {activeTab === 'queue' && (
-          <section className="rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="font-display text-base font-extrabold text-[#0A2540]">
-                  Antrean Persetujuan Akun Baru ({pendingUsers.length})
-                </h2>
-                <p className="mt-0.5 text-xs text-[#52667A]">
-                  Setujui pendaftar yang tervalidasi atau tangguhkan / hapus pendaftar yang mencurigakan.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => navigateSection('reports')}
+                  className="p-5 text-left transition-colors hover:bg-slate-50"
+                >
+                  <p className="text-xs font-semibold text-slate-600">Laporan &amp; Masukan</p>
+                  <p className="mt-2 font-display text-3xl font-extrabold text-[#0A2540] tabular-nums">
+                    {loadingFeedback ? '—' : feedbackEntries.length}
+                  </p>
+                  <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+                    {bugReportsCount} kendala teknis · {feedbackEntries.length - bugReportsCount} saran
+                  </p>
+                </button>
+              </section>
+
+              <div className="grid gap-6 lg:grid-cols-12">
+                <section className="rounded-xl border border-slate-200 bg-white lg:col-span-7">
+                  <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                    <div>
+                      <h2 className="font-display text-base font-bold text-[#0A2540]">
+                        Menunggu Persetujuan
+                      </h2>
+                      <p className="text-xs text-slate-600">
+                        Pendaftar terbaru yang memerlukan verifikasi akses.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigateSection('queue')}
+                      className="text-xs font-semibold text-[#0077B6] hover:underline whitespace-nowrap"
+                    >
+                      Lihat Semua ({pendingUsers.length})
+                    </button>
+                  </div>
+
+                  {loadingUsers ? (
+                    <div className="divide-y divide-slate-100 p-5">
+                      {[1, 2, 3].map((idx) => (
+                        <div key={idx} className="flex items-center justify-between py-3">
+                          <div className="h-4 w-44 rounded bg-slate-100" />
+                          <div className="h-8 w-24 rounded bg-slate-100" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : pendingUsers.length === 0 ? (
+                    <div className="px-5 py-10 text-center">
+                      <UserCheck className="mx-auto h-7 w-7 text-[#0077B6]" aria-hidden="true" />
+                      <p className="mt-2.5 text-sm font-bold text-[#0A2540]">
+                        Antrean Verifikasi Bersih
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Seluruh pendaftaran pengguna baru sudah ditinjau.
+                      </p>
+                    </div>
+                  ) : (
+                    <ul className="divide-y divide-slate-100">
+                      {pendingUsers.slice(0, 5).map((applicant) => {
+                        const isBusy = busyKey === `user:${applicant.uid}`;
+                        return (
+                          <li
+                            key={applicant.uid}
+                            className="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-center"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setInspectedUserId(applicant.uid)}
+                              className="flex min-w-0 items-center gap-3 text-left hover:opacity-85"
+                            >
+                              <Avatar
+                                name={applicant.displayName}
+                                colorClass={applicant.avatarColor}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-bold text-[#0A2540]">
+                                  {applicant.displayName}
+                                </p>
+                                <p className="truncate font-mono text-xs text-slate-600 tabular-nums">
+                                  {applicant.phoneNumber || '-'}
+                                  <span className="mx-1.5 font-sans" aria-hidden="true">·</span>
+                                  <span className="font-sans">{applicant.email || '-'}</span>
+                                </p>
+                              </div>
+                            </button>
+
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  void handleUpdateUser(
+                                    applicant,
+                                    { role: 'member', status: 'active' },
+                                    'approve_user',
+                                    `${applicant.displayName} disetujui sebagai anggota aktif.`,
+                                    `Menyetujui pendaftar baru (${applicant.phoneNumber})`
+                                  )
+                                }
+                                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#0077B6] px-3 text-xs font-semibold text-white hover:bg-[#005f99] disabled:opacity-50 whitespace-nowrap"
+                              >
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Setujui</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setInspectedUserId(applicant.uid)}
+                                className="inline-flex min-h-[34px] items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                              >
+                                Tinjau
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                <div className="space-y-6 lg:col-span-5">
+                  <section className="rounded-xl border border-slate-200 bg-white p-5">
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-display text-base font-bold text-[#0A2540]">
+                        Status Operasional
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => navigateSection('settings')}
+                        className="text-xs font-semibold text-[#0077B6] hover:underline whitespace-nowrap"
+                      >
+                        Kelola
+                      </button>
+                    </div>
+                    <dl className="mt-4 divide-y divide-slate-100 text-xs">
+                      <div className="flex items-center justify-between py-2.5">
+                        <dt className="text-slate-600">Registrasi Publik</dt>
+                        <dd
+                          className={`font-bold ${
+                            appConfig.allowRegistration ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {appConfig.allowRegistration ? 'Dibuka' : 'Ditutup'}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between py-2.5">
+                        <dt className="text-slate-600">Mode Pemeliharaan</dt>
+                        <dd
+                          className={`font-bold ${
+                            appConfig.maintenanceMode ? 'text-amber-700' : 'text-emerald-700'
+                          }`}
+                        >
+                          {appConfig.maintenanceMode ? 'Aktif (Admin Saja)' : 'Nonaktif'}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between py-2.5">
+                        <dt className="text-slate-600">Operator Admin Aktif</dt>
+                        <dd className="font-mono font-bold text-[#0A2540] tabular-nums">
+                          {adminUsersCount} akun
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+
+                  <section className="rounded-xl border border-slate-200 bg-white">
+                    <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+                      <h2 className="font-display text-base font-bold text-[#0A2540]">
+                        Aktivitas Audit Terbaru
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => navigateSection('audit')}
+                        className="text-xs font-semibold text-[#0077B6] hover:underline whitespace-nowrap"
+                      >
+                        Semua Log
+                      </button>
+                    </div>
+                    {auditLogs.length === 0 ? (
+                      <p className="px-5 py-6 text-center text-xs text-slate-500">
+                        Belum ada aktivitas audit tercatat.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-slate-100">
+                        {auditLogs.slice(0, 4).map((entry) => {
+                          const meta = AUDIT_ACTION_LABELS[entry.action];
+                          return (
+                            <li key={entry.id} className="px-5 py-3">
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className={`font-bold ${meta.textClass}`}>
+                                  {meta.label}
+                                </span>
+                                <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                  {formatDateSafe(entry.createdAt)}
+                                </span>
+                              </div>
+                              <p className="mt-1 truncate text-xs font-medium text-[#0A2540]">
+                                {entry.targetLabel}
+                              </p>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </section>
+                </div>
               </div>
             </div>
+          )}
 
-            {pendingUsers.length === 0 ? (
-              <div className="mt-5 rounded-2xl border border-dashed border-sky-200 bg-[#F4FAFF]/60 p-8 text-center">
-                <UserCheck className="mx-auto h-8 w-8 text-[#0099E5]" aria-hidden="true" />
-                <p className="mt-2.5 text-sm font-bold text-[#0A2540]">
-                  Semua Antrean Bersih
-                </p>
-                <p className="mt-1 text-xs text-[#52667A]">
-                  Tidak ada pendaftaran pengguna baru yang menunggu persetujuan saat ini.
-                </p>
+          {activeSection === 'queue' && (
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                <div className="flex items-center gap-3">
+                  {pendingUsers.length > 0 && (
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#0A2540]">
+                      <input
+                        type="checkbox"
+                        checked={
+                          pendingUsers.length > 0 &&
+                          selectedPendingUids.length === pendingUsers.length
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedPendingUids(pendingUsers.map((u) => u.uid));
+                          } else {
+                            setSelectedPendingUids([]);
+                          }
+                        }}
+                        className="h-4 w-4 rounded border-slate-300 text-[#0077B6] focus:ring-[#0077B6]"
+                      />
+                      <span>
+                        Pilih Semua ({pendingUsers.length})
+                      </span>
+                    </label>
+                  )}
+                  {pendingUsers.length === 0 && (
+                    <span className="text-sm font-bold text-[#0A2540]">
+                      Daftar Pendaftar Baru (0)
+                    </span>
+                  )}
+                </div>
+
+                {selectedPendingUids.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busyKey === 'batch:approve'}
+                    onClick={() => void handleBatchApproveSelected()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#0077B6] px-4 text-xs font-bold text-white hover:bg-[#005f99] disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <UserCheck className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {busyKey === 'batch:approve'
+                        ? 'Memproses...'
+                        : `Setujui Terpilih (${selectedPendingUids.length})`}
+                    </span>
+                  </button>
+                )}
               </div>
-            ) : (
-              <ul className="mt-4 space-y-3">
-                {pendingUsers.map((applicant) => {
-                  const isBusy = busyKey === `user:${applicant.uid}`;
-                  return (
-                    <li
-                      key={applicant.uid}
-                      className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/40 p-4 sm:flex-row sm:items-center"
-                    >
-                      <div className="flex min-w-0 items-start gap-3">
-                        <Avatar
-                          name={applicant.displayName}
-                          colorClass={applicant.avatarColor}
-                          size="md"
-                        />
-                        <div className="min-w-0 space-y-1">
-                          <p className="truncate text-sm font-bold text-[#0A2540]">
-                            {applicant.displayName}
-                          </p>
-                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#52667A]">
-                            <span className="flex items-center gap-1 truncate">
-                              <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span>{applicant.phoneNumber || '-'}</span>
-                            </span>
-                            <span className="flex items-center gap-1 truncate">
-                              <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span className="truncate">{applicant.email || '-'}</span>
-                            </span>
-                          </div>
-                          {applicant.createdAt && (
-                            <p className="text-[11px] text-slate-500">
-                              Daftar: {formatFullDateTime(Date.parse(applicant.createdAt) || Date.now())}
+
+              {loadingUsers ? (
+                <div className="divide-y divide-slate-100 p-5">
+                  {[1, 2, 3].map((idx) => (
+                    <div key={idx} className="py-4">
+                      <div className="h-4 w-56 rounded bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
+              ) : pendingUsers.length === 0 ? (
+                <div className="px-6 py-14 text-center">
+                  <UserCheck className="mx-auto h-9 w-9 text-[#0077B6]" aria-hidden="true" />
+                  <p className="mt-3 text-base font-bold text-[#0A2540]">
+                    Semua Antrean Bersih
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Tidak ada pendaftaran pengguna baru yang menunggu persetujuan saat ini.
+                  </p>
+                </div>
+              ) : (
+                <ul className="divide-y divide-slate-200">
+                  {pendingUsers.map((applicant) => {
+                    const isBusy =
+                      busyKey === `user:${applicant.uid}` ||
+                      busyKey === 'batch:approve';
+                    const isChecked = selectedPendingUids.includes(applicant.uid);
+                    return (
+                      <li
+                        key={applicant.uid}
+                        className={`flex flex-col justify-between gap-4 px-5 py-4 transition-colors sm:flex-row sm:items-center ${
+                          isChecked ? 'bg-sky-50/60' : 'hover:bg-slate-50/70'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-start gap-3">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            aria-label={`Pilih ${applicant.displayName}`}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedPendingUids((prev) =>
+                                  prev.includes(applicant.uid) ? prev : [...prev, applicant.uid]
+                                );
+                              } else {
+                                setSelectedPendingUids((prev) =>
+                                  prev.filter((id) => id !== applicant.uid)
+                                );
+                              }
+                            }}
+                            className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-[#0077B6] focus:ring-[#0077B6]"
+                          />
+                          <Avatar
+                            name={applicant.displayName}
+                            colorClass={applicant.avatarColor}
+                            size="md"
+                          />
+                          <div className="min-w-0 space-y-1">
+                            <button
+                              type="button"
+                              onClick={() => setInspectedUserId(applicant.uid)}
+                              className="truncate text-left text-sm font-bold text-[#0A2540] hover:text-[#0077B6] hover:underline"
+                            >
+                              {applicant.displayName}
+                            </button>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                                <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                                <span>{applicant.phoneNumber || '-'}</span>
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 truncate">
+                                <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                                <span className="truncate">{applicant.email || '-'}</span>
+                              </span>
+                            </div>
+                            <p className="font-mono text-[11px] text-slate-500 tabular-nums">
+                              Daftar: {formatDateSafe(applicant.createdAt)}
                             </p>
-                          )}
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            void handleUpdateUser(
-                              applicant,
-                              { role: 'member', status: 'active' },
-                              'approve_user',
-                              `${applicant.displayName} disetujui sebagai anggota aktif.`,
-                              `Menyetujui pendaftar baru (${applicant.phoneNumber})`
-                            )
-                          }
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                          <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Setujui</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            void handleUpdateUser(
-                              applicant,
-                              { role: 'member', status: 'suspended' },
-                              'suspend_user',
-                              `${applicant.displayName} ditangguhkan.`,
-                              `Menolak/menangguhkan pendaftar (${applicant.phoneNumber})`
-                            )
-                          }
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
-                        >
-                          <UserX className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Tangguhkan</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            setConfirmTarget({ kind: 'delete_user', user: applicant })
-                          }
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Hapus</span>
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        )}
+                        <div className="flex flex-wrap items-center gap-2 pl-7 sm:pl-0">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void handleUpdateUser(
+                                applicant,
+                                { role: 'member', status: 'active' },
+                                'approve_user',
+                                `${applicant.displayName} disetujui sebagai anggota aktif.`,
+                                `Menyetujui pendaftar baru (${applicant.phoneNumber})`
+                              )
+                            }
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Setujui</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void handleUpdateUser(
+                                applicant,
+                                { role: 'member', status: 'suspended' },
+                                'suspend_user',
+                                `${applicant.displayName} ditangguhkan.`,
+                                `Menolak/menangguhkan pendaftar (${applicant.phoneNumber})`
+                              )
+                            }
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Tangguhkan</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              setConfirmTarget({ kind: 'delete_user', user: applicant })
+                            }
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
 
-        {/* TAB 2: PANTAU SEMUA AKUN */}
-        {activeTab === 'accounts' && (
-          <section className="rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs sm:p-6">
-            <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
-              <div>
-                <h2 className="font-display text-base font-extrabold text-[#0A2540]">
-                  Direktori Seluruh Akun ({filteredAccounts.length})
-                </h2>
-                <p className="mt-0.5 text-xs text-[#52667A]">
-                  Cari berdasarkan nama, nomor telepon, email, atau UID pengguna.
-                </p>
+          {activeSection === 'accounts' && (
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center">
+                <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+                  {(
+                    [
+                      { id: 'all' as const, label: `Semua (${users.length})` },
+                      { id: 'active' as const, label: `Aktif (${activeUsersCount})` },
+                      { id: 'pending' as const, label: `Menunggu (${pendingUsers.length})` },
+                      { id: 'suspended' as const, label: `Ditangguhkan (${suspendedUsersCount})` },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setAccountFilter(tab.id)}
+                      className={`min-h-[32px] rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        accountFilter === tab.id
+                          ? 'bg-white text-[#0A2540] shadow-2xs'
+                          : 'text-slate-600 hover:text-[#0A2540]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Filter peran akun"
+                    value={roleFilter}
+                    onChange={(e) => setRoleFilter(e.target.value as RoleFilter)}
+                    className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                  >
+                    <option value="all">Semua Peran</option>
+                    <option value="member">Member</option>
+                    <option value="admin">Admin ({adminUsersCount})</option>
+                  </select>
+
+                  <div className="relative min-w-[220px] flex-1 sm:flex-initial">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={accountSearch}
+                      onChange={(e) => setAccountSearch(e.target.value)}
+                      placeholder="Cari nama, telepon, email, UID..."
+                      className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-xs text-[#0A2540] placeholder:text-slate-400 focus:border-[#0077B6] focus:outline-none sm:w-64"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleExportAccountsCsv}
+                    disabled={filteredAccounts.length === 0}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0A2540] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Ekspor CSV</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <select
-                  aria-label="Filter status akun"
-                  value={accountFilter}
-                  onChange={(e) => setAccountFilter(e.target.value as AccountFilter)}
-                  className="min-h-[38px] rounded-xl border border-sky-200 bg-[#F4FAFF] px-3 text-xs font-semibold text-[#0A2540] focus:border-[#0099E5] focus:outline-none"
-                >
-                  <option value="all">Semua Status ({users.length})</option>
-                  <option value="active">Aktif ({activeUsersCount})</option>
-                  <option value="pending">Pending ({pendingUsers.length})</option>
-                  <option value="suspended">Ditangguhkan ({suspendedUsersCount})</option>
-                </select>
+              {loadingUsers ? (
+                <div className="divide-y divide-slate-100 p-5">
+                  {[1, 2, 3, 4].map((idx) => (
+                    <div key={idx} className="py-3.5">
+                      <div className="h-4 w-full max-w-lg rounded bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
+              ) : filteredAccounts.length === 0 ? (
+                <div className="px-6 py-12 text-center text-sm text-slate-600">
+                  Tidak ada akun yang cocok dengan filter atau kata kunci pencarian.
+                </div>
+              ) : (
+                <>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
+                          <th scope="col" className="px-5 py-3">Pengguna</th>
+                          <th scope="col" className="px-4 py-3">Kontak</th>
+                          <th scope="col" className="px-4 py-3">Peran</th>
+                          <th scope="col" className="px-4 py-3">Status</th>
+                          <th scope="col" className="px-4 py-3">Terakhir Aktif</th>
+                          <th scope="col" className="px-5 py-3 text-right">Tindakan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredAccounts.map((member) => {
+                          const isSelf = member.uid === actorUid;
+                          const isBusy = busyKey === `user:${member.uid}`;
+                          const isActive = member.status === 'active';
+                          return (
+                            <tr
+                              key={member.uid}
+                              className="transition-colors hover:bg-slate-50/80"
+                            >
+                              <td className="px-5 py-3">
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedUserId(member.uid)}
+                                  className="flex items-center gap-3 text-left"
+                                >
+                                  <Avatar
+                                    name={member.displayName}
+                                    colorClass={member.avatarColor}
+                                    size="sm"
+                                    isOnline={member.isOnline}
+                                    showPresence={isActive}
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="max-w-[180px] truncate text-sm font-bold text-[#0A2540] hover:text-[#0077B6]">
+                                      {member.displayName}
+                                      {isSelf ? ' (Anda)' : ''}
+                                    </p>
+                                    <p className="max-w-[180px] truncate font-mono text-[11px] text-slate-500">
+                                      {member.uid}
+                                    </p>
+                                  </div>
+                                </button>
+                              </td>
+                              <td className="px-4 py-3">
+                                <p className="font-mono font-medium text-[#0A2540] tabular-nums">
+                                  {member.phoneNumber || '-'}
+                                </p>
+                                <p className="max-w-[200px] truncate text-slate-600">
+                                  {member.email || '-'}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3">
+                                <select
+                                  aria-label={`Ubah peran ${member.displayName}`}
+                                  disabled={isSelf || isBusy}
+                                  value={member.role}
+                                  onChange={(e) => {
+                                    const nextRole: UserRole =
+                                      e.target.value === 'admin' ? 'admin' : 'member';
+                                    void handleUpdateUser(
+                                      member,
+                                      { role: nextRole, status: member.status },
+                                      'change_role',
+                                      `Peran ${member.displayName} diubah menjadi ${nextRole}.`,
+                                      `Peran diubah menjadi ${nextRole}`
+                                    );
+                                  }}
+                                  className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#0A2540] disabled:opacity-50"
+                                >
+                                  <option value="member">Member</option>
+                                  <option value="admin">Admin</option>
+                                </select>
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                {renderAccountStatusLabel(member.status)}
+                                {member.isOnline && isActive && (
+                                  <span className="mt-0.5 block text-[11px] text-[#0077B6]">
+                                    Sedang online
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-[11px] text-slate-600 tabular-nums whitespace-nowrap">
+                                {formatDateSafe(member.lastSeenAt || member.createdAt)}
+                              </td>
+                              <td className="px-5 py-3 text-right">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setInspectedUserId(member.uid)}
+                                    className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                                  >
+                                    Detail
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isSelf || isBusy}
+                                    onClick={() => {
+                                      const nextStatus: UserAccountStatus = isActive
+                                        ? 'suspended'
+                                        : 'active';
+                                      void handleUpdateUser(
+                                        member,
+                                        { role: member.role, status: nextStatus },
+                                        isActive ? 'suspend_user' : 'activate_user',
+                                        isActive
+                                          ? `Akun ${member.displayName} ditangguhkan.`
+                                          : `Akun ${member.displayName} diaktifkan kembali.`,
+                                        isActive
+                                          ? 'Menangguhkan akses akun'
+                                          : 'Mengaktifkan kembali akses akun'
+                                      );
+                                    }}
+                                    className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap ${
+                                      isActive
+                                        ? 'border-amber-200 bg-white text-amber-800 hover:bg-amber-50'
+                                        : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                    }`}
+                                  >
+                                    {isActive ? (
+                                      <>
+                                        <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Tangguhkan</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Aktifkan</span>
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isSelf || isBusy}
+                                    aria-label={`Hapus akun ${member.displayName}`}
+                                    onClick={() =>
+                                      setConfirmTarget({ kind: 'delete_user', user: member })
+                                    }
+                                    className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <ul className="divide-y divide-slate-200 md:hidden">
+                    {filteredAccounts.map((member) => {
+                      const isSelf = member.uid === actorUid;
+                      const isBusy = busyKey === `user:${member.uid}`;
+                      const isActive = member.status === 'active';
+                      return (
+                        <li key={member.uid} className="space-y-3 px-4 py-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <button
+                              type="button"
+                              onClick={() => setInspectedUserId(member.uid)}
+                              className="flex min-w-0 items-center gap-3 text-left"
+                            >
+                              <Avatar
+                                name={member.displayName}
+                                colorClass={member.avatarColor}
+                                size="sm"
+                                isOnline={member.isOnline}
+                                showPresence={isActive}
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-bold text-[#0A2540]">
+                                  {member.displayName}
+                                  {isSelf ? ' (Anda)' : ''}
+                                </p>
+                                <p className="truncate font-mono text-xs text-slate-600 tabular-nums">
+                                  {member.phoneNumber || '-'}
+                                </p>
+                              </div>
+                            </button>
+                            {renderAccountStatusLabel(member.status)}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setInspectedUserId(member.uid)}
+                              className="min-h-[36px] rounded-lg border border-slate-200 px-3 text-xs font-semibold text-[#0A2540]"
+                            >
+                              Detail &amp; Peran
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSelf || isBusy}
+                              onClick={() => {
+                                const nextStatus: UserAccountStatus = isActive
+                                  ? 'suspended'
+                                  : 'active';
+                                void handleUpdateUser(
+                                  member,
+                                  { role: member.role, status: nextStatus },
+                                  isActive ? 'suspend_user' : 'activate_user',
+                                  isActive
+                                    ? `Akun ${member.displayName} ditangguhkan.`
+                                    : `Akun ${member.displayName} diaktifkan kembali.`,
+                                  isActive
+                                    ? 'Menangguhkan akses akun'
+                                    : 'Mengaktifkan kembali akses akun'
+                                );
+                              }}
+                              className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
+                                isActive
+                                  ? 'border-amber-200 text-amber-800'
+                                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                              }`}
+                            >
+                              {isActive ? 'Tangguhkan' : 'Aktifkan'}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+            </section>
+          )}
+
+          {activeSection === 'groups' && (
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center">
+                <p className="text-sm font-bold text-[#0A2540] tabular-nums">
+                  Total Grup Terdaftar: {filteredGroups.length}
+                </p>
+
+                <div className="relative w-full sm:w-72">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={groupSearch}
+                    onChange={(e) => setGroupSearch(e.target.value)}
+                    placeholder="Cari nama grup, pembuat, atau ID..."
+                    className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-xs text-[#0A2540] placeholder:text-slate-400 focus:border-[#0077B6] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {loadingGroups ? (
+                <div className="divide-y divide-slate-100 p-5">
+                  {[1, 2, 3].map((idx) => (
+                    <div key={idx} className="py-3.5">
+                      <div className="h-4 w-64 rounded bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
+              ) : filteredGroups.length === 0 ? (
+                <div className="px-6 py-12 text-center text-sm text-slate-600">
+                  Belum ada grup aktif yang cocok dengan pencarian.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
+                        <th scope="col" className="px-5 py-3">Nama Grup</th>
+                        <th scope="col" className="px-4 py-3 text-right">Anggota</th>
+                        <th scope="col" className="px-4 py-3">Pembuat</th>
+                        <th scope="col" className="px-4 py-3">Aktivitas Terakhir</th>
+                        <th scope="col" className="px-5 py-3 text-right">Tindakan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredGroups.map((group) => {
+                        const isBusy = busyKey === `group:${group.id}`;
+                        const creator = group.createdBy
+                          ? usersById.get(group.createdBy)
+                          : undefined;
+                        return (
+                          <tr key={group.id} className="transition-colors hover:bg-slate-50/80">
+                            <td className="px-5 py-3.5">
+                              <button
+                                type="button"
+                                onClick={() => setInspectedGroupId(group.id)}
+                                className="flex items-start gap-3 text-left"
+                              >
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-[#0077B6]">
+                                  <Users className="h-4 w-4" aria-hidden="true" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="max-w-[240px] truncate text-sm font-bold text-[#0A2540] hover:text-[#0077B6]">
+                                    {group.title}
+                                  </p>
+                                  <p className="max-w-[260px] truncate text-slate-600">
+                                    {group.lastMessageText || 'Belum ada pesan teks'}
+                                  </p>
+                                </div>
+                              </button>
+                            </td>
+                            <td className="px-4 py-3.5 text-right font-mono font-bold text-[#0A2540] tabular-nums whitespace-nowrap">
+                              {group.participantCount}
+                            </td>
+                            <td className="px-4 py-3.5 text-slate-700 whitespace-nowrap">
+                              {creator?.displayName || group.createdBy || '-'}
+                            </td>
+                            <td className="px-4 py-3.5 font-mono text-[11px] text-slate-600 tabular-nums whitespace-nowrap">
+                              {formatDateSafe(group.lastMessageAt || group.createdAt)}
+                            </td>
+                            <td className="px-5 py-3.5 text-right">
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedGroupId(group.id)}
+                                  className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-[#0A2540] hover:bg-slate-50 whitespace-nowrap"
+                                >
+                                  Inspeksi Anggota
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    setConfirmTarget({ kind: 'delete_group', group })
+                                  }
+                                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50 whitespace-nowrap"
+                                >
+                                  <MessageSquareOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Tutup Grup</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeSection === 'reports' && (
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+                  {(
+                    [
+                      { id: 'all' as const, label: `Semua (${feedbackEntries.length})` },
+                      { id: 'bug' as const, label: `Kendala Teknis (${bugReportsCount})` },
+                      {
+                        id: 'suggestion' as const,
+                        label: `Saran (${feedbackEntries.length - bugReportsCount})`,
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setReportFilter(item.id)}
+                      className={`min-h-[32px] rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        reportFilter === item.id
+                          ? 'bg-white text-[#0A2540] shadow-2xs'
+                          : 'text-slate-600 hover:text-[#0A2540]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
 
                 <div className="relative w-full sm:w-64">
                   <Search
@@ -921,405 +2258,822 @@ export function AdminOperatorPage({
                   />
                   <input
                     type="search"
-                    value={accountSearch}
-                    onChange={(e) => setAccountSearch(e.target.value)}
-                    placeholder="Cari nama / telepon / email..."
-                    className="min-h-[38px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF] pr-3 pl-9 text-xs text-[#0A2540] placeholder:text-slate-400 focus:border-[#0099E5] focus:bg-white focus:outline-none"
+                    value={reportSearch}
+                    onChange={(e) => setReportSearch(e.target.value)}
+                    placeholder="Cari laporan atau pelapor..."
+                    className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-xs text-[#0A2540] placeholder:text-slate-400 focus:border-[#0077B6] focus:outline-none"
                   />
                 </div>
               </div>
-            </div>
 
-            {filteredAccounts.length === 0 ? (
-              <div className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-                Tidak ada akun yang cocok dengan filter pencarian.
-              </div>
-            ) : (
-              <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-200">
-                {filteredAccounts.map((member) => {
-                  const isSelf = member.uid === actorUid;
-                  const isBusy = busyKey === `user:${member.uid}`;
-                  const isActive = member.status === 'active';
-                  return (
-                    <li
-                      key={member.uid}
-                      className="flex flex-col justify-between gap-3 p-4 lg:flex-row lg:items-center"
-                    >
-                      <div className="flex min-w-0 items-start gap-3">
-                        <Avatar
-                          name={member.displayName}
-                          colorClass={member.avatarColor}
-                          size="sm"
-                          isOnline={member.isOnline}
-                          showPresence={isActive}
-                        />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-sm font-bold text-[#0A2540]">
-                              {member.displayName}
-                            </span>
-                            <span
-                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                                member.role === 'admin'
-                                  ? 'bg-[#0A2540] text-[#38BDF8]'
-                                  : 'bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              {member.role}
-                            </span>
-                            <span
-                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                                member.status === 'active'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : member.status === 'pending'
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-rose-100 text-rose-800'
-                              }`}
-                            >
-                              {member.status === 'active'
-                                ? 'Aktif'
-                                : member.status === 'pending'
-                                  ? 'Menunggu'
-                                  : 'Ditangguhkan'}
-                            </span>
-                            {member.isOnline && isActive && (
-                              <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#0088CC]">
-                                Online
-                              </span>
-                            )}
-                            {isSelf && (
-                              <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0A2540]">
-                                Sesi Anda
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 truncate text-xs text-[#52667A]">
-                            {member.phoneNumber || '-'} · {member.email || '-'}
-                          </p>
-                          <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
-                            UID: {member.uid}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          aria-label={`Ubah peran ${member.displayName}`}
-                          disabled={isSelf || isBusy}
-                          value={member.role}
-                          onChange={(e) => {
-                            const nextRole: UserRole =
-                              e.target.value === 'admin' ? 'admin' : 'member';
-                            void handleUpdateUser(
-                              member,
-                              { role: nextRole, status: member.status },
-                              'change_role',
-                              `Peran ${member.displayName} diubah menjadi ${nextRole}.`,
-                              `Peran diubah menjadi ${nextRole}`
-                            );
-                          }}
-                          className="min-h-[36px] rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-[#0A2540] disabled:opacity-50"
-                        >
-                          <option value="member">Member</option>
-                          <option value="admin">Admin</option>
-                        </select>
-
-                        <button
-                          type="button"
-                          disabled={isSelf || isBusy}
-                          onClick={() => {
-                            const nextStatus: UserAccountStatus = isActive
-                              ? 'suspended'
-                              : 'active';
-                            void handleUpdateUser(
-                              member,
-                              { role: member.role, status: nextStatus },
-                              isActive ? 'suspend_user' : 'activate_user',
-                              isActive
-                                ? `Akun ${member.displayName} ditangguhkan.`
-                                : `Akun ${member.displayName} diaktifkan kembali.`,
-                              isActive
-                                ? 'Menangguhkan akses akun'
-                                : 'Mengaktifkan kembali akses akun'
-                            );
-                          }}
-                          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors disabled:opacity-50 ${
-                            isActive
-                              ? 'border-amber-200 bg-white text-amber-800 hover:bg-amber-50'
-                              : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                          }`}
-                        >
-                          {isActive ? (
-                            <>
-                              <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Tangguhkan</span>
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Aktifkan</span>
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={isSelf || isBusy}
-                          onClick={() =>
-                            setConfirmTarget({ kind: 'delete_user', user: member })
-                          }
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Hapus Akun</span>
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        )}
-
-        {/* TAB 3: PANTAU GRUP & AKTIVITAS */}
-        {activeTab === 'groups' && (
-          <section className="rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs sm:p-6">
-            <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
-              <div>
-                <h2 className="font-display text-base font-extrabold text-[#0A2540]">
-                  Pemantauan Grup Obrolan ({filteredGroups.length})
-                </h2>
-                <p className="mt-0.5 text-xs text-[#52667A]">
-                  Pantau grup aktif dan tutup grup yang melanggar ketentuan layanan maupun kepatuhan PSE.
-                </p>
-              </div>
-
-              <div className="relative w-full sm:w-64">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={groupSearch}
-                  onChange={(e) => setGroupSearch(e.target.value)}
-                  placeholder="Cari nama atau ID grup..."
-                  className="min-h-[38px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF] pr-3 pl-9 text-xs text-[#0A2540] placeholder:text-slate-400 focus:border-[#0099E5] focus:bg-white focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {filteredGroups.length === 0 ? (
-              <div className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-                Belum ada grup aktif yang cocok dengan pencarian.
-              </div>
-            ) : (
-              <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-200">
-                {filteredGroups.map((group) => {
-                  const isBusy = busyKey === `group:${group.id}`;
-                  return (
-                    <li
-                      key={group.id}
-                      className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
-                    >
-                      <div className="flex min-w-0 items-start gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E0F2FE] text-[#0099E5]">
-                          <Users className="h-5 w-5" aria-hidden="true" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-bold text-[#0A2540]">
-                              {group.title}
-                            </p>
-                            <span className="rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-[#0A2540] tabular-nums">
-                              {group.participantCount} anggota
-                            </span>
-                          </div>
-                          {group.lastMessageText && (
-                            <p className="mt-1 line-clamp-1 text-xs text-[#52667A]">
-                              Aktivitas terakhir: {group.lastMessageText}
-                            </p>
-                          )}
-                          <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
-                            ID: {group.id}
-                            {group.lastMessageAt
-                              ? ` · Diperbarui ${formatFullDateTime(Date.parse(group.lastMessageAt) || Date.now())}`
-                              : ''}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() =>
-                          setConfirmTarget({ kind: 'delete_group', group })
-                        }
-                        className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                      >
-                        <MessageSquareOff className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Tutup &amp; Hapus Grup</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        )}
-
-        {/* TAB 4: AUDIT LOG & SISTEM */}
-        {activeTab === 'audit' && (
-          <div className="grid gap-5 lg:grid-cols-12">
-            <section className="space-y-4 rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-5">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                <Settings2 className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
-                <h2 className="font-display text-base font-extrabold text-[#0A2540]">
-                  Kontrol Operasional Global
-                </h2>
-              </div>
-
-              <div className="rounded-xl border border-sky-100 bg-[#F4FAFF]/70 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-bold text-[#0A2540]">
-                      Pendaftaran Anggota Baru
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#52667A]">
-                      Membuka atau menutup formulir pendaftaran pengguna baru dari aplikasi.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={appConfig.allowRegistration}
-                    disabled={savingConfig}
-                    onClick={() =>
-                      void handleToggleConfig(
-                        'allowRegistration',
-                        !appConfig.allowRegistration
-                      )
-                    }
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-60 ${
-                      appConfig.allowRegistration ? 'bg-[#0099E5]' : 'bg-slate-300'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                        appConfig.allowRegistration ? 'translate-x-5' : 'translate-x-0.5'
-                      }`}
-                    />
-                  </button>
+              {loadingFeedback ? (
+                <div className="divide-y divide-slate-100 p-5">
+                  {[1, 2, 3].map((idx) => (
+                    <div key={idx} className="py-3.5">
+                      <div className="h-4 w-72 rounded bg-slate-100" />
+                    </div>
+                  ))}
                 </div>
-              </div>
-
-              <div className="rounded-xl border border-sky-100 bg-[#F4FAFF]/70 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-bold text-[#0A2540]">
-                      Mode Pemeliharaan (Maintenance)
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#52667A]">
-                      Saat aktif, hanya Administrator yang dapat mengakses ruang obrolan dan panggilan.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={appConfig.maintenanceMode}
-                    disabled={savingConfig}
-                    onClick={() =>
-                      void handleToggleConfig(
-                        'maintenanceMode',
-                        !appConfig.maintenanceMode
-                      )
-                    }
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-60 ${
-                      appConfig.maintenanceMode ? 'bg-amber-600' : 'bg-slate-300'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                        appConfig.maintenanceMode ? 'translate-x-5' : 'translate-x-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            <section className="rounded-2xl border border-sky-100 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-7">
-              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
-                  <h2 className="font-display text-base font-extrabold text-[#0A2540]">
-                    Riwayat Audit Log Operator ({auditLogs.length})
-                  </h2>
-                </div>
-              </div>
-
-              {auditLogs.length === 0 ? (
-                <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-                  Belum ada catatan audit tindakan operator yang terekam.
+              ) : filteredReports.length === 0 ? (
+                <div className="px-6 py-12 text-center">
+                  <Inbox className="mx-auto h-8 w-8 text-[#0077B6]" aria-hidden="true" />
+                  <p className="mt-2.5 text-sm font-bold text-[#0A2540]">
+                    Tidak Ada Laporan Masuk
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Laporan kendala dan masukan dari menu Bantuan &amp; Masukan pengguna akan tampil di sini.
+                  </p>
                 </div>
               ) : (
-                <ul className="mt-4 max-h-[460px] divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
-                  {auditLogs.map((entry) => {
-                    const badge = AUDIT_ACTION_LABELS[entry.action];
+                <ul className="divide-y divide-slate-200">
+                  {filteredReports.map((entry) => {
+                    const isBusy = busyKey === `feedback:${entry.id}`;
+                    const isBug = entry.kind === 'bug';
                     return (
-                      <li key={entry.id} className="space-y-1 p-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${badge.toneClass}`}
+                      <li
+                        key={entry.id}
+                        className="flex flex-col justify-between gap-3 px-5 py-4 hover:bg-slate-50/70 sm:flex-row sm:items-start"
+                      >
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span
+                              className={`inline-flex items-center gap-1 font-bold ${
+                                isBug ? 'text-rose-700' : 'text-[#0077B6]'
+                              }`}
+                            >
+                              {isBug ? (
+                                <Bug className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : (
+                                <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                              <span>{isBug ? 'Kendala Teknis' : 'Saran Fitur'}</span>
+                            </span>
+                            <span className="text-slate-400" aria-hidden="true">·</span>
+                            <span className="font-semibold text-[#0A2540]">
+                              {entry.reporterName}
+                            </span>
+                            <span className="text-slate-400" aria-hidden="true">·</span>
+                            <span className="text-slate-600">
+                              {entry.platform} ({entry.appVersion})
+                            </span>
+                            <span className="text-slate-400" aria-hidden="true">·</span>
+                            <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                              {formatDateSafe(entry.createdAt)}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setInspectedFeedbackId(entry.id)}
+                            className="block text-left text-sm font-bold text-[#0A2540] hover:text-[#0077B6] hover:underline"
                           >
-                            {badge.label}
-                          </span>
-                          <span className="text-[11px] text-slate-400">
-                            {entry.createdAt
-                              ? formatFullDateTime(Date.parse(entry.createdAt) || Date.now())
-                              : 'Baru saja'}
-                          </span>
+                            {entry.title}
+                          </button>
+                          <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
+                            {entry.details}
+                          </p>
                         </div>
-                        <p className="text-xs font-bold text-[#0A2540]">
-                          Target: {entry.targetLabel}
-                        </p>
-                        {entry.details && (
-                          <p className="text-xs text-[#52667A]">{entry.details}</p>
-                        )}
-                        <p className="text-[11px] text-slate-400">
-                          Oleh: {entry.actorName}
-                          {entry.actorEmail ? ` (${entry.actorEmail})` : ''}
-                        </p>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setInspectedFeedbackId(entry.id)}
+                            className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-[#0A2540] hover:bg-slate-50 whitespace-nowrap"
+                          >
+                            Baca Lengkap
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              setConfirmTarget({ kind: 'delete_feedback', entry })
+                            }
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Selesai</span>
+                          </button>
+                        </div>
                       </li>
                     );
                   })}
                 </ul>
               )}
             </section>
-          </div>
-        )}
-      </main>
+          )}
+
+          {activeSection === 'settings' && (
+            <div className="grid gap-6 lg:grid-cols-12">
+              <section className="rounded-xl border border-slate-200 bg-white lg:col-span-7">
+                <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4">
+                  <Settings2 className="h-4 w-4 text-[#0077B6]" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-[#0A2540]">
+                    Kebijakan Akses &amp; Pemeliharaan Global
+                  </h2>
+                </div>
+
+                <div className="divide-y divide-slate-200">
+                  <div className="flex items-start justify-between gap-4 px-5 py-5">
+                    <div>
+                      <p className="text-sm font-bold text-[#0A2540]">
+                        Pendaftaran Anggota Baru
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                        Membuka atau menutup formulir pendaftaran pengguna baru di halaman login Web maupun APK Android. Pendaftar baru tetap masuk ke antrean persetujuan operator.
+                      </p>
+                      <p className="mt-2 text-xs font-semibold text-slate-700">
+                        Status saat ini:{' '}
+                        <span
+                          className={
+                            appConfig.allowRegistration ? 'text-emerald-700' : 'text-amber-700'
+                          }
+                        >
+                          {appConfig.allowRegistration ? 'Dibuka untuk pendaftar baru' : 'Ditutup sementara'}
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Aktifkan pendaftaran anggota baru"
+                      aria-checked={appConfig.allowRegistration}
+                      disabled={savingConfig}
+                      onClick={() =>
+                        void handleToggleConfig(
+                          'allowRegistration',
+                          !appConfig.allowRegistration
+                        )
+                      }
+                      className={`relative mt-1 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-60 ${
+                        appConfig.allowRegistration ? 'bg-[#0077B6]' : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                          appConfig.allowRegistration ? 'translate-x-5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4 px-5 py-5">
+                    <div>
+                      <p className="text-sm font-bold text-[#0A2540]">
+                        Mode Pemeliharaan (Maintenance)
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                        Saat diaktifkan, hanya akun dengan peran Administrator yang dapat mengakses ruang obrolan dan panggilan WebRTC. Pengguna biasa akan melihat layar pemberitahuan pemeliharaan.
+                      </p>
+                      <p className="mt-2 text-xs font-semibold text-slate-700">
+                        Status saat ini:{' '}
+                        <span
+                          className={
+                            appConfig.maintenanceMode ? 'text-amber-700' : 'text-emerald-700'
+                          }
+                        >
+                          {appConfig.maintenanceMode ? 'Aktif (Akses pengguna dibatasi)' : 'Nonaktif (Layanan berjalan normal)'}
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Aktifkan mode pemeliharaan"
+                      aria-checked={appConfig.maintenanceMode}
+                      disabled={savingConfig}
+                      onClick={() => {
+                        if (!appConfig.maintenanceMode) {
+                          setConfirmTarget({ kind: 'enable_maintenance' });
+                        } else {
+                          void handleToggleConfig('maintenanceMode', false);
+                        }
+                      }}
+                      className={`relative mt-1 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-60 ${
+                        appConfig.maintenanceMode ? 'bg-amber-600' : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                          appConfig.maintenanceMode ? 'translate-x-5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-slate-200 bg-white lg:col-span-5">
+                <div className="border-b border-slate-200 px-5 py-4">
+                  <h2 className="font-display text-base font-bold text-[#0A2540]">
+                    Identitas &amp; Kepatuhan Sistem
+                  </h2>
+                </div>
+                <dl className="divide-y divide-slate-100 px-5 text-xs">
+                  <div className="flex items-center justify-between gap-3 py-3.5">
+                    <dt className="text-slate-600">Penyelenggara</dt>
+                    <dd className="font-semibold text-[#0A2540]">PT Media Samudera Kepri</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 py-3.5">
+                    <dt className="text-slate-600">Proyek Firebase</dt>
+                    <dd className="font-mono font-semibold text-[#0A2540]">
+                      {firebaseConfig.projectId || '-'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 py-3.5">
+                    <dt className="text-slate-600">Database Firestore</dt>
+                    <dd className="truncate font-mono text-[11px] text-slate-700">
+                      {firebaseConfig.firestoreDatabaseId || '(default)'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 py-3.5">
+                    <dt className="text-slate-600">Pembaruan Konfigurasi</dt>
+                    <dd className="font-mono text-[11px] text-slate-600 tabular-nums">
+                      {formatDateSafe(appConfig.updatedAt)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
+          )}
+
+          {activeSection === 'audit' && (
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Filter jenis aksi audit"
+                    value={auditFilter}
+                    onChange={(e) => setAuditFilter(e.target.value as AuditFilter)}
+                    className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                  >
+                    <option value="all">Semua Tindakan ({auditLogs.length})</option>
+                    <option value="approve_user">Setujui Akun</option>
+                    <option value="activate_user">Aktifkan Akun</option>
+                    <option value="suspend_user">Tangguhkan Akun</option>
+                    <option value="change_role">Ubah Peran</option>
+                    <option value="delete_user">Hapus Akun</option>
+                    <option value="delete_group">Tutup Grup (PSE)</option>
+                    <option value="update_config">Ubah Konfigurasi</option>
+                  </select>
+
+                  <div className="relative w-full sm:w-64">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={auditSearch}
+                      onChange={(e) => setAuditSearch(e.target.value)}
+                      placeholder="Cari target, operator, atau detail..."
+                      className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-xs text-[#0A2540] placeholder:text-slate-400 focus:border-[#0077B6] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleExportAuditCsv}
+                  disabled={filteredAuditLogs.length === 0}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0A2540] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ekspor CSV</span>
+                </button>
+              </div>
+
+              {filteredAuditLogs.length === 0 ? (
+                <div className="px-6 py-12 text-center text-sm text-slate-600">
+                  Belum ada catatan audit tindakan operator yang cocok dengan filter.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
+                        <th scope="col" className="px-5 py-3">Waktu</th>
+                        <th scope="col" className="px-4 py-3">Tindakan</th>
+                        <th scope="col" className="px-4 py-3">Target</th>
+                        <th scope="col" className="px-4 py-3">Keterangan</th>
+                        <th scope="col" className="px-5 py-3">Operator</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredAuditLogs.map((entry) => {
+                        const badge = AUDIT_ACTION_LABELS[entry.action];
+                        return (
+                          <tr key={entry.id} className="hover:bg-slate-50/70">
+                            <td className="px-5 py-3 font-mono text-[11px] text-slate-600 tabular-nums whitespace-nowrap">
+                              {formatDateSafe(entry.createdAt)}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <span className={`font-bold ${badge.textClass}`}>
+                                {badge.label}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-[#0A2540]">
+                              {entry.targetLabel}
+                            </td>
+                            <td className="max-w-xs px-4 py-3 text-slate-600">
+                              {entry.details || '-'}
+                            </td>
+                            <td className="px-5 py-3 text-slate-700 whitespace-nowrap">
+                              {entry.actorName}
+                              {entry.actorEmail ? (
+                                <span className="block text-[11px] text-slate-500">
+                                  {entry.actorEmail}
+                                </span>
+                              ) : null}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </main>
+      </div>
+
+      {inspectedUser && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            onClick={() => setInspectedUserId(null)}
+            aria-hidden="true"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Detail pengguna ${inspectedUser.displayName}`}
+            className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h2 className="font-display text-base font-bold text-[#0A2540]">
+                Detail Akun Pengguna
+              </h2>
+              <button
+                type="button"
+                onClick={() => setInspectedUserId(null)}
+                aria-label="Tutup panel detail pengguna"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0A2540]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="custom-scrollbar flex-1 space-y-6 overflow-y-auto p-5">
+              <div className="flex items-center gap-3.5">
+                <Avatar
+                  name={inspectedUser.displayName}
+                  colorClass={inspectedUser.avatarColor}
+                  size="lg"
+                  isOnline={inspectedUser.isOnline}
+                  showPresence={inspectedUser.status === 'active'}
+                />
+                <div className="min-w-0">
+                  <p className="truncate font-display text-lg font-extrabold text-[#0A2540]">
+                    {inspectedUser.displayName}
+                  </p>
+                  <div className="mt-1 flex items-center gap-2">
+                    {renderAccountStatusLabel(inspectedUser.status)}
+                    <span className="text-slate-300" aria-hidden="true">·</span>
+                    <span className="text-xs font-semibold text-slate-600 uppercase">
+                      {inspectedUser.role}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <dl className="divide-y divide-slate-100 border-y border-slate-200 text-xs">
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Nomor Telepon</dt>
+                  <dd className="font-mono font-semibold text-[#0A2540] tabular-nums">
+                    {inspectedUser.phoneNumber || '-'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Email</dt>
+                  <dd className="truncate font-medium text-[#0A2540]">
+                    {inspectedUser.email || '-'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">UID Akun</dt>
+                  <dd className="flex items-center gap-1.5">
+                    <span className="max-w-[190px] truncate font-mono text-[11px] text-slate-700">
+                      {inspectedUser.uid}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyValue(inspectedUser.uid)}
+                      aria-label="Salin UID pengguna"
+                      className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-[#0A2540]"
+                    >
+                      {copiedIdValue === inspectedUser.uid ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Tanggal Daftar</dt>
+                  <dd className="font-mono text-[11px] text-slate-700 tabular-nums">
+                    {formatDateSafe(inspectedUser.createdAt)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Terakhir Aktif</dt>
+                  <dd className="font-mono text-[11px] text-slate-700 tabular-nums">
+                    {formatDateSafe(inspectedUser.lastSeenAt)}
+                  </dd>
+                </div>
+                {inspectedUser.bio && (
+                  <div className="py-3">
+                    <dt className="text-slate-600">Bio / Keterangan</dt>
+                    <dd className="mt-1 text-xs leading-relaxed text-[#0A2540]">
+                      {inspectedUser.bio}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              {inspectedUser.uid === actorUid ? (
+                <p className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs font-medium text-[#0A2540]">
+                  Ini adalah akun operator yang sedang Anda gunakan. Perubahan peran atau penghapusan diri sendiri dinonaktifkan untuk keamanan sesi.
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="drawer-user-role"
+                      className="block text-xs font-bold text-[#0A2540]"
+                    >
+                      Peran Akses
+                    </label>
+                    <select
+                      id="drawer-user-role"
+                      disabled={busyKey === `user:${inspectedUser.uid}`}
+                      value={inspectedUser.role}
+                      onChange={(e) => {
+                        const nextRole: UserRole =
+                          e.target.value === 'admin' ? 'admin' : 'member';
+                        void handleUpdateUser(
+                          inspectedUser,
+                          { role: nextRole, status: inspectedUser.status },
+                          'change_role',
+                          `Peran ${inspectedUser.displayName} diubah menjadi ${nextRole}.`,
+                          `Peran diubah menjadi ${nextRole}`
+                        );
+                      }}
+                      className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0A2540]"
+                    >
+                      <option value="member">Member (Pengguna Standar)</option>
+                      <option value="admin">Admin (Operator Konsol)</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {inspectedUser.status !== 'active' ? (
+                      <button
+                        type="button"
+                        disabled={busyKey === `user:${inspectedUser.uid}`}
+                        onClick={() =>
+                          void handleUpdateUser(
+                            inspectedUser,
+                            { role: inspectedUser.role, status: 'active' },
+                            inspectedUser.status === 'pending'
+                              ? 'approve_user'
+                              : 'activate_user',
+                            `Akun ${inspectedUser.displayName} diaktifkan.`,
+                            `Mengaktifkan akun (${inspectedUser.phoneNumber})`
+                          )
+                        }
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <UserCheck className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {inspectedUser.status === 'pending' ? 'Setujui Akun' : 'Aktifkan'}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyKey === `user:${inspectedUser.uid}`}
+                        onClick={() =>
+                          void handleUpdateUser(
+                            inspectedUser,
+                            { role: inspectedUser.role, status: 'suspended' },
+                            'suspend_user',
+                            `Akun ${inspectedUser.displayName} ditangguhkan.`,
+                            `Menangguhkan akun (${inspectedUser.phoneNumber})`
+                          )
+                        }
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                      >
+                        <ShieldOff className="h-4 w-4" aria-hidden="true" />
+                        <span>Tangguhkan</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={busyKey === `user:${inspectedUser.uid}`}
+                      onClick={() =>
+                        setConfirmTarget({ kind: 'delete_user', user: inspectedUser })
+                      }
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      <span>Hapus Akun</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {inspectedGroup && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            onClick={() => setInspectedGroupId(null)}
+            aria-hidden="true"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Inspeksi grup ${inspectedGroup.title}`}
+            className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h2 className="font-display text-base font-bold text-[#0A2540]">
+                Inspeksi Grup Obrolan
+              </h2>
+              <button
+                type="button"
+                onClick={() => setInspectedGroupId(null)}
+                aria-label="Tutup panel inspeksi grup"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0A2540]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="custom-scrollbar flex-1 space-y-6 overflow-y-auto p-5">
+              <div>
+                <h3 className="font-display text-lg font-extrabold text-[#0A2540]">
+                  {inspectedGroup.title}
+                </h3>
+                {inspectedGroup.subtitle && (
+                  <p className="mt-1 text-xs text-slate-600">{inspectedGroup.subtitle}</p>
+                )}
+              </div>
+
+              <dl className="divide-y divide-slate-100 border-y border-slate-200 text-xs">
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">ID Grup</dt>
+                  <dd className="flex items-center gap-1.5">
+                    <span className="max-w-[190px] truncate font-mono text-[11px] text-slate-700">
+                      {inspectedGroup.id}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyValue(inspectedGroup.id)}
+                      aria-label="Salin ID grup"
+                      className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-[#0A2540]"
+                    >
+                      {copiedIdValue === inspectedGroup.id ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Pembuat Grup</dt>
+                  <dd className="font-semibold text-[#0A2540]">
+                    {(inspectedGroup.createdBy &&
+                      usersById.get(inspectedGroup.createdBy)?.displayName) ||
+                      inspectedGroup.createdBy ||
+                      '-'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Jumlah Anggota</dt>
+                  <dd className="font-mono font-bold text-[#0A2540] tabular-nums">
+                    {inspectedGroup.participantCount}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Aktivitas Terakhir</dt>
+                  <dd className="font-mono text-[11px] text-slate-700 tabular-nums">
+                    {formatDateSafe(inspectedGroup.lastMessageAt || inspectedGroup.createdAt)}
+                  </dd>
+                </div>
+              </dl>
+
+              <div>
+                <h4 className="text-xs font-bold text-[#0A2540]">
+                  Daftar Anggota ({inspectedGroup.participantIds.length})
+                </h4>
+                <ul className="mt-2.5 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {inspectedGroup.participantIds.map((pid) => {
+                    const member = usersById.get(pid);
+                    return (
+                      <li key={pid}>
+                        {member ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInspectedGroupId(null);
+                              setInspectedUserId(member.uid);
+                            }}
+                            className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-slate-50"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <Avatar
+                                name={member.displayName}
+                                colorClass={member.avatarColor}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-bold text-[#0A2540]">
+                                  {member.displayName}
+                                </p>
+                                <p className="truncate font-mono text-[11px] text-slate-500 tabular-nums">
+                                  {member.phoneNumber || member.email}
+                                </p>
+                              </div>
+                            </div>
+                            {renderAccountStatusLabel(member.status)}
+                          </button>
+                        ) : (
+                          <div className="px-3.5 py-2.5 font-mono text-[11px] text-slate-500">
+                            {pid}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              <div className="border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  disabled={busyKey === `group:${inspectedGroup.id}`}
+                  onClick={() =>
+                    setConfirmTarget({ kind: 'delete_group', group: inspectedGroup })
+                  }
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  <MessageSquareOff className="h-4 w-4" aria-hidden="true" />
+                  <span>Tutup &amp; Hapus Grup (Penegakan PSE)</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {inspectedFeedback && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            onClick={() => setInspectedFeedbackId(null)}
+            aria-hidden="true"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Detail laporan ${inspectedFeedback.title}`}
+            className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h2 className="font-display text-base font-bold text-[#0A2540]">
+                Detail Laporan Pengguna
+              </h2>
+              <button
+                type="button"
+                onClick={() => setInspectedFeedbackId(null)}
+                aria-label="Tutup panel detail laporan"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0A2540]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="custom-scrollbar flex-1 space-y-5 overflow-y-auto p-5">
+              <div>
+                <p
+                  className={`text-xs font-bold ${
+                    inspectedFeedback.kind === 'bug' ? 'text-rose-700' : 'text-[#0077B6]'
+                  }`}
+                >
+                  {inspectedFeedback.kind === 'bug' ? 'Laporan Kendala Teknis' : 'Saran Pengembangan'}
+                </p>
+                <h3 className="mt-1 font-display text-lg font-extrabold text-[#0A2540]">
+                  {inspectedFeedback.title}
+                </h3>
+              </div>
+
+              <dl className="divide-y divide-slate-100 border-y border-slate-200 text-xs">
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-slate-600">Pelapor</dt>
+                  <dd className="font-semibold text-[#0A2540]">
+                    {inspectedFeedback.reporterName}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-slate-600">Perangkat / Versi</dt>
+                  <dd className="text-slate-700">
+                    {inspectedFeedback.platform} · {inspectedFeedback.appVersion}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-slate-600">Waktu Kirim</dt>
+                  <dd className="font-mono text-[11px] text-slate-700 tabular-nums">
+                    {formatDateSafe(inspectedFeedback.createdAt)}
+                  </dd>
+                </div>
+              </dl>
+
+              <div>
+                <p className="text-xs font-bold text-[#0A2540]">Uraian Lengkap</p>
+                <p className="mt-2 whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-[#0A2540]">
+                  {inspectedFeedback.details}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5 border-t border-slate-200 pt-4">
+                {inspectedFeedback.reporterUid && usersById.has(inspectedFeedback.reporterUid) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const uid = inspectedFeedback.reporterUid;
+                      setInspectedFeedbackId(null);
+                      setInspectedUserId(uid);
+                    }}
+                    className="min-h-[40px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0A2540] hover:bg-slate-50"
+                  >
+                    Lihat Profil Pelapor
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busyKey === `feedback:${inspectedFeedback.id}`}
+                  onClick={() =>
+                    setConfirmTarget({ kind: 'delete_feedback', entry: inspectedFeedback })
+                  }
+                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  <span>Tandai Selesai</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
 
       <ConfirmDialog
         open={confirmTarget !== null}
         title={
           confirmTarget?.kind === 'delete_group'
             ? `Tutup & Hapus Grup "${confirmTarget.group.title}"?`
-            : `Hapus Akun "${confirmTarget?.user.displayName ?? ''}"?`
+            : confirmTarget?.kind === 'delete_feedback'
+              ? `Tandai Laporan "${confirmTarget.entry.title}" Selesai?`
+              : confirmTarget?.kind === 'enable_maintenance'
+                ? 'Aktifkan Mode Pemeliharaan Global?'
+                : `Hapus Akun "${confirmTarget?.user.displayName ?? ''}"?`
         }
         description={
           confirmTarget?.kind === 'delete_group'
             ? 'Grup ini beserta seluruh pesan dan indikator di dalamnya akan dihapus permanen untuk kepatuhan aturan platform.'
-            : 'Dokumen profil dan subkoleksi data akun ini akan dihapus dari direktori SMessaging.'
+            : confirmTarget?.kind === 'delete_feedback'
+              ? 'Laporan ini akan dihapus dari antrean masukan pengguna setelah ditindaklanjuti.'
+              : confirmTarget?.kind === 'enable_maintenance'
+                ? 'Seluruh pengguna non-admin tidak akan dapat mengakses ruang obrolan maupun panggilan hingga mode pemeliharaan dimatikan kembali.'
+                : 'Dokumen profil dan subkoleksi data akun ini akan dihapus dari direktori SMessaging.'
         }
         confirmLabel={
           confirmTarget?.kind === 'delete_group'
             ? 'Ya, Hapus Grup'
-            : 'Ya, Hapus Akun'
+            : confirmTarget?.kind === 'delete_feedback'
+              ? 'Ya, Tandai Selesai'
+              : confirmTarget?.kind === 'enable_maintenance'
+                ? 'Ya, Aktifkan Pemeliharaan'
+                : 'Ya, Hapus Akun'
         }
-        tone="danger"
-        onConfirm={() => void handleConfirmDestructiveAction()}
+        tone={confirmTarget?.kind === 'delete_feedback' ? 'primary' : 'danger'}
+        onConfirm={() => void handleConfirmAction()}
         onCancel={() => setConfirmTarget(null)}
       />
     </div>
