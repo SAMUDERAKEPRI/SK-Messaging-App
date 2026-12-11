@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "default": "com-samuderakepri"
+  },
+  "targets": {
+    "com-samuderakepri": {
+      "hosting": {
+        "app": [
+          "com-samuderakepri"
+        ],
+        "info": [
+          "smessaging-info"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Profil pengguna Firebase Auth dengan nomor telepon, peran (admin/member), dan status persetujuan (pending/active/suspended).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phoneNumber": { "type": "string", "minLength": 8, "maxLength": 24 },
+        "phoneNormalized": { "type": "string", "maxLength": 24 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 160 },
+        "avatarColor": { "type": "string", "maxLength": 64 },
+        "authProvider": { "type": "string", "enum": ["email", "google", "anonymous"] },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
+        "online": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "phoneNumber", "role", "status", "online", "lastSeen"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Nama panggilan/label kontak pribadi milik pengguna di subkoleksi contacts tanpa mengubah profil asli lawan bicara.",
+      "type": "object",
+      "properties": {
+        "contactUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "originalName": { "type": "string", "maxLength": 80 },
+        "phoneNumber": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["contactUid", "nickname", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Pengaturan global aplikasi untuk membuka/menutup pendaftaran baru dan mode pemeliharaan.",
+      "type": "object",
+      "properties": {
+        "allowRegistration": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["allowRegistration", "maintenanceMode", "updatedAt"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Ruang percakapan privat atau grup di koleksi chats.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["private", "group"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "avatarColor": { "type": "string", "maxLength": 64 },
+        "participantIds": { "type": "array", "description": "Daftar UID peserta (maksimal 50)" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastMessageText": { "type": "string", "maxLength": 300 },
+        "lastMessageSenderId": { "type": "string", "maxLength": 128 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "participantIds", "createdBy", "lastMessageAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Dokumen pesan real-time di subkoleksi messages milik sebuah chat.",
+      "type": "object",
+      "properties": {
+        "clientTempId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "participantIds": { "type": "array", "description": "Salinan UID peserta chat" },
+        "text": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "replyToId": { "type": "string", "maxLength": 128 },
+        "attachment": { "type": "object", "description": "Lampiran gambar atau berkas (.zip, PDF, dokumen Office/teks) via DataURL (<= 450 KB) atau Cloud Storage downloadUrl (<= 10 MB)" },
+        "linkPreview": { "type": "object", "description": "Metadata pratinjau tautan web (url, domain, title, description, imageUrl, siteName, status)" },
+        "reactions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientTempId", "chatId", "senderId", "senderName", "participantIds", "text", "status", "createdAt"]
+    },
+    "TypingStatus": {
+      "title": "TypingStatus",
+      "description": "Status indikator sedang mengetik milik peserta chat.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isTyping": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "isTyping", "updatedAt"]
+    },
+    "Call": {
+      "title": "Call",
+      "description": "Sesi persinyalan panggilan suara & video WebRTC 1-on-1 melalui Firestore.",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "callerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "callerPhotoURL": { "type": "string", "maxLength": 500 },
+        "calleeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "calleeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "rejected", "ended", "missed"] },
+        "offer": { "type": "object" },
+        "answer": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerId", "callerName", "calleeId", "calleeName", "callType", "status", "offer", "createdAt", "updatedAt"]
+    },
+    "CallIceCandidate": {
+      "title": "CallIceCandidate",
+      "description": "Kandidat ICE WebRTC untuk pertukaran koneksi peer-to-peer.",
+      "type": "object",
+      "properties": {
+        "candidate": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "sdpMid": { "type": "string", "maxLength": 64 },
+        "sdpMLineIndex": { "type": "number" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["candidate", "senderId", "createdAt"]
+    },
+    "UserStatus": {
+      "title": "UserStatus",
+      "description": "Pembaruan status teks, foto, atau video pengguna yang berlaku selama 24 jam.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorAvatarColor": { "type": "string", "maxLength": 64 },
+        "authorPhotoUrl": { "type": "string", "maxLength": 500 },
+        "mediaType": { "type": "string", "enum": ["text", "image", "video"] },
+        "text": { "type": "string", "maxLength": 280 },
+        "bgStyle": { "type": "string", "maxLength": 32 },
+        "mediaDataUrl": { "type": "string", "maxLength": 650000 },
+        "caption": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "number" }
+      },
+      "required": ["id", "authorId", "authorName", "mediaType", "createdAt", "expiresAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Laporan kendala atau saran fitur dari pengguna SMessaging.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["bug", "suggestion"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "appVersion": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "platform": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAtClient": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reporterUid", "reporterName", "kind", "title", "details", "appVersion", "platform", "createdAt"]
+    },
+    "ScheduledCall": {
+      "title": "ScheduledCall",
+      "description": "Jadwal pengingat panggilan suara atau video pribadi milik pengguna.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "peerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "peerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "peerAvatarColor": { "type": "string", "maxLength": 64 },
+        "peerPhotoUrl": { "type": "string", "maxLength": 500 },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "scheduledFor": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "peerId", "peerName", "callType", "scheduledFor", "createdAt", "updatedAt"]
+    },
+    "UserSyncSettings": {
+      "title": "UserSyncSettings",
+      "description": "Preferensi aplikasi, kontak panggilan favorit, dan daftar ID status yang sudah dilihat.",
+      "type": "object",
+      "properties": {
+        "preferences": { "type": "object" },
+        "favoriteCallIds": { "type": "array" },
+        "viewedStatusIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
+    },
+    "CallLog": {
+      "title": "CallLog",
+      "description": "Riwayat panggilan tersinkron milik pengguna.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "peerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "peerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "peerAvatarColor": { "type": "string", "maxLength": 64 },
+        "peerPhotoUrl": { "type": "string", "maxLength": 500 },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "direction": { "type": "string", "enum": ["outgoing", "incoming"] },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "rejected", "ended", "missed"] },
+        "startedAt": { "type": "number" },
+        "endedAt": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "source": { "type": "string", "enum": ["firebase", "local"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "peerId", "peerName", "callType", "direction", "status", "startedAt", "source", "updatedAt"]
+    },
+    "PushToken": {
+      "title": "PushToken",
+      "description": "Token notifikasi push Web/FCM milik perangkat pengguna untuk menerima peringatan latar belakang.",
+      "type": "object",
+      "properties": {
+        "tokenId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "token": { "type": "string", "minLength": 10, "maxLength": 1024 },
+        "platform": { "type": "string", "enum": ["web", "android"] },
+        "userAgent": { "type": "string", "maxLength": 180 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tokenId", "token", "platform", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Catatan audit tindakan operator admin terhadap akun pengguna, grup, dan konfigurasi global.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "action": {
+          "type": "string",
+          "enum": [
+            "approve_user",
+            "suspend_user",
+            "activate_user",
+            "change_role",
+            "delete_user",
+            "delete_group",
+            "update_config"
+          ]
+        },
+        "targetType": { "type": "string", "enum": ["user", "group", "config"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetLabel": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorName", "action", "targetType", "targetId", "targetLabel", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Profil pengguna, nomor telepon, role (admin/member), dan status persetujuan (pending/active/suspended)"
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Kontak dan nama panggilan pribadi milik pengguna"
+    },
+    "/users/{userId}/scheduledCalls/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ScheduledCall" },
+      "description": "Jadwal panggilan suara & video pribadi milik pengguna"
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSyncSettings" },
+      "description": "Preferensi aplikasi, favorit panggilan, dan riwayat status terlihat milik pengguna"
+    },
+    "/users/{userId}/callLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CallLog" },
+      "description": "Riwayat panggilan pribadi milik pengguna yang tersinkron ke Firestore"
+    },
+    "/users/{userId}/pushTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/PushToken" },
+      "description": "Token pendaftaran push notifikasi per perangkat milik pengguna"
+    },
+    "/settings/app_config": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Pengaturan global pendaftaran baru dan mode pemeliharaan"
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/Chat" },
+      "description": "Daftar percakapan privat dan grup"
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Pesan real-time per percakapan"
+    },
+    "/chats/{chatId}/typing/{userId}": {
+      "schema": { "$ref": "#/entities/TypingStatus" },
+      "description": "Indikator mengetik real-time per peserta"
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/Call" },
+      "description": "Persinyalan panggilan suara & video WebRTC antar anggota aktif"
+    },
+    "/calls/{callId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/CallIceCandidate" },
+      "description": "Subkoleksi pertukaran kandidat ICE per panggilan"
+    },
+    "/statuses/{statusId}": {
+      "schema": { "$ref": "#/entities/UserStatus" },
+      "description": "Status 24 jam antar anggota aktif SMessaging"
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Masukan, laporan kendala, dan saran fitur dari pengguna"
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Audit log tindakan operator admin SMessaging"
+    }
+  }
+}

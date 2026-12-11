@@ -1,0 +1,52 @@
+{
+  "name": "smessaging-app",
+  "private": true,
+  "version": "1.0.0",
+  "author": "PT Media Samudera Kepri",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/utils/messagingLogic.test.ts src/utils/validation.test.ts src/utils/phoneUtils.test.ts src/utils/imageAttachment.test.ts src/utils/messageText.test.ts src/utils/sliveIntent.test.ts src/utils/androidBackHandler.test.ts src/config/hostRouting.test.ts src/config/exportGuide.test.ts src/services/authService.test.ts src/services/phoneContactsService.test.ts src/services/callService.test.ts src/services/notificationService.test.ts src/services/admobService.test.ts src/services/realtimeTypingService.test.ts src/storage/chatRepository.test.ts",
+    "cap:sync": "npm run build && npx cap sync android",
+    "cap:copy": "npx cap copy android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^8.5.1",
+    "@capacitor-community/contacts": "^8.0.0",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@google/genai": "^2.4.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "firebase": "^13.4.0",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.0",
+    "eslint": "^10.16.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

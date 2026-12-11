@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /chat_attachments/{chatId}/{senderId}/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null &&
+        request.auth.uid == senderId &&
+        chatId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        senderId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        fileName.size() >= 1 &&
+        fileName.size() <= 200 &&
+        request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        (
+          request.resource.contentType.matches('image/(jpeg|jpg|pjpeg|png|webp|gif|bmp|heic|heif)') ||
+          request.resource.contentType in [
+            'application/zip',
+            'application/x-zip-compressed',
+            'application/x-zip',
+            'multipart/x-zip',
+            'application/pdf',
+            'text/plain',
+            'text/csv',
+            'application/msword',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/vnd.ms-excel',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          ] ||
+          (
+            request.resource.contentType == 'application/octet-stream' &&
+            fileName.matches('.*\\.(zip|ZIP)$')
+          )
+        );
+      allow delete: if request.auth != null && request.auth.uid == senderId;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

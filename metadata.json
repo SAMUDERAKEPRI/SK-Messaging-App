@@ -1,0 +1,8 @@
+{
+  "name": "Remix SK",
+  "description": "Aplikasi komunikasi real-time SK oleh PT Media Samudera Kepri.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

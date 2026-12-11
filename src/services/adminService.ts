@@ -1,0 +1,481 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import {
+  handleFirestoreError,
+  isFirebaseConfigured,
+  OperationType,
+  requireFirebaseServices,
+} from '../lib/firebase';
+import type {
+  AppGlobalConfig,
+  UserAccountStatus,
+  UserRole,
+} from '../types/messaging';
+import { pickAvatarColor } from '../utils/validation';
+import { deleteFirestoreChatThread } from './firestoreChatService';
+
+export interface AdminUserRecord {
+  uid: string;
+  displayName: string;
+  email: string;
+  phoneNumber: string;
+  bio: string;
+  avatarColor: string;
+  role: UserRole;
+  status: UserAccountStatus;
+  isOnline: boolean;
+  lastSeenAt?: string;
+  createdAt?: string;
+}
+
+export interface AdminGroupRecord {
+  id: string;
+  title: string;
+  subtitle?: string;
+  participantCount: number;
+  participantIds: string[];
+  createdBy?: string;
+  lastMessageText?: string;
+  lastMessageAt?: string;
+  createdAt?: string;
+}
+
+export type AdminAuditAction =
+  | 'approve_user'
+  | 'suspend_user'
+  | 'activate_user'
+  | 'change_role'
+  | 'delete_user'
+  | 'delete_group'
+  | 'update_config';
+
+export interface AdminAuditLogRecord {
+  id: string;
+  actorUid: string;
+  actorEmail?: string;
+  actorName: string;
+  action: AdminAuditAction;
+  targetType: 'user' | 'group' | 'config';
+  targetId: string;
+  targetLabel: string;
+  details?: string;
+  createdAt?: string;
+}
+
+export const DEFAULT_APP_CONFIG: AppGlobalConfig = {
+  allowRegistration: true,
+  maintenanceMode: false,
+};
+
+function toIsoString(value: unknown): string | undefined {
+  if (value instanceof Timestamp) {
+    return value.toDate().toISOString();
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+  return undefined;
+}
+
+function toMillis(value: unknown): number {
+  if (value instanceof Timestamp) {
+    return value.toMillis();
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return 0;
+}
+
+function normalizeRole(raw: unknown): UserRole {
+  return raw === 'admin' ? 'admin' : 'member';
+}
+
+function normalizeStatus(raw: unknown): UserAccountStatus {
+  if (raw === 'active' || raw === 'suspended') return raw;
+  return 'pending';
+}
+
+const STATUS_SORT_ORDER: Record<UserAccountStatus, number> = {
+  pending: 0,
+  active: 1,
+  suspended: 2,
+};
+
+export function sortAdminUsers(users: AdminUserRecord[]): AdminUserRecord[] {
+  return [...users].sort((a, b) => {
+    const statusDiff = STATUS_SORT_ORDER[a.status] - STATUS_SORT_ORDER[b.status];
+    if (statusDiff !== 0) return statusDiff;
+    return a.displayName.localeCompare(b.displayName, 'id-ID');
+  });
+}
+
+export async function getAppConfigOnce(): Promise<AppGlobalConfig> {
+  if (!isFirebaseConfigured) return DEFAULT_APP_CONFIG;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return DEFAULT_APP_CONFIG;
+  }
+  try {
+    const { db } = requireFirebaseServices();
+    const snap = await getDoc(doc(db, 'settings', 'app_config'));
+    if (!snap.exists()) {
+      return DEFAULT_APP_CONFIG;
+    }
+    const data = snap.data();
+    return {
+      allowRegistration: data.allowRegistration !== false,
+      maintenanceMode: data.maintenanceMode === true,
+      updatedAt: toIsoString(data.updatedAt),
+    };
+  } catch {
+    return DEFAULT_APP_CONFIG;
+  }
+}
+
+export function subscribeAppConfig(
+  onConfig: (config: AppGlobalConfig) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured) {
+    onConfig(DEFAULT_APP_CONFIG);
+    return () => {};
+  }
+  try {
+    const { db } = requireFirebaseServices();
+    const path = 'settings/app_config';
+
+    return onSnapshot(
+      doc(db, 'settings', 'app_config'),
+      (snap) => {
+        if (!snap.exists()) {
+          onConfig(DEFAULT_APP_CONFIG);
+          return;
+        }
+        const data = snap.data();
+        onConfig({
+          allowRegistration: data.allowRegistration !== false,
+          maintenanceMode: data.maintenanceMode === true,
+          updatedAt: toIsoString(data.updatedAt),
+        });
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.GET, path);
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+  } catch (err) {
+    onError?.(err instanceof Error ? err : new Error(String(err)));
+    return () => {};
+  }
+}
+
+export async function updateAppGlobalConfig(next: {
+  allowRegistration: boolean;
+  maintenanceMode: boolean;
+}): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const path = 'settings/app_config';
+  try {
+    await setDoc(doc(db, 'settings', 'app_config'), {
+      allowRegistration: next.allowRegistration,
+      maintenanceMode: next.maintenanceMode,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeAllUsersForAdmin(
+  onUsers: (users: AdminUserRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  try {
+    const { db } = requireFirebaseServices();
+    const path = 'users';
+
+    return onSnapshot(
+      collection(db, path),
+      (snapshot) => {
+        const list: AdminUserRecord[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            uid: docSnap.id,
+            displayName:
+              typeof d.displayName === 'string'
+                ? d.displayName
+                : 'Anggota SMessaging',
+            email: typeof d.email === 'string' ? d.email : '',
+            phoneNumber:
+              typeof d.phoneNumber === 'string' ? d.phoneNumber : '-',
+            bio: typeof d.bio === 'string' ? d.bio : '',
+            avatarColor:
+              typeof d.avatarColor === 'string' && d.avatarColor
+                ? d.avatarColor
+                : pickAvatarColor(docSnap.id),
+            role: normalizeRole(d.role),
+            status: normalizeStatus(d.status),
+            isOnline: Boolean(d.online ?? d.isOnline),
+            lastSeenAt: toIsoString(d.lastSeen ?? d.lastSeenAt),
+            createdAt: toIsoString(d.createdAt),
+          };
+        });
+        onUsers(sortAdminUsers(list));
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+  } catch (err) {
+    onError?.(err instanceof Error ? err : new Error(String(err)));
+    return () => {};
+  }
+}
+
+export async function updateUserRoleAndStatus(
+  uid: string,
+  updates: { role: UserRole; status: UserAccountStatus }
+): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      role: updates.role,
+      status: updates.status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteUserAccountAsAdmin(uid: string): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const path = `users/${uid}`;
+  const subcollections = [
+    'contacts',
+    'scheduledCalls',
+    'settings',
+    'callLogs',
+    'pushTokens',
+  ] as const;
+
+  for (const sub of subcollections) {
+    try {
+      const snap = await getDocs(collection(db, 'users', uid, sub));
+      for (const docSnap of snap.docs) {
+        await deleteDoc(docSnap.ref);
+      }
+    } catch {
+      // Lanjutkan menghapus dokumen utama jika subkoleksi kosong atau tidak memiliki izin parsial.
+    }
+  }
+
+  try {
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeAllGroupsForAdmin(
+  onGroups: (groups: AdminGroupRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  try {
+    const { db } = requireFirebaseServices();
+    const path = 'chats';
+    const q = query(collection(db, path), where('type', '==', 'group'));
+
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const groups = snapshot.docs
+          .map((docSnap) => {
+            const d = docSnap.data();
+            const participantIds = Array.isArray(d.participantIds)
+              ? d.participantIds.filter(
+                  (item): item is string => typeof item === 'string'
+                )
+              : [];
+            return {
+              id: docSnap.id,
+              title:
+                typeof d.title === 'string' && d.title.trim()
+                  ? d.title.trim()
+                  : 'Grup SMessaging',
+              subtitle:
+                typeof d.subtitle === 'string' && d.subtitle.trim()
+                  ? d.subtitle.trim()
+                  : undefined,
+              participantCount: participantIds.length,
+              participantIds,
+              createdBy:
+                typeof d.createdBy === 'string'
+                  ? d.createdBy
+                  : typeof d.ownerId === 'string'
+                    ? d.ownerId
+                    : undefined,
+              lastMessageText:
+                typeof d.lastMessageText === 'string' && d.lastMessageText.trim()
+                  ? d.lastMessageText.trim()
+                  : undefined,
+              lastMessageAt: toIsoString(d.lastMessageAt ?? d.updatedAt),
+              createdAt: toIsoString(d.createdAt),
+              _sortMs: toMillis(d.lastMessageAt ?? d.updatedAt ?? d.createdAt),
+            };
+          })
+          .sort((a, b) => b._sortMs - a._sortMs)
+          .map(({ _sortMs: _unused, ...rest }) => rest);
+
+        onGroups(groups);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+  } catch (err) {
+    onError?.(err instanceof Error ? err : new Error(String(err)));
+    return () => {};
+  }
+}
+
+export async function deleteGroupAsAdmin(chatId: string): Promise<void> {
+  await deleteFirestoreChatThread(chatId);
+}
+
+export async function recordAdminAuditLog(params: {
+  actorUid: string;
+  actorEmail?: string;
+  actorName: string;
+  action: AdminAuditAction;
+  targetType: 'user' | 'group' | 'config';
+  targetId: string;
+  targetLabel: string;
+  details?: string;
+}): Promise<void> {
+  if (!isFirebaseConfigured) return;
+  const logId = `audit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const path = `admin_audit_logs/${logId}`;
+
+  try {
+    const { db } = requireFirebaseServices();
+    await setDoc(doc(db, 'admin_audit_logs', logId), {
+      id: logId,
+      actorUid: params.actorUid.slice(0, 128),
+      ...(params.actorEmail
+        ? { actorEmail: params.actorEmail.trim().slice(0, 160) }
+        : {}),
+      actorName: (params.actorName.trim() || 'Admin Operator').slice(0, 80),
+      action: params.action,
+      targetType: params.targetType,
+      targetId: (params.targetId.trim() || 'system').slice(0, 128),
+      targetLabel: (params.targetLabel.trim() || 'Sistem').slice(0, 160),
+      ...(params.details
+        ? { details: params.details.trim().slice(0, 400) }
+        : {}),
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // Jangan gagalkan aksi operator utama apabila penulisan audit log mengalami gangguan sementara.
+    void path;
+  }
+}
+
+export function subscribeAdminAuditLogs(
+  onLogs: (logs: AdminAuditLogRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  try {
+    const { db } = requireFirebaseServices();
+    const path = 'admin_audit_logs';
+    const q = query(
+      collection(db, path),
+      orderBy('createdAt', 'desc'),
+      limit(60)
+    );
+
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const logs: AdminAuditLogRecord[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const rawAction = d.action;
+          const action: AdminAuditAction =
+            rawAction === 'approve_user' ||
+            rawAction === 'suspend_user' ||
+            rawAction === 'activate_user' ||
+            rawAction === 'change_role' ||
+            rawAction === 'delete_user' ||
+            rawAction === 'delete_group' ||
+            rawAction === 'update_config'
+              ? rawAction
+              : 'update_config';
+          const targetType =
+            d.targetType === 'user' || d.targetType === 'group'
+              ? d.targetType
+              : 'config';
+
+          return {
+            id: docSnap.id,
+            actorUid: typeof d.actorUid === 'string' ? d.actorUid : '',
+            actorEmail:
+              typeof d.actorEmail === 'string' ? d.actorEmail : undefined,
+            actorName:
+              typeof d.actorName === 'string'
+                ? d.actorName
+                : 'Admin Operator',
+            action,
+            targetType,
+            targetId: typeof d.targetId === 'string' ? d.targetId : '',
+            targetLabel:
+              typeof d.targetLabel === 'string' ? d.targetLabel : '-',
+            details: typeof d.details === 'string' ? d.details : undefined,
+            createdAt: toIsoString(d.createdAt),
+          };
+        });
+        onLogs(logs);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+  } catch (err) {
+    onError?.(err instanceof Error ? err : new Error(String(err)));
+    return () => {};
+  }
+}

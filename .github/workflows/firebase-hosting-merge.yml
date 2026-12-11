@@ -1,0 +1,44 @@
+name: Deploy to Firebase Hosting (Multisite) on Merge
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies and build
+        run: |
+          bun install
+          bun run build
+
+      - name: Deploy target "app" (com-samuderakepri) to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAMUDERAKEPRI }}
+          channelId: live
+          projectId: com-samuderakepri
+          target: app
+
+      - name: Deploy target "info" (smessaging-info) to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAMUDERAKEPRI }}
+          channelId: live
+          projectId: com-samuderakepri
+          target: info
