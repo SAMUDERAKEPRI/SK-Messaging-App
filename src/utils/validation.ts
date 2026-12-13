@@ -1,3 +1,4 @@
+import type { UiLanguage } from '../i18n/translations';
 import {
   isSamePhoneNumber as isSamePhoneUtil,
   normalizePhoneNumber as normalizeSinglePhoneNumber,
@@ -74,19 +75,30 @@ export function normalizePhoneNumber(countryCode: string, rawInput: string): str
 
 export function validatePhoneInput(
   countryCode: string,
-  rawInput: string
+  rawInput: string,
+  lang: UiLanguage = 'id'
 ): { valid: boolean; normalized: string; error?: string } {
   const normalized = normalizePhoneNumber(countryCode, rawInput);
   const localDigits = normalized.slice(countryCode.length).replace(/[^\d]/g, '');
 
   if (!rawInput.trim()) {
-    return { valid: false, normalized, error: 'Masukkan nomor telepon terlebih dahulu.' };
+    return {
+      valid: false,
+      normalized,
+      error:
+        lang === 'en'
+          ? 'Please enter a phone number first.'
+          : 'Masukkan nomor telepon terlebih dahulu.',
+    };
   }
   if (localDigits.length < 8 || localDigits.length > 13) {
     return {
       valid: false,
       normalized,
-      error: 'Nomor telepon harus terdiri dari 8 hingga 13 digit setelah kode negara.',
+      error:
+        lang === 'en'
+          ? 'Phone number must contain 8 to 13 digits after the country code.'
+          : 'Nomor telepon harus terdiri dari 8 hingga 13 digit setelah kode negara.',
     };
   }
   return { valid: true, normalized };
@@ -111,56 +123,93 @@ export function isSamePhoneNumber(
   return isSamePhoneUtil(first, second, defaultCountryCode);
 }
 
-export function validateEmailInput(rawEmail: string): {
+export function validateEmailInput(
+  rawEmail: string,
+  lang: UiLanguage = 'id'
+): {
   valid: boolean;
   normalized: string;
   error?: string;
 } {
   const normalized = rawEmail.trim().toLowerCase();
   if (!normalized) {
-    return { valid: false, normalized, error: 'Masukkan alamat email terlebih dahulu.' };
+    return {
+      valid: false,
+      normalized,
+      error:
+        lang === 'en'
+          ? 'Please enter an email address first.'
+          : 'Masukkan alamat email terlebih dahulu.',
+    };
   }
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   if (!emailRegex.test(normalized)) {
-    return { valid: false, normalized, error: 'Format email tidak valid (contoh: nama@domain.id).' };
+    return {
+      valid: false,
+      normalized,
+      error:
+        lang === 'en'
+          ? 'Invalid email format (example: name@domain.com).'
+          : 'Format email tidak valid (contoh: nama@domain.id).',
+    };
   }
   return { valid: true, normalized };
 }
 
-export function validateOtpCode(rawOtp: string): {
+export function validateOtpCode(
+  rawOtp: string,
+  lang: UiLanguage = 'id'
+): {
   valid: boolean;
   cleaned: string;
   error?: string;
 } {
   const cleaned = rawOtp.replace(/[^\d]/g, '').slice(0, 6);
   if (cleaned.length !== 6) {
-    return { valid: false, cleaned, error: 'Kode OTP harus terdiri dari 6 digit angka.' };
+    return {
+      valid: false,
+      cleaned,
+      error:
+        lang === 'en'
+          ? 'OTP code must consist of 6 numeric digits.'
+          : 'Kode OTP harus terdiri dari 6 digit angka.',
+    };
   }
   return { valid: true, cleaned };
 }
 
-export function formatLocalTime(timestamp: number): string {
+export function formatLocalTime(
+  timestamp: number,
+  lang: UiLanguage = 'id'
+): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return '--:--';
-  return date.toLocaleTimeString('id-ID', {
+  return date.toLocaleTimeString(lang === 'en' ? 'en-US' : 'id-ID', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
   });
 }
 
-export function formatFullDateTime(timestamp: number): string {
+export function formatFullDateTime(
+  timestamp: number,
+  lang: UiLanguage = 'id'
+): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return '';
-  const dateStr = date.toLocaleDateString('id-ID', {
+  const dateStr = date.toLocaleDateString(lang === 'en' ? 'en-US' : 'id-ID', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
-  return `${dateStr}, ${formatLocalTime(timestamp)}`;
+  return `${dateStr}, ${formatLocalTime(timestamp, lang)}`;
 }
 
-export function formatChatTimestamp(timestamp: number, now = Date.now()): string {
+export function formatChatTimestamp(
+  timestamp: number,
+  now = Date.now(),
+  lang: UiLanguage = 'id'
+): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return '';
 
@@ -183,22 +232,27 @@ export function formatChatTimestamp(timestamp: number, now = Date.now()): string
     return `${diffHours}h ago`;
   }
 
-  return date.toLocaleDateString('id-ID', {
+  return date.toLocaleDateString(lang === 'en' ? 'en-US' : 'id-ID', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
 }
 
-export function formatThreadTimestamp(timestamp: number, now = Date.now()): string {
-  return formatChatTimestamp(timestamp, now);
+export function formatThreadTimestamp(
+  timestamp: number,
+  now = Date.now(),
+  lang: UiLanguage = 'id'
+): string {
+  return formatChatTimestamp(timestamp, now, lang);
 }
 
 export function formatLastSeenStatus(
   isOnline: boolean,
   lastSeenAt?: string | number,
   fallbackLabel?: string,
-  now = Date.now()
+  now = Date.now(),
+  lang: UiLanguage = 'id'
 ): string {
   if (isOnline) return 'Online';
   if (lastSeenAt !== undefined && lastSeenAt !== null && lastSeenAt !== '') {
@@ -211,28 +265,36 @@ export function formatLastSeenStatus(
       const diffDays = Math.round(
         (startOfToday.getTime() - startOfTarget.getTime()) / 86_400_000
       );
-      const timeStr = date.toLocaleTimeString('id-ID', {
+      const locale = lang === 'en' ? 'en-US' : 'id-ID';
+      const timeStr = date.toLocaleTimeString(locale, {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
       });
       if (diffDays === 0) {
-        return `Terakhir dilihat ${timeStr}`;
+        return lang === 'en' ? `Last seen ${timeStr}` : `Terakhir dilihat ${timeStr}`;
       }
       if (diffDays === 1) {
-        return `Terakhir dilihat Kemarin ${timeStr}`;
+        return lang === 'en'
+          ? `Last seen Yesterday ${timeStr}`
+          : `Terakhir dilihat Kemarin ${timeStr}`;
       }
-      const dateStr = date.toLocaleDateString('id-ID', {
+      const dateStr = date.toLocaleDateString(locale, {
         day: '2-digit',
         month: 'short',
       });
-      return `Terakhir dilihat ${dateStr} ${timeStr}`;
+      return lang === 'en'
+        ? `Last seen ${dateStr} ${timeStr}`
+        : `Terakhir dilihat ${dateStr} ${timeStr}`;
     }
   }
   return fallbackLabel || 'Offline';
 }
 
-export function validateGroupTitle(rawTitle: string): {
+export function validateGroupTitle(
+  rawTitle: string,
+  lang: UiLanguage = 'id'
+): {
   valid: boolean;
   cleaned: string;
   error?: string;
@@ -242,13 +304,19 @@ export function validateGroupTitle(rawTitle: string): {
     return {
       valid: false,
       cleaned,
-      error: 'Nama grup wajib diisi minimal 2 karakter.',
+      error:
+        lang === 'en'
+          ? 'Group name must be at least 2 characters.'
+          : 'Nama grup wajib diisi minimal 2 karakter.',
     };
   }
   return { valid: true, cleaned };
 }
 
-export function validateContactName(rawName: string): {
+export function validateContactName(
+  rawName: string,
+  lang: UiLanguage = 'id'
+): {
   valid: boolean;
   cleaned: string;
   error?: string;
@@ -258,7 +326,10 @@ export function validateContactName(rawName: string): {
     return {
       valid: false,
       cleaned,
-      error: 'Nama kontak tidak boleh kosong.',
+      error:
+        lang === 'en'
+          ? 'Contact name cannot be empty.'
+          : 'Nama kontak tidak boleh kosong.',
     };
   }
   return { valid: true, cleaned };
@@ -266,10 +337,11 @@ export function validateContactName(rawName: string): {
 
 export function deriveDisplayNameFromIdentity(
   method: 'phone' | 'email',
-  identityValue: string
+  identityValue: string,
+  lang: UiLanguage = 'id'
 ): string {
   if (method === 'email') {
-    const localPart = identityValue.split('@')[0] ?? 'Pengguna';
+    const localPart = identityValue.split('@')[0] ?? (lang === 'en' ? 'User' : 'Pengguna');
     const words = localPart
       .replace(/[._-]+/g, ' ')
       .trim()
@@ -282,7 +354,7 @@ export function deriveDisplayNameFromIdentity(
         .join(' ');
     }
   }
-  return 'Pengguna SMessaging';
+  return lang === 'en' ? 'SMessaging User' : 'Pengguna SMessaging';
 }
 
 /**

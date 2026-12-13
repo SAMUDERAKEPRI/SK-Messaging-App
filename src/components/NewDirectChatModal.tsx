@@ -1,5 +1,6 @@
 import { Check, MessageSquarePlus, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type { ChatThread, ConnectionMode, ContactEntry } from '../types/messaging';
 import { isSamePhoneNumber, normalizePhoneNumber } from '../utils/phoneUtils';
@@ -62,6 +63,7 @@ export function NewDirectChatModal({
   onCreateChatLocal,
   onCreateGroupLocal,
 }: NewDirectChatModalProps) {
+  const { isEnglish, t } = useLanguage();
   const [mode, setMode] = useState<ModalMode>('direct');
 
   // State Mode Simulasi Lokal
@@ -166,16 +168,28 @@ export function NewDirectChatModal({
     setErrorMessage(null);
     const check = validatePhoneInput(memberCountryCode, memberPhoneInput);
     if (!check.valid) {
-      setErrorMessage(check.error ?? 'Nomor HP anggota tidak valid.');
+      setErrorMessage(
+        isEnglish
+          ? t.newDirectChat.phoneNumberRequiredError
+          : check.error ?? t.newDirectChat.phoneNumberRequiredError
+      );
       return;
     }
     const normalizedPhone = normalizePhoneNumber(check.normalized, memberCountryCode) || check.normalized;
     if (ownPhoneNumber && isSamePhoneNumber(normalizedPhone, ownPhoneNumber)) {
-      setErrorMessage('Nomor Anda otomatis menjadi pembuat grup. Tambahkan nomor anggota lain.');
+      setErrorMessage(
+        isEnglish
+          ? 'Your own number is automatically the group creator. Add another member number.'
+          : 'Nomor Anda otomatis menjadi pembuat grup. Tambahkan nomor anggota lain.'
+      );
       return;
     }
     if (memberPhones.some((p) => isSamePhoneNumber(p, normalizedPhone))) {
-      setErrorMessage('Nomor HP anggota tersebut sudah masuk dalam daftar.');
+      setErrorMessage(
+        isEnglish
+          ? 'That member phone number is already in the list.'
+          : 'Nomor HP anggota tersebut sudah masuk dalam daftar.'
+      );
       return;
     }
     setMemberPhones((prev) => [...prev, normalizedPhone]);
@@ -189,7 +203,7 @@ export function NewDirectChatModal({
       await onCreateDirectFirebase(peer);
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal memulai obrolan Firestore.'
+        err instanceof Error ? err.message : t.newDirectChat.startChatError
       );
     } finally {
       setIsSubmitting(false);
@@ -202,14 +216,22 @@ export function NewDirectChatModal({
 
     const check = validatePhoneInput(countryCode, phoneInput);
     if (!check.valid) {
-      setErrorMessage(check.error ?? 'Nomor HP tujuan tidak valid.');
+      setErrorMessage(
+        isEnglish
+          ? t.newDirectChat.phoneNumberRequiredError
+          : check.error ?? t.newDirectChat.phoneNumberRequiredError
+      );
       return;
     }
 
     const normalizedPhone = normalizePhoneNumber(check.normalized, countryCode) || check.normalized;
 
     if (ownPhoneNumber && isSamePhoneNumber(normalizedPhone, ownPhoneNumber)) {
-      setErrorMessage('Masukkan nomor HP tujuan selain nomor akun Anda sendiri.');
+      setErrorMessage(
+        isEnglish
+          ? 'Enter a recipient phone number other than your own.'
+          : 'Masukkan nomor HP tujuan selain nomor akun Anda sendiri.'
+      );
       return;
     }
 
@@ -218,7 +240,7 @@ export function NewDirectChatModal({
       await onCreateChatLocal(normalizedPhone, contactName.trim() || undefined);
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal memulai obrolan baru.'
+        err instanceof Error ? err.message : t.newDirectChat.startChatError
       );
     } finally {
       setIsSubmitting(false);
@@ -231,7 +253,11 @@ export function NewDirectChatModal({
 
     const titleCheck = validateGroupTitle(groupTitle);
     if (!titleCheck.valid) {
-      setErrorMessage(titleCheck.error ?? 'Nama grup tidak valid.');
+      setErrorMessage(
+        isEnglish
+          ? t.newDirectChat.groupTitleError
+          : titleCheck.error ?? t.newDirectChat.groupTitleError
+      );
       return;
     }
 
@@ -241,7 +267,7 @@ export function NewDirectChatModal({
         await onCreateGroupFirebase(titleCheck.cleaned, selectedMemberUids);
       } catch (err) {
         setErrorMessage(
-          err instanceof Error ? err.message : 'Gagal membuat grup Cloud Firestore.'
+          err instanceof Error ? err.message : t.newDirectChat.createGroupError
         );
       } finally {
         setIsSubmitting(false);
@@ -253,14 +279,18 @@ export function NewDirectChatModal({
     if (memberPhoneInput.trim()) {
       const pendingCheck = validatePhoneInput(memberCountryCode, memberPhoneInput);
       if (!pendingCheck.valid) {
-        setErrorMessage(pendingCheck.error ?? 'Nomor HP anggota tidak valid.');
+        setErrorMessage(
+          isEnglish
+            ? t.newDirectChat.phoneNumberRequiredError
+            : pendingCheck.error ?? t.newDirectChat.phoneNumberRequiredError
+        );
         return;
       }
       const normalizedPending =
         normalizePhoneNumber(pendingCheck.normalized, memberCountryCode) ||
         pendingCheck.normalized;
       if (ownPhoneNumber && isSamePhoneNumber(normalizedPending, ownPhoneNumber)) {
-        setErrorMessage('Tambahkan minimal 1 nomor anggota selain nomor Anda sendiri.');
+        setErrorMessage(t.newDirectChat.groupMinMembersError);
         return;
       }
       if (!nextMembers.some((p) => isSamePhoneNumber(p, normalizedPending))) {
@@ -269,7 +299,7 @@ export function NewDirectChatModal({
     }
 
     if (nextMembers.length === 0) {
-      setErrorMessage('Tambahkan minimal 1 nomor HP anggota untuk membuat grup.');
+      setErrorMessage(t.newDirectChat.groupMinMembersError);
       return;
     }
 
@@ -278,7 +308,7 @@ export function NewDirectChatModal({
       await onCreateGroupLocal(titleCheck.cleaned, nextMembers);
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal membuat grup obrolan baru.'
+        err instanceof Error ? err.message : t.newDirectChat.createGroupError
       );
     } finally {
       setIsSubmitting(false);
@@ -311,7 +341,11 @@ export function NewDirectChatModal({
 
     const check = validateContactName(editingContactName);
     if (!check.valid) {
-      setErrorMessage(check.error ?? 'Nama kontak tidak valid.');
+      setErrorMessage(
+        isEnglish
+          ? t.newDirectChat.contactNameRequiredError
+          : check.error ?? t.newDirectChat.contactNameRequiredError
+      );
       return;
     }
 
@@ -327,7 +361,7 @@ export function NewDirectChatModal({
       setEditingContactName('');
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal memperbarui nama kontak.'
+        err instanceof Error ? err.message : t.newDirectChat.contactNameSaveError
       );
     } finally {
       setIsSubmitting(false);
@@ -356,16 +390,24 @@ export function NewDirectChatModal({
                 id="new-chat-modal-title"
                 className="text-base font-bold text-[#0A2540]"
               >
-                Mulai Obrolan Baru
+                {t.newDirectChat.title}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 {connectionMode === 'firebase'
                   ? mode === 'group'
-                    ? 'Buat ruang grup real-time baru di Cloud Firestore.'
-                    : 'Pilih pengguna Firebase terdaftar untuk langsung mengobrol.'
+                    ? isEnglish
+                      ? 'Create a real-time group room on Cloud Firestore.'
+                      : 'Buat ruang grup real-time baru di Cloud Firestore.'
+                    : isEnglish
+                      ? 'Select a saved contact to start chatting immediately.'
+                      : 'Pilih pengguna Firebase terdaftar untuk langsung mengobrol.'
                   : mode === 'group'
-                    ? 'Buat grup baru di mode Simulasi Lokal.'
-                    : 'Masukkan nomor HP tujuan di mode Simulasi Lokal.'}
+                    ? isEnglish
+                      ? 'Create a new group in Local Simulation mode.'
+                      : 'Buat grup baru di mode Simulasi Lokal.'
+                    : isEnglish
+                      ? 'Enter a recipient phone number in Local Simulation mode.'
+                      : 'Masukkan nomor HP tujuan di mode Simulasi Lokal.'}
               </p>
             </div>
           </div>
@@ -373,7 +415,7 @@ export function NewDirectChatModal({
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            aria-label="Tutup dialog obrolan baru"
+            aria-label={t.newDirectChat.closeAria}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -382,7 +424,7 @@ export function NewDirectChatModal({
 
         <div
           role="tablist"
-          aria-label="Pilih jenis obrolan baru"
+          aria-label={isEnglish ? 'Choose new chat type' : 'Pilih jenis obrolan baru'}
           className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-sky-100 bg-[#F4FAFF] p-1"
         >
           <button
@@ -397,7 +439,7 @@ export function NewDirectChatModal({
                 : 'text-slate-600 hover:text-[#0A2540]'
             }`}
           >
-            Obrolan Langsung
+            {t.newDirectChat.modeDirect}
           </button>
           <button
             type="button"
@@ -411,7 +453,7 @@ export function NewDirectChatModal({
                 : 'text-slate-600 hover:text-[#0A2540]'
             }`}
           >
-            Buat Grup Baru
+            {t.newDirectChat.modeGroup}
           </button>
         </div>
 
@@ -420,7 +462,7 @@ export function NewDirectChatModal({
             <div className="mt-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-slate-700">
-                  Kontak Anda ({peerUsers.length})
+                  {t.newDirectChat.sectionMatched(peerUsers.length)}
                 </p>
                 {onOpenNewContact && (
                   <button
@@ -433,7 +475,7 @@ export function NewDirectChatModal({
                     className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-[#BAE6FD] bg-[#E0F2FE]/80 px-2.5 text-[11px] font-semibold text-[#0A2540] hover:bg-[#E0F2FE]"
                   >
                     <UserPlus className="h-3 w-3 text-[#0099E5]" aria-hidden="true" />
-                    <span>Kontak baru</span>
+                    <span>{t.newDirectChat.addContactBtn}</span>
                   </button>
                 )}
               </div>
@@ -441,10 +483,12 @@ export function NewDirectChatModal({
                 {peerUsers.length === 0 ? (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-600">
                     <p className="font-semibold text-slate-800">
-                      Belum ada kontak tersimpan
+                      {t.newDirectChat.emptySavedTitle}
                     </p>
                     <p className="mt-1">
-                      Tambahkan kontak terlebih dahulu melalui nomor telepon di layar Kontak baru, atau buka Catatan Pribadi di bawah.
+                      {isEnglish
+                        ? 'Add a contact by phone number first on the New Contact screen, or open Personal Notes below.'
+                        : 'Tambahkan kontak terlebih dahulu melalui nomor telepon di layar Kontak baru, atau buka Catatan Pribadi di bawah.'}
                     </p>
                     <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                       {(onOpenNewContact || onOpenContactsTab) && (
@@ -461,7 +505,7 @@ export function NewDirectChatModal({
                           }}
                           className="btn-sk-primary min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold"
                         >
-                          Tambah Kontak
+                          {t.newDirectChat.addContactBtn}
                         </button>
                       )}
                       {selfUser && (
@@ -471,7 +515,7 @@ export function NewDirectChatModal({
                           onClick={() => void handleSelectFirebasePeer(selfUser)}
                           className="min-h-[36px] rounded-xl border border-sky-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0099E5] hover:bg-sky-50"
                         >
-                          Buka Catatan Pribadi
+                          {isEnglish ? 'Open Personal Notes' : 'Buka Catatan Pribadi'}
                         </button>
                       )}
                     </div>
@@ -493,7 +537,7 @@ export function NewDirectChatModal({
                             htmlFor={`edit-contact-${peer.uid}`}
                             className="block text-[11px] font-semibold text-[#0A2540]"
                           >
-                            Edit Nama Kontak ({peer.displayName})
+                            {t.chatRoom.editContactName} ({peer.displayName})
                           </label>
                           <input
                             id={`edit-contact-${peer.uid}`}
@@ -512,14 +556,14 @@ export function NewDirectChatModal({
                               onClick={() => setEditingContactId(null)}
                               className="min-h-[32px] rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
                             >
-                              Batal
+                              {t.common.cancel}
                             </button>
                             <button
                               type="submit"
                               disabled={isSubmitting}
                               className="btn-sk-primary min-h-[32px] rounded-lg px-3 text-xs font-semibold"
                             >
-                              {isSubmitting ? 'Menyimpan...' : 'Simpan'}
+                              {isSubmitting ? t.common.saving : t.common.save}
                             </button>
                           </div>
                         </form>
@@ -552,10 +596,10 @@ export function NewDirectChatModal({
                             <p className="truncate text-xs text-slate-500">
                               {savedContact?.nickname &&
                               savedContact.nickname !== peer.displayName
-                                ? `Asli: ${peer.displayName}`
+                                ? t.contacts.originalNamePrefix(peer.displayName)
                                 : peer.phoneNumber ||
                                   sanitizeContactSubtitle(peer.bio) ||
-                                  (peer.isOnline ? 'Online' : 'Offline')}
+                                  (peer.isOnline ? t.common.online : t.common.offline)}
                             </p>
                           </div>
                         </button>
@@ -572,8 +616,8 @@ export function NewDirectChatModal({
                                 peer.phoneNumber
                               )
                             }
-                            aria-label={`Edit nama kontak ${displayedName}`}
-                            title="Edit Nama Kontak"
+                            aria-label={t.contacts.editActionAria(displayedName)}
+                            title={t.chatRoom.editContactName}
                             className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -585,8 +629,8 @@ export function NewDirectChatModal({
                               onClose();
                               onRequestDeleteContact(peer.uid, displayedName);
                             }}
-                            aria-label={`Hapus kontak ${displayedName}`}
-                            title="Hapus Kontak"
+                            aria-label={t.newDirectChat.deleteContactAria(displayedName)}
+                            title={t.common.delete}
                             className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -614,7 +658,7 @@ export function NewDirectChatModal({
                   disabled={isSubmitting}
                   className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
-                  Tutup
+                  {t.common.close}
                 </button>
               </div>
             </div>
@@ -623,7 +667,7 @@ export function NewDirectChatModal({
               {localPrivateThreads.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-slate-700">
-                    Kontak Tersimpan ({localPrivateThreads.length})
+                    {t.newDirectChat.sectionMatched(localPrivateThreads.length)}
                   </p>
                   <div className="custom-scrollbar max-h-44 space-y-1.5 overflow-y-auto pr-1">
                     {localPrivateThreads.map((thread) => {
@@ -641,7 +685,7 @@ export function NewDirectChatModal({
                               type="text"
                               maxLength={80}
                               autoFocus
-                              aria-label="Edit nama kontak"
+                              aria-label={t.chatRoom.editContactName}
                               value={editingContactName}
                               onChange={(e) => setEditingContactName(e.target.value)}
                               disabled={isSubmitting}
@@ -654,14 +698,14 @@ export function NewDirectChatModal({
                                 onClick={() => setEditingContactId(null)}
                                 className="min-h-[30px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                               >
-                                Batal
+                                {t.common.cancel}
                               </button>
                               <button
                                 type="submit"
                                 disabled={isSubmitting}
                                 className="btn-sk-primary min-h-[30px] rounded-lg px-2.5 text-xs font-semibold"
                               >
-                                Simpan
+                                {t.common.save}
                               </button>
                             </div>
                           </form>
@@ -708,8 +752,8 @@ export function NewDirectChatModal({
                                   thread.subtitle?.startsWith('+') ? thread.subtitle : undefined
                                 )
                               }
-                              aria-label={`Edit nama kontak ${thread.title}`}
-                              title="Edit Nama Kontak"
+                              aria-label={t.contacts.editActionAria(thread.title)}
+                              title={t.chatRoom.editContactName}
                               className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
                             >
                               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -720,8 +764,8 @@ export function NewDirectChatModal({
                                 onClose();
                                 onRequestDeleteContact(contactKey, thread.title, thread.id);
                               }}
-                              aria-label={`Hapus kontak ${thread.title}`}
-                              title="Hapus Kontak"
+                              aria-label={t.newDirectChat.deleteContactAria(thread.title)}
+                              title={t.common.delete}
                               className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -740,11 +784,11 @@ export function NewDirectChatModal({
                     htmlFor="new-chat-phone-input"
                     className="block text-xs font-semibold text-slate-700"
                   >
-                    Nomor HP Tujuan Baru
+                    {t.newContactModal.phoneLabel}
                   </label>
                   <div className="mt-1.5 flex gap-2">
                     <label htmlFor="new-chat-country-code" className="sr-only">
-                      Kode negara tujuan
+                      {isEnglish ? 'Country code' : 'Kode negara tujuan'}
                     </label>
                     <select
                       id="new-chat-country-code"
@@ -778,13 +822,13 @@ export function NewDirectChatModal({
                     htmlFor="new-chat-name-input"
                     className="block text-xs font-semibold text-slate-700"
                   >
-                    Nama Kontak (Opsional)
+                    {isEnglish ? 'Contact Name (Optional)' : 'Nama Kontak (Opsional)'}
                   </label>
                   <input
                     id="new-chat-name-input"
                     type="text"
                     maxLength={60}
-                    placeholder="Contoh: Hendra Wijaya"
+                    placeholder={isEnglish ? 'Example: Alex Mercer' : 'Contoh: Hendra Wijaya'}
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
                     disabled={isSubmitting}
@@ -808,14 +852,18 @@ export function NewDirectChatModal({
                     disabled={isSubmitting}
                     className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
                   >
-                    Batal
+                    {t.common.cancel}
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
                     className="btn-sk-primary min-h-[40px] rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60 whitespace-nowrap"
                   >
-                    {isSubmitting ? 'Memproses...' : 'Mulai Obrolan'}
+                    {isSubmitting
+                      ? t.common.loading
+                      : isEnglish
+                        ? 'Start Chat'
+                        : 'Mulai Obrolan'}
                   </button>
                 </div>
               </form>
@@ -828,14 +876,14 @@ export function NewDirectChatModal({
                 htmlFor="new-group-title-input"
                 className="block text-xs font-semibold text-slate-700"
               >
-                Nama Grup
+                {t.newDirectChat.groupNameLabel}
               </label>
               <input
                 ref={groupTitleRef}
                 id="new-group-title-input"
                 type="text"
                 maxLength={80}
-                placeholder="Contoh: Koordinasi Tim Batam"
+                placeholder={t.newDirectChat.groupNamePlaceholder}
                 value={groupTitle}
                 onChange={(e) => setGroupTitle(e.target.value)}
                 disabled={isSubmitting}
@@ -846,12 +894,12 @@ export function NewDirectChatModal({
             {connectionMode === 'firebase' ? (
               <div>
                 <p className="block text-xs font-semibold text-slate-700">
-                  Pilih Anggota Grup ({selectedMemberUids.length} dipilih)
+                  {t.newDirectChat.groupMembersLabel(selectedMemberUids.length)}
                 </p>
                 <div className="custom-scrollbar mt-1.5 max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-sky-100 bg-[#F4FAFF] p-2">
                   {peerUsers.length === 0 ? (
                     <p className="p-2 text-xs text-slate-500">
-                      Belum ada kontak tersimpan. Tambahkan kontak terlebih dahulu di tab Kontak, atau buat grup ini sebagai ruang kerja awal.
+                      {t.newDirectChat.groupNoUsers}
                     </p>
                   ) : (
                     peerUsers.map((peer) => {
@@ -884,11 +932,11 @@ export function NewDirectChatModal({
                     htmlFor="new-group-member-phone"
                     className="block text-xs font-semibold text-slate-700"
                   >
-                    Nomor HP Anggota
+                    {isEnglish ? 'Member Phone Number' : 'Nomor HP Anggota'}
                   </label>
                   <div className="mt-1.5 flex gap-2">
                     <label htmlFor="new-group-country-code" className="sr-only">
-                      Kode negara anggota
+                      {isEnglish ? 'Member country code' : 'Kode negara anggota'}
                     </label>
                     <select
                       id="new-group-country-code"
@@ -923,11 +971,11 @@ export function NewDirectChatModal({
                       type="button"
                       onClick={handleAddMemberPhone}
                       disabled={isSubmitting}
-                      aria-label="Tambah nomor anggota"
+                      aria-label={isEnglish ? 'Add member phone' : 'Tambah nomor anggota'}
                       className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl border border-[#0099E5]/30 bg-[#0099E5]/5 px-3 text-xs font-semibold text-[#0099E5] transition-colors hover:bg-[#0099E5]/10 whitespace-nowrap"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Tambah</span>
+                      <span>{t.contacts.addButton}</span>
                     </button>
                   </div>
                 </div>
@@ -935,7 +983,7 @@ export function NewDirectChatModal({
                 {memberPhones.length > 0 && (
                   <div className="rounded-xl border border-sky-100 bg-[#F4FAFF] p-2.5">
                     <p className="mb-2 text-[11px] font-semibold text-slate-600">
-                      Daftar Anggota ({memberPhones.length})
+                      {t.manageModal.groupMembersTitle(memberPhones.length)}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {memberPhones.map((phone) => (
@@ -950,7 +998,11 @@ export function NewDirectChatModal({
                             onClick={() =>
                               setMemberPhones((prev) => prev.filter((item) => item !== phone))
                             }
-                            aria-label={`Hapus anggota ${phone}`}
+                            aria-label={
+                              isEnglish
+                                ? `Remove member ${phone}`
+                                : `Hapus anggota ${phone}`
+                            }
                             className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
                           >
                             <X className="h-3 w-3" aria-hidden="true" />
@@ -979,14 +1031,18 @@ export function NewDirectChatModal({
                 disabled={isSubmitting}
                 className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
               >
-                Batal
+                {t.common.cancel}
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
                 className="btn-sk-primary min-h-[40px] rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60 whitespace-nowrap"
               >
-                {isSubmitting ? 'Membuat Grup...' : 'Buat Grup'}
+                {isSubmitting
+                  ? t.newDirectChat.creatingBtn
+                  : isEnglish
+                    ? 'Create Group'
+                    : 'Buat Grup'}
               </button>
             </div>
           </form>

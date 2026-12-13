@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   findFirestoreUserByPhone,
   type FirestoreUserDirectoryEntry,
@@ -108,6 +109,7 @@ export function ContactsView({
   onStartCallWithPeer,
   onOpenAboutSponsor,
 }: ContactsViewProps) {
+  const { language, isEnglish, t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [syncResultBanner, setSyncResultBanner] = useState<{
     ok: boolean;
@@ -178,7 +180,7 @@ export function ContactsView({
           existingThread?.originalTitle ||
           saved?.nickname ||
           saved?.phoneNumber ||
-          'Kontak SMessaging';
+          t.common.smessagingContact;
         const displayName =
           saved?.nickname?.trim() || peer?.displayName || existingThread?.title || originalName;
         const hasCustomNickname = Boolean(
@@ -188,13 +190,14 @@ export function ContactsView({
           peer?.phoneNumber || saved?.phoneNumber || undefined;
         const alias = aliasMap[peerId];
         const cleanBio = sanitizeContactSubtitle(peer?.bio ?? existingThread?.subtitle);
+        const originalPrefix = isEnglish ? `Original: ${originalName}` : `Asli: ${originalName}`;
         const subtitle = hasCustomNickname
           ? resolvedPhone
-            ? `${resolvedPhone} · Asli: ${originalName}`
+            ? `${resolvedPhone} · ${originalPrefix}`
             : alias
-              ? `${alias} · Asli: ${originalName}`
-              : `Asli: ${originalName}`
-          : resolvedPhone || alias || cleanBio || (peer?.isOnline ? 'Online' : 'Offline');
+              ? `${alias} · ${originalPrefix}`
+              : originalPrefix
+          : resolvedPhone || alias || cleanBio || (peer?.isOnline ? t.common.online : t.common.offline);
 
         list.push({
           contactKey: peerId,
@@ -232,10 +235,11 @@ export function ContactsView({
           (thread.subtitle?.startsWith('+') ? thread.subtitle : undefined);
         const alias = aliasMap[contactKey];
         const cleanSubtitle = sanitizeContactSubtitle(thread.subtitle);
+        const originalPrefix = isEnglish ? `Original: ${originalName}` : `Asli: ${originalName}`;
         const subtitle = hasCustomNickname
           ? resolvedPhone
-            ? `${resolvedPhone} · Asli: ${originalName}`
-            : `Asli: ${originalName}`
+            ? `${resolvedPhone} · ${originalPrefix}`
+            : originalPrefix
           : resolvedPhone || alias || cleanSubtitle || thread.lastSeenLabel;
 
         list.push({
@@ -261,7 +265,7 @@ export function ContactsView({
           hasCustomNickname: Boolean(
             saved.originalName && saved.nickname !== saved.originalName
           ),
-          subtitle: saved.phoneNumber || alias || 'Kontak Lokal',
+          subtitle: saved.phoneNumber || alias || t.contacts.localLabel,
           phoneNumber: saved.phoneNumber,
           avatarColor: pickAvatarColor(contactKey),
           isOnline: true,
@@ -280,8 +284,10 @@ export function ContactsView({
           row.subtitle.toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => a.displayName.localeCompare(b.displayName, 'id-ID'));
-  }, [connectionMode, directoryUsers, threads, contacts, profile.id, searchQuery]);
+      .sort((a, b) =>
+        a.displayName.localeCompare(b.displayName, isEnglish ? 'en-US' : 'id-ID')
+      );
+  }, [connectionMode, directoryUsers, threads, contacts, profile.id, searchQuery, isEnglish, t]);
 
   const savedContactKeys = useMemo(
     () => new Set(resolvedContacts.map((r) => r.contactKey)),
@@ -383,7 +389,10 @@ export function ContactsView({
 
     const check = validateContactName(editingName);
     if (!check.valid) {
-      setListError(check.error ?? 'Nama kontak tidak valid.');
+      setListError(
+        check.error ??
+          (isEnglish ? 'Invalid contact name.' : 'Nama kontak tidak valid.')
+      );
       return;
     }
 
@@ -399,7 +408,7 @@ export function ContactsView({
       setEditingName('');
     } catch (err) {
       setListError(
-        err instanceof Error ? err.message : 'Gagal memperbarui nama kontak.'
+        err instanceof Error ? err.message : t.contacts.nameSaveFailed
       );
     } finally {
       setIsSavingEdit(false);
@@ -414,7 +423,11 @@ export function ContactsView({
       setEditingContactKey(null);
     } catch (err) {
       setListError(
-        err instanceof Error ? err.message : 'Gagal mengembalikan nama kontak.'
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to restore original contact name.'
+            : 'Gagal mengembalikan nama kontak.'
       );
     } finally {
       setIsSavingEdit(false);
@@ -445,7 +458,11 @@ export function ContactsView({
       }
       return;
     }
-    setListError('Akun kontak ini belum aktif atau tidak tersedia untuk obrolan.');
+    setListError(
+      isEnglish
+        ? 'This contact account is inactive or unavailable for chat right now.'
+        : 'Akun kontak ini belum aktif atau tidak tersedia untuk obrolan.'
+    );
   };
 
   return (
@@ -454,10 +471,11 @@ export function ContactsView({
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
         <div className="min-w-0">
           <h1 className="font-display truncate text-lg font-extrabold text-[#0A2540]">
-            Kontak
+            {t.contacts.title}
           </h1>
           <p className="truncate text-[11px] text-[#52667A]">
-            {resolvedContacts.length} kontak tersimpan · khusus akun Anda
+            {t.contacts.countSubtitle(resolvedContacts.length)} ·{' '}
+            {isEnglish ? 'private to your account' : 'khusus akun Anda'}
           </p>
         </div>
 
@@ -467,7 +485,7 @@ export function ContactsView({
           className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[#0099E5] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0082C8]"
         >
           <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Kontak Baru</span>
+          <span>{isEnglish ? 'New Contact' : 'Kontak Baru'}</span>
         </button>
       </div>
 
@@ -498,7 +516,7 @@ export function ContactsView({
                 setSyncResultBanner(null);
                 onDismissContactNotice?.();
               }}
-              aria-label="Tutup pemberitahuan"
+              aria-label={t.contacts.dismissNotice}
               className="rounded p-0.5 text-slate-600 hover:bg-black/5"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -518,14 +536,19 @@ export function ContactsView({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama atau nomor HP (08... / +62...)..."
+            aria-label={t.contacts.searchLabel}
+            placeholder={
+              isEnglish
+                ? 'Search name or phone number (08... / +62...)...'
+                : 'Cari nama atau nomor HP (08... / +62...)...'
+            }
             className="min-h-[40px] w-full rounded-full bg-[#F4FAFF] pr-9 pl-10 text-sm text-[#0A2540] ring-1 ring-sky-200/70 placeholder:text-[#52667A]/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/35"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              aria-label="Hapus pencarian kontak"
+              aria-label={t.contacts.clearSearch}
               className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-sky-100"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -554,12 +577,16 @@ export function ContactsView({
               />
               <span className="truncate">
                 {isSyncingPhoneContacts
-                  ? 'Menyinkronkan Kontak HP...'
-                  : 'Sinkronkan Kontak HP'}
+                  ? isEnglish
+                    ? 'Syncing Phone Contacts...'
+                    : 'Menyinkronkan Kontak HP...'
+                  : isEnglish
+                    ? 'Sync Phone Contacts'
+                    : 'Sinkronkan Kontak HP'}
               </span>
             </span>
             <span className="shrink-0 text-[11px] font-medium text-[#0088CC]">
-              Buku Telepon
+              {isEnglish ? 'Phone Book' : 'Buku Telepon'}
             </span>
           </button>
         )}
@@ -586,12 +613,16 @@ export function ContactsView({
           (isSearchingDirectory || discoveredUsers.length > 0) && (
             <div className="border-b border-sky-100 bg-[#F4FAFF]/70 px-4 py-2.5">
               <p className="text-[11px] font-bold tracking-wide text-[#0088CC] uppercase">
-                Terdaftar di SMessaging
+                {t.contacts.registeredLabel}
               </p>
               {isSearchingDirectory && discoveredUsers.length === 0 ? (
                 <div className="mt-2 flex items-center gap-2 text-xs text-[#52667A]">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0099E5]" aria-hidden="true" />
-                  <span>Memeriksa nomor telepon di SMessaging...</span>
+                  <span>
+                    {isEnglish
+                      ? 'Checking phone number on SMessaging...'
+                      : 'Memeriksa nomor telepon di SMessaging...'}
+                  </span>
                 </div>
               ) : (
                 <ul className="mt-2 space-y-2">
@@ -637,14 +668,16 @@ export function ContactsView({
                                 .then(() => {
                                   setSyncResultBanner({
                                     ok: true,
-                                    message: `Kontak "${user.displayName}" (${displayPhone}) berhasil ditambahkan.`,
+                                    message: isEnglish
+                                      ? `Contact "${user.displayName}" (${displayPhone}) added.`
+                                      : `Kontak "${user.displayName}" (${displayPhone}) berhasil ditambahkan.`,
                                   });
                                 })
                                 .catch((err) => {
                                   setListError(
                                     err instanceof Error
                                       ? err.message
-                                      : 'Gagal menyimpan kontak.'
+                                      : t.contacts.nameSaveFailed
                                   );
                                 })
                                 .finally(() => setAddingDiscoveredUid(null));
@@ -652,7 +685,7 @@ export function ContactsView({
                             className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-sky-200 bg-[#F4FAFF] px-2.5 text-[11px] font-semibold text-[#0088CC] hover:bg-[#E0F2FE] disabled:opacity-60"
                           >
                             <UserPlus className="h-3 w-3" aria-hidden="true" />
-                            <span>{isAdding ? '...' : 'Tambah'}</span>
+                            <span>{isAdding ? '...' : t.contacts.addButton}</span>
                           </button>
                           <button
                             type="button"
@@ -677,14 +710,24 @@ export function ContactsView({
               <BookUser className="h-5 w-5" aria-hidden="true" />
             </div>
             <p className="mt-3 text-sm font-semibold text-[#0A2540]">
-              {searchQuery ? 'Kontak tidak ditemukan' : 'Belum ada kontak tersimpan'}
+              {searchQuery
+                ? isEnglish
+                  ? 'No contacts found'
+                  : 'Kontak tidak ditemukan'
+                : t.contacts.emptyList}
             </p>
             <p className="mt-1 max-w-xs text-xs text-[#52667A]">
               {searchQuery
                 ? discoveredUsers.length > 0
-                  ? 'Nomor ditemukan terdaftar di SMessaging pada panel di atas.'
-                  : 'Coba kata kunci nama atau format nomor lain (mis. 0812... atau +62812...).'
-                : 'Daftar kontak dimulai kosong. Tambahkan kontak lewat nomor telepon atau sinkronkan dari buku telepon HP Anda.'}
+                  ? isEnglish
+                    ? 'A matching number registered on SMessaging is shown above.'
+                    : 'Nomor ditemukan terdaftar di SMessaging pada panel di atas.'
+                  : isEnglish
+                    ? 'Try another name keyword or phone format (e.g. 0812... or +62812...).'
+                    : 'Coba kata kunci nama atau format nomor lain (mis. 0812... atau +62812...).'
+                : isEnglish
+                  ? 'Your contact list starts empty. Add contacts by phone number or sync from your device phone book.'
+                  : 'Daftar kontak dimulai kosong. Tambahkan kontak lewat nomor telepon atau sinkronkan dari buku telepon HP Anda.'}
             </p>
             <button
               type="button"
@@ -698,11 +741,11 @@ export function ContactsView({
               className="btn-sk-primary mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white"
             >
               {searchQuery ? (
-                <span>Reset Pencarian</span>
+                <span>{isEnglish ? 'Reset Search' : 'Reset Pencarian'}</span>
               ) : (
                 <>
                   <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Tambah Kontak</span>
+                  <span>{isEnglish ? 'Add Contact' : 'Tambah Kontak'}</span>
                 </>
               )}
             </button>
@@ -723,7 +766,9 @@ export function ContactsView({
                         htmlFor={`contacts-edit-${row.contactKey}`}
                         className="block text-[11px] font-semibold text-[#0A2540]"
                       >
-                        Edit Nama Kontak ({row.originalName})
+                        {isEnglish
+                          ? `Edit Contact Name (${row.originalName})`
+                          : `Edit Nama Kontak (${row.originalName})`}
                       </label>
                       <input
                         id={`contacts-edit-${row.contactKey}`}
@@ -744,7 +789,7 @@ export function ContactsView({
                             className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
                           >
                             <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                            <span>Nama Asli</span>
+                            <span>{isEnglish ? 'Original Name' : 'Nama Asli'}</span>
                           </button>
                         ) : (
                           <span />
@@ -756,14 +801,14 @@ export function ContactsView({
                             onClick={() => setEditingContactKey(null)}
                             className="min-h-[32px] rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
                           >
-                            Batal
+                            {t.common.cancel}
                           </button>
                           <button
                             type="submit"
                             disabled={isSavingEdit}
                             className="btn-sk-primary min-h-[32px] rounded-lg px-3 text-xs font-semibold text-white disabled:opacity-60"
                           >
-                            {isSavingEdit ? 'Menyimpan...' : 'Simpan'}
+                            {isSavingEdit ? t.common.saving : t.common.save}
                           </button>
                         </div>
                       </div>
@@ -815,8 +860,8 @@ export function ContactsView({
                     <button
                       type="button"
                       onClick={() => void handleOpenChat(row)}
-                      aria-label={`Kirim pesan ke ${row.displayName}`}
-                      title="Kirim Pesan"
+                      aria-label={t.contacts.chatActionAria(row.displayName)}
+                      title={isEnglish ? 'Send Message' : 'Kirim Pesan'}
                       className="flex h-8 w-8 items-center justify-center rounded-xl text-[#0099E5] transition-colors hover:bg-sky-50"
                     >
                       <MessageSquare className="h-4 w-4" aria-hidden="true" />
@@ -824,8 +869,8 @@ export function ContactsView({
                     <button
                       type="button"
                       onClick={() => onStartCallWithPeer(callTarget, 'audio')}
-                      aria-label={`Panggilan suara ke ${row.displayName}`}
-                      title="Panggilan Suara"
+                      aria-label={t.calls.voiceCallToAria(row.displayName)}
+                      title={t.common.voiceCall}
                       className="flex h-8 w-8 items-center justify-center rounded-xl text-[#0099E5] transition-colors hover:bg-sky-50"
                     >
                       <Phone className="h-4 w-4" aria-hidden="true" />
@@ -833,8 +878,8 @@ export function ContactsView({
                     <button
                       type="button"
                       onClick={() => onStartCallWithPeer(callTarget, 'video')}
-                      aria-label={`Panggilan video ke ${row.displayName}`}
-                      title="Panggilan Video"
+                      aria-label={t.calls.videoCallToAria(row.displayName)}
+                      title={t.common.videoCall}
                       className="flex h-8 w-8 items-center justify-center rounded-xl text-[#0099E5] transition-colors hover:bg-sky-50"
                     >
                       <Video className="h-4 w-4" aria-hidden="true" />
@@ -842,8 +887,8 @@ export function ContactsView({
                     <button
                       type="button"
                       onClick={() => beginEditContact(row)}
-                      aria-label={`Edit nama kontak ${row.displayName}`}
-                      title="Edit Nama Kontak"
+                      aria-label={t.contacts.editActionAria(row.displayName)}
+                      title={isEnglish ? 'Edit Contact Name' : 'Edit Nama Kontak'}
                       className="flex h-8 w-8 items-center justify-center rounded-xl text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -857,8 +902,8 @@ export function ContactsView({
                           row.existingThreadId
                         )
                       }
-                      aria-label={`Hapus kontak ${row.displayName}`}
-                      title="Hapus Kontak"
+                      aria-label={t.contacts.deleteActionAria(row.displayName)}
+                      title={isEnglish ? 'Delete Contact' : 'Hapus Kontak'}
                       className="flex h-8 w-8 items-center justify-center rounded-xl text-[#52667A] transition-colors hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -875,8 +920,8 @@ export function ContactsView({
       <button
         type="button"
         onClick={onOpenNewContact}
-        aria-label="Tambah kontak baru"
-        title="Kontak baru"
+        aria-label={isEnglish ? 'Add new contact' : 'Tambah kontak baru'}
+        title={isEnglish ? 'New contact' : 'Kontak baru'}
         className="btn-sk-primary absolute right-4 bottom-4 z-20 flex h-13 w-13 items-center justify-center rounded-2xl text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.4)] transition-transform duration-150 active:scale-[0.97] focus:outline-none focus:ring-2 focus:ring-[#00B4F0] focus:ring-offset-2"
       >
         <UserPlus className="h-5.5 w-5.5" aria-hidden="true" />

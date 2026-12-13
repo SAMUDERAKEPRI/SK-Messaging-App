@@ -16,6 +16,7 @@ import type {
 } from '../types/messaging';
 import { sanitizeAttachmentFileName } from '../utils/imageAttachment';
 import { isSafeHttpUrl } from '../utils/messageText';
+import { getStoredUiLanguage, setStoredUiLanguage } from '../i18n/translations';
 import { sanitizeContactSubtitle } from '../utils/validation';
 
 export const DEFAULT_USER_PREFERENCES: UserAppPreferences = {
@@ -38,12 +39,20 @@ function isValidNetworkState(value: unknown): value is NetworkState {
 }
 
 function sanitizePreferences(raw: unknown): UserAppPreferences {
-  if (!isRecord(raw)) return { ...DEFAULT_USER_PREFERENCES };
+  if (!isRecord(raw)) {
+    return {
+      ...DEFAULT_USER_PREFERENCES,
+      language: getStoredUiLanguage(),
+    };
+  }
   return {
     notificationsAndSound: raw.notificationsAndSound !== false,
     showOnlineStatus: raw.showOnlineStatus !== false,
     dataSaverMode: raw.dataSaverMode === true,
-    language: raw.language === 'en' ? 'en' : 'id',
+    language:
+      raw.language === 'en' || raw.language === 'id'
+        ? raw.language
+        : getStoredUiLanguage(),
   };
 }
 
@@ -374,7 +383,10 @@ export class ChatRepository {
           activeThreadId: seed.threads[0]?.id ?? null,
           networkState: 'online',
           serverConfig: { ...DEFAULT_SERVER_CONFIG },
-          preferences: { ...DEFAULT_USER_PREFERENCES },
+          preferences: {
+            ...DEFAULT_USER_PREFERENCES,
+            language: getStoredUiLanguage(),
+          },
         };
       }
 
@@ -461,7 +473,10 @@ export class ChatRepository {
         activeThreadId: seed.threads[0]?.id ?? null,
         networkState: 'online',
         serverConfig: { ...DEFAULT_SERVER_CONFIG },
-        preferences: { ...DEFAULT_USER_PREFERENCES },
+        preferences: {
+          ...DEFAULT_USER_PREFERENCES,
+          language: getStoredUiLanguage(),
+        },
       };
     }
   }
@@ -469,6 +484,9 @@ export class ChatRepository {
   saveStateWithReport(state: PersistedMessagingState): SaveStateResult {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (state.preferences?.language) {
+        setStoredUiLanguage(state.preferences.language);
+      }
       return { saved: true, quotaExceeded: false };
     } catch (err) {
       const isQuota =

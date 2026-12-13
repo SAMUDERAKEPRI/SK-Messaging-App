@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { setCallImmersiveMode } from '../services/androidAudioBridge';
 import type { CallSessionPhase } from '../services/callService';
 import {
@@ -92,6 +93,7 @@ export function CallModal({
   onToggleSpeaker,
   onSwitchCamera,
 }: CallModalProps) {
+  const { isEnglish, t } = useLanguage();
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
   const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
@@ -424,24 +426,32 @@ export function CallModal({
   const statusText = (() => {
     if (call.mode === 'incoming') {
       return call.callType === 'video'
-        ? 'Panggilan Video Masuk...'
-        : 'Panggilan Suara Masuk...';
+        ? isEnglish
+          ? 'Incoming Video Call...'
+          : 'Panggilan Video Masuk...'
+        : isEnglish
+          ? 'Incoming Voice Call...'
+          : 'Panggilan Suara Masuk...';
     }
     switch (call.phase) {
       case 'ringing':
-        return call.isOutgoing ? 'Memanggil...' : 'Berdering...';
+        return call.isOutgoing
+          ? isEnglish
+            ? 'Calling...'
+            : 'Memanggil...'
+          : t.callModal.ringingTitle;
       case 'connecting':
-        return 'Menghubungkan...';
+        return t.callModal.connectingTitle;
       case 'connected':
         return formatDuration(elapsedSeconds);
       case 'rejected':
-        return 'Panggilan Ditolak';
+        return isEnglish ? 'Call Declined' : 'Panggilan Ditolak';
       case 'missed':
-        return 'Tidak Dijawab';
+        return isEnglish ? 'No Answer' : 'Tidak Dijawab';
       case 'ended':
-        return 'Panggilan Berakhir';
+        return t.callModal.endedTitle;
       case 'error':
-        return 'Panggilan Gagal';
+        return t.callModal.errorTitle;
     }
   })();
 
@@ -461,7 +471,9 @@ export function CallModal({
               <PhoneIncoming className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
             )}
             <span>
-              {call.callType === 'video' ? 'Panggilan Video Masuk' : 'Panggilan Suara Masuk'}
+              {call.callType === 'video'
+                ? t.callModal.incomingVideoSubtitle
+                : t.callModal.incomingAudioSubtitle}
             </span>
           </div>
 
@@ -485,19 +497,19 @@ export function CallModal({
               <button
                 type="button"
                 onClick={onRejectIncoming}
-                aria-label="Tolak panggilan"
+                aria-label={t.callModal.declineBtn}
                 className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition-transform hover:scale-105 hover:bg-rose-700"
               >
                 <PhoneOff className="h-6 w-6" aria-hidden="true" />
               </button>
-              <span className="text-xs font-medium text-sky-100">Tolak</span>
+              <span className="text-xs font-medium text-sky-100">{t.callModal.declineBtn}</span>
             </div>
 
             <div className="flex flex-col items-center gap-1.5">
               <button
                 type="button"
                 onClick={onAcceptIncoming}
-                aria-label="Terima panggilan"
+                aria-label={t.callModal.acceptBtn}
                 className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg transition-transform hover:scale-105 hover:bg-emerald-700"
               >
                 {call.callType === 'video' ? (
@@ -506,7 +518,7 @@ export function CallModal({
                   <Phone className="h-6 w-6" aria-hidden="true" />
                 )}
               </button>
-              <span className="text-xs font-medium text-sky-100">Terima</span>
+              <span className="text-xs font-medium text-sky-100">{t.callModal.acceptBtn}</span>
             </div>
           </div>
         </div>
@@ -550,7 +562,7 @@ export function CallModal({
             <button
               type="button"
               onClick={onDismissEnded}
-              aria-label="Tutup layar panggilan"
+              aria-label={t.callModal.closeWindowBtn}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -600,177 +612,189 @@ export function CallModal({
 
           {/* Pratinjau kamera lokal (Picture-in-Picture) yang dapat digeser bebas di dalam area panggilan */}
           {call.callType === 'video' && !isTerminalPhase && (
-            <div
-              ref={pipRef}
-              onPointerDown={handlePipPointerDown}
-              onPointerMove={handlePipPointerMove}
-              onPointerUp={handlePipPointerEnd}
-              onPointerCancel={handlePipPointerEnd}
-              role="region"
-              aria-label="Pratinjau kamera Anda (geser untuk memindahkan posisi)"
-              style={
-                pipPos
-                  ? { left: `${pipPos.x}px`, top: `${pipPos.y}px` }
-                  : undefined
-              }
-              className={`absolute z-20 h-36 w-26 touch-none select-none overflow-hidden rounded-2xl border bg-slate-900 shadow-xl transition-shadow sm:h-40 sm:w-28 ${
-                pipPos ? '' : 'right-3 bottom-3'
-              } ${
-                isDraggingPip
-                  ? 'cursor-grabbing border-[#00D2FF] ring-2 ring-[#00D2FF]/40'
-                  : 'cursor-grab border-white/25 hover:border-white/50'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1.5 left-1/2 z-10 h-1 w-7 -translate-x-1/2 rounded-full bg-white/55 shadow-xs"
-              />
-              {call.localStream && !call.isCameraOff ? (
-                <video
-                  ref={localVideoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className={`pointer-events-none h-full w-full object-cover ${
-                    call.facingMode === 'user' ? '-scale-x-100' : ''
-                  }`}
+              <div
+                ref={pipRef}
+                onPointerDown={handlePipPointerDown}
+                onPointerMove={handlePipPointerMove}
+                onPointerUp={handlePipPointerEnd}
+                onPointerCancel={handlePipPointerEnd}
+                role="region"
+                aria-label={
+                  isEnglish
+                    ? 'Your camera preview (drag to move)'
+                    : 'Pratinjau kamera Anda (geser untuk memindahkan posisi)'
+                }
+                style={
+                  pipPos
+                    ? { left: `${pipPos.x}px`, top: `${pipPos.y}px` }
+                    : undefined
+                }
+                className={`absolute z-20 h-36 w-26 touch-none select-none overflow-hidden rounded-2xl border bg-slate-900 shadow-xl transition-shadow sm:h-40 sm:w-28 ${
+                  pipPos ? '' : 'right-3 bottom-3'
+                } ${
+                  isDraggingPip
+                    ? 'cursor-grabbing border-[#00D2FF] ring-2 ring-[#00D2FF]/40'
+                    : 'cursor-grab border-white/25 hover:border-white/50'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1.5 left-1/2 z-10 h-1 w-7 -translate-x-1/2 rounded-full bg-white/55 shadow-xs"
                 />
-              ) : (
-                <div className="pointer-events-none flex h-full w-full flex-col items-center justify-center gap-1 bg-slate-800 px-2 text-center text-[11px] text-slate-300">
-                  <VideoOff className="h-5 w-5 text-slate-400" aria-hidden="true" />
-                  <span>Kamera Mati</span>
-                </div>
-              )}
+                {call.localStream && !call.isCameraOff ? (
+                  <video
+                    ref={localVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className={`pointer-events-none h-full w-full object-cover ${
+                      call.facingMode === 'user' ? '-scale-x-100' : ''
+                    }`}
+                  />
+                ) : (
+                  <div className="pointer-events-none flex h-full w-full flex-col items-center justify-center gap-1 bg-slate-800 px-2 text-center text-[11px] text-slate-300">
+                    <VideoOff className="h-5 w-5 text-slate-400" aria-hidden="true" />
+                    <span>{t.callModal.cameraOnLabel}</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {call.errorMessage && (
+            <div
+              role="alert"
+              className="mx-4 mb-2 rounded-xl border border-rose-400/40 bg-rose-950/85 px-3.5 py-2.5 text-center text-xs text-rose-100"
+            >
+              {call.errorMessage}
             </div>
           )}
+
+          {/* Bilah Kontrol Panggilan */}
+          <footer className="relative z-20 flex items-center justify-center gap-3 bg-gradient-to-t from-slate-950/95 via-slate-950/70 to-transparent px-4 pt-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:gap-3.5 sm:px-5 sm:pb-6">
+            {!isTerminalPhase ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  aria-label={call.isMuted ? t.callModal.muteOnAria : t.callModal.muteOffAria}
+                  title={call.isMuted ? t.callModal.muteOnAria : t.callModal.muteOffAria}
+                  className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                    call.isMuted
+                      ? 'bg-white text-slate-900'
+                      : 'bg-white/15 text-white hover:bg-white/25'
+                  }`}
+                >
+                  {call.isMuted ? (
+                    <MicOff className="h-5 w-5" aria-hidden="true" />
+                  ) : (
+                    <Mic className="h-5 w-5" aria-hidden="true" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleSpeaker}
+                  aria-label={
+                    call.isSpeakerOn
+                      ? t.callModal.speakerOnAria
+                      : t.callModal.speakerOffAria
+                  }
+                  title={
+                    call.isSpeakerOn
+                      ? t.callModal.speakerOnAria
+                      : t.callModal.speakerOffAria
+                  }
+                  className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                    call.isSpeakerOn
+                      ? 'bg-white text-slate-900'
+                      : 'bg-white/15 text-white hover:bg-white/25'
+                  }`}
+                >
+                  {call.isSpeakerOn ? (
+                    <Volume2 className="h-5 w-5" aria-hidden="true" />
+                  ) : (
+                    <Smartphone className="h-5 w-5" aria-hidden="true" />
+                  )}
+                </button>
+
+                {call.callType === 'video' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onToggleCamera}
+                      aria-label={
+                        call.isCameraOff
+                          ? t.callModal.cameraOnAria
+                          : t.callModal.cameraOffAria
+                      }
+                      title={
+                        call.isCameraOff
+                          ? t.callModal.cameraOnAria
+                          : t.callModal.cameraOffAria
+                      }
+                      className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                        call.isCameraOff
+                          ? 'bg-white text-slate-900'
+                          : 'bg-white/15 text-white hover:bg-white/25'
+                      }`}
+                    >
+                      {call.isCameraOff ? (
+                        <VideoOff className="h-5 w-5" aria-hidden="true" />
+                      ) : (
+                        <Video className="h-5 w-5" aria-hidden="true" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(call.isSwitchingCamera)}
+                      aria-busy={Boolean(call.isSwitchingCamera)}
+                      onClick={onSwitchCamera}
+                      aria-label={
+                        call.isSwitchingCamera
+                          ? isEnglish
+                            ? 'Switching camera...'
+                            : 'Sedang mengganti kamera...'
+                          : t.callModal.switchCameraAria
+                      }
+                      title={t.callModal.switchCameraLabel}
+                      className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                        call.facingMode === 'environment'
+                          ? 'bg-white text-slate-900'
+                          : 'bg-white/15 text-white hover:bg-white/25'
+                      } disabled:opacity-60`}
+                    >
+                      {call.isSwitchingCamera ? (
+                        <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <SwitchCamera className="h-5 w-5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onEndCall}
+                  aria-label={t.callModal.endCallAria}
+                  title={t.callModal.endCallAria}
+                  className="flex h-13 w-13 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition-transform hover:scale-105 hover:bg-rose-700"
+                >
+                  <PhoneOff className="h-5.5 w-5.5" aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onDismissEnded}
+                className="min-h-[44px] rounded-full bg-white/15 px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/25"
+              >
+                {t.common.close}
+              </button>
+            )}
+          </footer>
         </div>
-
-        {call.errorMessage && (
-          <div
-            role="alert"
-            className="mx-4 mb-2 rounded-xl border border-rose-400/40 bg-rose-950/85 px-3.5 py-2.5 text-center text-xs text-rose-100"
-          >
-            {call.errorMessage}
-          </div>
-        )}
-
-        {/* Bilah Kontrol Panggilan */}
-        <footer className="relative z-20 flex items-center justify-center gap-3 bg-gradient-to-t from-slate-950/95 via-slate-950/70 to-transparent px-4 pt-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:gap-3.5 sm:px-5 sm:pb-6">
-          {!isTerminalPhase ? (
-            <>
-              <button
-                type="button"
-                onClick={onToggleMute}
-                aria-label={call.isMuted ? 'Aktifkan mikrofon' : 'Bisukan mikrofon'}
-                title={call.isMuted ? 'Aktifkan Mikrofon' : 'Bisukan Mikrofon'}
-                className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-                  call.isMuted
-                    ? 'bg-white text-slate-900'
-                    : 'bg-white/15 text-white hover:bg-white/25'
-                }`}
-              >
-                {call.isMuted ? (
-                  <MicOff className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <Mic className="h-5 w-5" aria-hidden="true" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleSpeaker}
-                aria-label={
-                  call.isSpeakerOn
-                    ? 'Alihkan suara ke earpiece ponsel'
-                    : 'Aktifkan speaker panggilan'
-                }
-                title={call.isSpeakerOn ? 'Speaker Aktif (Ketuk untuk Earpiece)' : 'Mode Earpiece (Ketuk untuk Speaker)'}
-                className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-                  call.isSpeakerOn
-                    ? 'bg-white text-slate-900'
-                    : 'bg-white/15 text-white hover:bg-white/25'
-                }`}
-              >
-                {call.isSpeakerOn ? (
-                  <Volume2 className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <Smartphone className="h-5 w-5" aria-hidden="true" />
-                )}
-              </button>
-
-              {call.callType === 'video' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={onToggleCamera}
-                    aria-label={call.isCameraOff ? 'Nyalakan kamera' : 'Matikan kamera'}
-                    title={call.isCameraOff ? 'Nyalakan Kamera' : 'Matikan Kamera'}
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-                      call.isCameraOff
-                        ? 'bg-white text-slate-900'
-                        : 'bg-white/15 text-white hover:bg-white/25'
-                    }`}
-                  >
-                    {call.isCameraOff ? (
-                      <VideoOff className="h-5 w-5" aria-hidden="true" />
-                    ) : (
-                      <Video className="h-5 w-5" aria-hidden="true" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={Boolean(call.isSwitchingCamera)}
-                    aria-busy={Boolean(call.isSwitchingCamera)}
-                    onClick={onSwitchCamera}
-                    aria-label={
-                      call.isSwitchingCamera
-                        ? 'Sedang mengganti kamera...'
-                        : call.facingMode === 'user'
-                          ? 'Ganti ke kamera belakang'
-                          : 'Ganti ke kamera depan'
-                    }
-                    title={
-                      call.facingMode === 'user'
-                        ? 'Ganti ke Kamera Belakang'
-                        : 'Ganti ke Kamera Depan'
-                    }
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-                      call.facingMode === 'environment'
-                        ? 'bg-white text-slate-900'
-                        : 'bg-white/15 text-white hover:bg-white/25'
-                    } disabled:opacity-60`}
-                  >
-                    {call.isSwitchingCamera ? (
-                      <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <SwitchCamera className="h-5 w-5" aria-hidden="true" />
-                    )}
-                  </button>
-                </>
-              )}
-
-              <button
-                type="button"
-                onClick={onEndCall}
-                aria-label="Tutup panggilan"
-                title="Tutup Panggilan"
-                className="flex h-13 w-13 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition-transform hover:scale-105 hover:bg-rose-700"
-              >
-                <PhoneOff className="h-5.5 w-5.5" aria-hidden="true" />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onDismissEnded}
-              className="min-h-[44px] rounded-full bg-white/15 px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/25"
-            >
-              Tutup
-            </button>
-          )}
-        </footer>
       </div>
-    </div>
-  );
-}
+    );
+  }

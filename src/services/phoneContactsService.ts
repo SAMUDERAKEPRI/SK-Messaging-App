@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { getTranslation, type UiLanguage } from '../i18n/translations';
 import type { ContactEntry } from '../types/messaging';
 import {
   deduplicateNormalizedPhones,
@@ -80,6 +81,7 @@ export async function syncDeviceContacts(params: {
   currentUid: string;
   existingContacts: Record<string, ContactEntry>;
   directoryUsers?: FirestoreUserDirectoryEntry[];
+  lang?: UiLanguage;
   saveContact?: (
     contactUid: string,
     nickname: string,
@@ -88,6 +90,8 @@ export async function syncDeviceContacts(params: {
   ) => Promise<void>;
   adapter?: Partial<PhoneContactsAdapter>;
 }): Promise<PhoneContactsSyncResult> {
+  const lang: UiLanguage = params.lang === 'en' ? 'en' : 'id';
+  const tSync = getTranslation(lang).phoneSync;
   const isNative =
     params.adapter?.isNativePlatform?.() ?? Capacitor.isNativePlatform();
 
@@ -98,8 +102,7 @@ export async function syncDeviceContacts(params: {
       totalDeviceContacts: 0,
       matchedUsers: [],
       savedCount: 0,
-      message:
-        'Sinkronisasi buku telepon otomatis tersedia di aplikasi Android APK SMessaging. Di browser web, Anda tetap dapat mencari dan menambahkan kontak secara manual lewat nomor telepon.',
+      message: tSync.notSupported,
     };
   }
 
@@ -108,9 +111,7 @@ export async function syncDeviceContacts(params: {
     if (contactsPlugin) return contactsPlugin;
     contactsPlugin = await loadCapacitorContactsPlugin();
     if (!contactsPlugin) {
-      throw new Error(
-        'Modul kontak perangkat belum tersedia di build aplikasi ini.'
-      );
+      throw new Error(tSync.syncFailed);
     }
     return contactsPlugin;
   };
@@ -130,8 +131,7 @@ export async function syncDeviceContacts(params: {
         totalDeviceContacts: 0,
         matchedUsers: [],
         savedCount: 0,
-        message:
-          'Izin akses kontak HP ditolak. Aktifkan izin Kontak untuk SMessaging di Pengaturan Android lalu coba lagi.',
+        message: tSync.permissionDenied,
       };
     }
 
@@ -176,7 +176,7 @@ export async function syncDeviceContacts(params: {
         matchedUsers: [],
         savedCount: 0,
         message:
-          'Tidak ditemukan nomor telepon valid di buku telepon perangkat Anda.',
+          deviceContacts.length === 0 ? tSync.emptyBook : tSync.noPhoneNumbers,
       };
     }
 
@@ -194,8 +194,7 @@ export async function syncDeviceContacts(params: {
         totalDeviceContacts: deviceContacts.length,
         matchedUsers: [],
         savedCount: 0,
-        message:
-          'Tidak ditemukan nomor buku telepon yang sudah terdaftar aktif di SMessaging.',
+        message: tSync.noMatchesFound(deviceContacts.length),
       };
     }
 
@@ -236,7 +235,7 @@ export async function syncDeviceContacts(params: {
         user.displayName?.trim() ||
         normalizedUserPhone ||
         user.phoneNumber ||
-        'Kontak SMessaging';
+        getTranslation(lang).common.smessagingContact;
 
       await persistContact(
         user.uid,
@@ -247,10 +246,7 @@ export async function syncDeviceContacts(params: {
       savedCount += 1;
     }
 
-    const message =
-      savedCount > 0
-        ? `${savedCount} kontak SMessaging berhasil disinkronkan dari buku telepon HP.`
-        : `Semua ${matchedUsers.length} kontak SMessaging dari buku telepon HP sudah tersimpan.`;
+    const message = tSync.successResult(savedCount, matchedUsers.length);
 
     return {
       ok: true,
@@ -270,7 +266,7 @@ export async function syncDeviceContacts(params: {
       message:
         err instanceof Error && err.message
           ? err.message
-          : 'Gagal menyinkronkan kontak dari perangkat.',
+          : tSync.syncFailed,
     };
   }
 }

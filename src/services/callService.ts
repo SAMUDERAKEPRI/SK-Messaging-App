@@ -13,6 +13,7 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { getStoredUiLanguage } from '../i18n/translations';
 import {
   handleFirestoreError,
   isFirebaseConfigured,
@@ -175,15 +176,30 @@ export async function resolveIceServers(): Promise<RTCIceServer[]> {
 }
 
 export function mapMediaPermissionError(error: unknown, callType: CallType): string {
-  const deviceLabel = callType === 'video' ? 'kamera & mikrofon' : 'mikrofon';
-  const deviceTitle = callType === 'video' ? 'Kamera atau mikrofon' : 'Mikrofon';
+  const isEn = getStoredUiLanguage() === 'en';
+  const deviceLabel = isEn
+    ? callType === 'video'
+      ? 'camera & microphone'
+      : 'microphone'
+    : callType === 'video'
+      ? 'kamera & mikrofon'
+      : 'mikrofon';
+  const deviceTitle = isEn
+    ? callType === 'video'
+      ? 'Camera or microphone'
+      : 'Microphone'
+    : callType === 'video'
+      ? 'Kamera atau mikrofon'
+      : 'Mikrofon';
 
   if (
     typeof navigator === 'undefined' ||
     !navigator.mediaDevices ||
     typeof navigator.mediaDevices.getUserMedia !== 'function'
   ) {
-    return `Peramban tidak mendukung akses ${deviceLabel} pada koneksi ini. Pastikan halaman dibuka melalui HTTPS.`;
+    return isEn
+      ? `Browser does not support ${deviceLabel} access on this connection. Ensure the page is served over HTTPS.`
+      : `Peramban tidak mendukung akses ${deviceLabel} pada koneksi ini. Pastikan halaman dibuka melalui HTTPS.`;
   }
 
   const name =
@@ -195,19 +211,29 @@ export function mapMediaPermissionError(error: unknown, callType: CallType): str
     case 'NotAllowedError':
     case 'PermissionDeniedError':
     case 'SecurityError':
-      return `Izin ${deviceLabel} ditolak. Aktifkan izin ${deviceLabel} di pengaturan situs peramban Anda lalu coba lagi.`;
+      return isEn
+        ? `${deviceTitle} permission denied. Enable ${deviceLabel} access in your browser site settings and try again.`
+        : `Izin ${deviceLabel} ditolak. Aktifkan izin ${deviceLabel} di pengaturan situs peramban Anda lalu coba lagi.`;
     case 'NotFoundError':
     case 'DevicesNotFoundError':
-      return `${deviceTitle} tidak ditemukan pada perangkat Anda.`;
+      return isEn
+        ? `${deviceTitle} not found on your device.`
+        : `${deviceTitle} tidak ditemukan pada perangkat Anda.`;
     case 'NotReadableError':
     case 'TrackStartError':
-      return `${deviceTitle} sedang digunakan oleh aplikasi lain. Tutup aplikasi tersebut lalu coba lagi.`;
+      return isEn
+        ? `${deviceTitle} is currently in use by another app. Close that app and try again.`
+        : `${deviceTitle} sedang digunakan oleh aplikasi lain. Tutup aplikasi tersebut lalu coba lagi.`;
     case 'OverconstrainedError':
-      return 'Perangkat kamera tidak mendukung konfigurasi video yang diminta.';
+      return isEn
+        ? 'Camera device does not support the requested video configuration.'
+        : 'Perangkat kamera tidak mendukung konfigurasi video yang diminta.';
     default:
       return error instanceof Error && error.message
         ? error.message
-        : `Gagal mengakses ${deviceLabel}.`;
+        : isEn
+          ? `Failed to access ${deviceLabel}.`
+          : `Gagal mengakses ${deviceLabel}.`;
   }
 }
 
@@ -950,19 +976,23 @@ export class WebRTCCallSession {
     await pc.setLocalDescription(offer);
 
     if (!offer.sdp) {
-      throw new Error('Gagal membuat sinyal SDP panggilan.');
+      throw new Error(
+        getStoredUiLanguage() === 'en'
+          ? 'Failed to create call SDP offer signal.'
+          : 'Gagal membuat sinyal SDP panggilan.'
+      );
     }
 
     const callPath = `calls/${this.callId}`;
     try {
       await setDoc(doc(db, 'calls', this.callId), {
         callerId: params.caller.id,
-        callerName: params.caller.displayName.slice(0, 80) || 'Anggota SK',
+        callerName: params.caller.displayName.slice(0, 80) || 'SMessaging Member',
         ...(params.caller.photoURL
           ? { callerPhotoURL: params.caller.photoURL.slice(0, 500) }
           : {}),
         calleeId: params.calleeId,
-        calleeName: params.calleeName.slice(0, 80) || 'Anggota SK',
+        calleeName: params.calleeName.slice(0, 80) || 'SMessaging Member',
         callType: this.callType,
         status: 'ringing',
         offer: {
@@ -1004,7 +1034,10 @@ export class WebRTCCallSession {
               .then(() => this.flushRemoteCandidates())
               .catch(() => {
                 this.phase = 'error';
-                this.errorMessage = 'Gagal menyinkronkan jawaban panggilan.';
+                this.errorMessage =
+                  getStoredUiLanguage() === 'en'
+                    ? 'Failed to synchronize call answer.'
+                    : 'Gagal menyinkronkan jawaban panggilan.';
                 this.emit();
               });
           }
@@ -1028,7 +1061,11 @@ export class WebRTCCallSession {
         } catch (wrapped) {
           this.phase = 'error';
           this.errorMessage =
-            wrapped instanceof Error ? wrapped.message : 'Koneksi sinyal panggilan terputus.';
+            wrapped instanceof Error
+              ? wrapped.message
+              : getStoredUiLanguage() === 'en'
+                ? 'Call signaling connection interrupted.'
+                : 'Koneksi sinyal panggilan terputus.';
           this.emit();
         }
       }
@@ -1037,7 +1074,11 @@ export class WebRTCCallSession {
 
   async acceptIncoming(call: CallRecord): Promise<void> {
     if (!call.offer) {
-      throw new Error('Data panggilan tidak valid (SDP offer tidak ditemukan).');
+      throw new Error(
+        getStoredUiLanguage() === 'en'
+          ? 'Invalid call data (missing SDP offer).'
+          : 'Data panggilan tidak valid (SDP offer tidak ditemukan).'
+      );
     }
     const { db } = requireFirebaseServices();
     this.latestRemoteStatus = call.status;
@@ -1062,7 +1103,11 @@ export class WebRTCCallSession {
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     if (!answer.sdp) {
-      throw new Error('Gagal membuat sinyal jawaban panggilan.');
+      throw new Error(
+        getStoredUiLanguage() === 'en'
+          ? 'Failed to create call SDP answer signal.'
+          : 'Gagal membuat sinyal jawaban panggilan.'
+      );
     }
 
     const callPath = `calls/${this.callId}`;

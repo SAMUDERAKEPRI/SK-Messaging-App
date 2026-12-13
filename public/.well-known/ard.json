@@ -1,0 +1,16 @@
+{
+  "name": "SMessaging",
+  "description": "Platform komunikasi real-time resmi PT Media Samudera Kepri",
+  "url": "https://smessaging.web.id/",
+  "provider": {
+    "name": "PT Media Samudera Kepri",
+    "url": "https://smessaging.web.id/"
+  },
+  "resources": [
+    {
+      "name": "SMessaging Web App",
+      "url": "https://app.smessaging.web.id/",
+      "type": "web_application"
+    }
+  ]
+}

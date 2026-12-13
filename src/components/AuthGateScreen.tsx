@@ -21,6 +21,7 @@ import {
   validateEmailInput,
   validatePhoneInput,
 } from '../utils/validation';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { LegalDocumentType } from '../data/legalDocuments';
 import { BrandWordmark } from './BrandLogo';
 import { LegalDocumentModalContent } from './LegalDocumentView';
@@ -43,6 +44,7 @@ export function AuthGateScreen({
   onAuthenticated,
   onBackToLanding,
 }: AuthGateScreenProps) {
+  const { language, isEnglish, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<AuthTab>('login');
 
   const [loginEmail, setLoginEmail] = useState<string>('');
@@ -91,13 +93,13 @@ export function AuthGateScreen({
     e.preventDefault();
     setErrorMessage(null);
 
-    const emailCheck = validateEmailInput(loginEmail);
+    const emailCheck = validateEmailInput(loginEmail, language);
     if (!emailCheck.valid) {
-      setErrorMessage(emailCheck.error ?? 'Format email tidak valid.');
+      setErrorMessage(emailCheck.error ?? t.auth.errorEmailInvalid);
       return;
     }
     if (loginPassword.length < 6) {
-      setErrorMessage('Kata sandi minimal 6 karakter.');
+      setErrorMessage(t.auth.errorPasswordMin);
       return;
     }
 
@@ -110,7 +112,11 @@ export function AuthGateScreen({
       onAuthenticated(result.session, result.profile);
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal masuk ke akun SMessaging.'
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to sign in to SMessaging.'
+            : 'Gagal masuk ke akun SMessaging.'
       );
     } finally {
       setIsSubmitting(false);
@@ -122,29 +128,25 @@ export function AuthGateScreen({
     setErrorMessage(null);
 
     if (!appConfig.allowRegistration) {
-      setErrorMessage(
-        'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola.'
-      );
+      setErrorMessage(t.auth.errorRegistrationClosed);
       return;
     }
 
     const cleanedName = fullName.trim().replace(/\s+/g, ' ');
     if (cleanedName.length < 2) {
-      setErrorMessage('Nama lengkap wajib diisi minimal 2 karakter.');
+      setErrorMessage(t.auth.errorFullNameMin);
       return;
     }
 
-    const emailCheck = validateEmailInput(registerEmail);
+    const emailCheck = validateEmailInput(registerEmail, language);
     if (!emailCheck.valid) {
-      setErrorMessage(emailCheck.error ?? 'Format alamat email tidak valid.');
+      setErrorMessage(emailCheck.error ?? t.auth.errorEmailInvalid);
       return;
     }
 
-    const phoneCheck = validatePhoneInput(countryCode, phoneInput);
+    const phoneCheck = validatePhoneInput(countryCode, phoneInput, language);
     if (!phoneCheck.valid) {
-      setErrorMessage(
-        phoneCheck.error ?? 'Nomor telepon / WhatsApp wajib diisi dengan benar.'
-      );
+      setErrorMessage(phoneCheck.error ?? t.auth.errorPhoneInvalid);
       return;
     }
 
@@ -152,7 +154,7 @@ export function AuthGateScreen({
       normalizePhoneNumber(phoneCheck.normalized, countryCode) || phoneCheck.normalized;
 
     if (registerPassword.length < 6) {
-      setErrorMessage('Kata sandi minimal 6 karakter.');
+      setErrorMessage(t.auth.errorPasswordMin);
       return;
     }
 
@@ -167,7 +169,11 @@ export function AuthGateScreen({
       onAuthenticated(result.session, result.profile);
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Pendaftaran anggota baru gagal.'
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to register new account.'
+            : 'Pendaftaran anggota baru gagal.'
       );
     } finally {
       setIsSubmitting(false);
@@ -184,7 +190,7 @@ export function AuthGateScreen({
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-sky-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0A2540] shadow-2xs transition-colors hover:bg-sky-50"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-[#0369A1]" aria-hidden="true" />
-            <span>Beranda</span>
+            <span>{isEnglish ? 'Home' : 'Beranda'}</span>
           </button>
         ) : (
           <span className="w-16" aria-hidden="true" />
@@ -200,12 +206,12 @@ export function AuthGateScreen({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h1 className="font-display text-xl font-extrabold tracking-tight text-[#0A2540] sm:text-2xl">
-                {activeTab === 'login' ? 'Masuk ke SMessaging' : 'Daftar Anggota Baru'}
+                {activeTab === 'login' ? t.auth.title : t.auth.tabRegister}
               </h1>
               <p className="mt-1.5 text-sm text-[#475569]">
                 {activeTab === 'login'
-                  ? 'Masuk dengan email dan kata sandi akun Anda untuk langsung terhubung.'
-                  : 'Lengkapi data diri Anda. Akun baru akan diperiksa pengelola sebelum aktif.'}
+                  ? t.auth.subtitle
+                  : t.auth.pendingNotice}
               </p>
             </div>
           </div>
@@ -217,7 +223,7 @@ export function AuthGateScreen({
                 1
               </span>
               <p className="mt-1 text-[11px] font-semibold text-[#0A2540]">
-                Isi Data Akun
+                {isEnglish ? 'Account Info' : 'Isi Data Akun'}
               </p>
             </div>
             <div className="rounded-xl bg-white px-2 py-2 shadow-2xs">
@@ -225,7 +231,7 @@ export function AuthGateScreen({
                 2
               </span>
               <p className="mt-1 text-[11px] font-semibold text-[#0A2540]">
-                Verifikasi Akses
+                {isEnglish ? 'Verify Access' : 'Verifikasi Akses'}
               </p>
             </div>
             <div className="rounded-xl bg-white px-2 py-2 shadow-2xs">
@@ -233,7 +239,7 @@ export function AuthGateScreen({
                 3
               </span>
               <p className="mt-1 text-[11px] font-semibold text-[#0A2540]">
-                Mulai Mengobrol
+                {isEnglish ? 'Start Chatting' : 'Mulai Mengobrol'}
               </p>
             </div>
           </div>
@@ -242,23 +248,32 @@ export function AuthGateScreen({
             <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
               <p>
-                <span className="font-semibold">Mode Pemeliharaan Aktif:</span> Akses ruang obrolan sementara dibatasi khusus untuk pengelola.
+                <span className="font-semibold">
+                  {isEnglish ? 'Maintenance Mode Active:' : 'Mode Pemeliharaan Aktif:'}
+                </span>{' '}
+                {isEnglish
+                  ? 'Chat room access is temporarily restricted to administrators.'
+                  : 'Akses ruang obrolan sementara dibatasi khusus untuk pengelola.'}
               </p>
             </div>
           )}
 
           {!isFirebaseConfigured && (
             <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
-              <p className="font-semibold">Layanan koneksi belum aktif</p>
+              <p className="font-semibold">
+                {isEnglish ? 'Connection service inactive' : 'Layanan koneksi belum aktif'}
+              </p>
               <p className="mt-0.5">
-                Konfigurasi server ({missingFirebaseEnvVars[0] ?? 'VITE_FIREBASE_*'}) perlu dilengkapi terlebih dahulu.
+                {isEnglish
+                  ? `Server configuration (${missingFirebaseEnvVars[0] ?? 'VITE_FIREBASE_*'}) must be provided first.`
+                  : `Konfigurasi server (${missingFirebaseEnvVars[0] ?? 'VITE_FIREBASE_*'}) perlu dilengkapi terlebih dahulu.`}
               </p>
             </div>
           )}
 
           <div
             role="tablist"
-            aria-label="Autentikasi anggota SMessaging"
+            aria-label={isEnglish ? 'SMessaging member authentication' : 'Autentikasi anggota SMessaging'}
             className="mt-5 grid grid-cols-2 gap-1 rounded-2xl border border-sky-100 bg-[#F4FAFF] p-1"
           >
             <button
@@ -276,7 +291,7 @@ export function AuthGateScreen({
                   : 'text-[#475569] hover:text-[#0A2540]'
               }`}
             >
-              Masuk
+              {t.auth.tabLogin}
             </button>
             <button
               type="button"
@@ -293,7 +308,7 @@ export function AuthGateScreen({
                   : 'text-[#475569] hover:text-[#0A2540]'
               }`}
             >
-              Daftar Anggota Baru
+              {t.auth.tabRegister}
             </button>
           </div>
 
@@ -304,7 +319,7 @@ export function AuthGateScreen({
                   htmlFor="auth-login-email"
                   className="block text-sm font-medium text-[#0A2540]"
                 >
-                  Alamat Email
+                  {t.auth.loginEmailLabel}
                 </label>
                 <div className="relative mt-1.5">
                   <Mail
@@ -316,7 +331,7 @@ export function AuthGateScreen({
                     type="email"
                     autoComplete="email"
                     required
-                    placeholder="nama@email.com"
+                    placeholder={t.auth.loginEmailPlaceholder}
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
                     disabled={isSubmitting}
@@ -330,7 +345,7 @@ export function AuthGateScreen({
                   htmlFor="auth-login-password"
                   className="block text-sm font-medium text-[#0A2540]"
                 >
-                  Kata Sandi
+                  {t.auth.passwordLabel}
                 </label>
                 <div className="relative mt-1.5">
                   <Lock
@@ -342,7 +357,7 @@ export function AuthGateScreen({
                     type="password"
                     autoComplete="current-password"
                     required
-                    placeholder="Masukkan kata sandi"
+                    placeholder={t.auth.loginPasswordPlaceholder}
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     disabled={isSubmitting}
@@ -365,7 +380,7 @@ export function AuthGateScreen({
                 disabled={isSubmitting || !isFirebaseConfigured}
                 className="btn-sk-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <span>{isSubmitting ? 'Memeriksa akun...' : 'Masuk'}</span>
+                <span>{isSubmitting ? t.auth.submittingLogin : t.auth.submitLogin}</span>
               </button>
             </form>
           ) : (
@@ -375,7 +390,7 @@ export function AuthGateScreen({
                   role="status"
                   className="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900"
                 >
-                  Pendaftaran anggota baru sedang ditutup sementara oleh pengelola.
+                  {t.auth.registrationClosedBanner}
                 </div>
               )}
 
@@ -384,7 +399,7 @@ export function AuthGateScreen({
                   htmlFor="auth-register-fullname"
                   className="block text-sm font-medium text-[#0A2540]"
                 >
-                  Nama Lengkap
+                  {t.auth.fullNameLabel}
                 </label>
                 <div className="relative mt-1.5">
                   <User
@@ -397,7 +412,7 @@ export function AuthGateScreen({
                     autoComplete="name"
                     required
                     maxLength={80}
-                    placeholder="Contoh: Ardiansyah Putra"
+                    placeholder={t.auth.fullNamePlaceholder}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     disabled={isSubmitting || !appConfig.allowRegistration}
@@ -411,7 +426,7 @@ export function AuthGateScreen({
                   htmlFor="auth-register-email"
                   className="block text-sm font-medium text-[#0A2540]"
                 >
-                  Alamat Email
+                  {t.auth.registerEmailLabel}
                 </label>
                 <div className="relative mt-1.5">
                   <Mail
@@ -423,7 +438,7 @@ export function AuthGateScreen({
                     type="email"
                     autoComplete="email"
                     required
-                    placeholder="nama@email.com"
+                    placeholder={t.auth.registerEmailPlaceholder}
                     value={registerEmail}
                     onChange={(e) => setRegisterEmail(e.target.value)}
                     disabled={isSubmitting || !appConfig.allowRegistration}
@@ -437,7 +452,7 @@ export function AuthGateScreen({
                   htmlFor="auth-register-phone"
                   className="block text-sm font-medium text-[#0A2540]"
                 >
-                  Nomor Telepon / WhatsApp
+                  {t.auth.phoneLabel}
                 </label>
                 <div className="mt-1.5 flex gap-2">
                   <button
@@ -447,7 +462,9 @@ export function AuthGateScreen({
                     aria-expanded={countryPickerOpen}
                     className="inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-2xl border border-sky-200 bg-[#F4FAFF] px-3 text-sm font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:opacity-60"
                   >
-                    <span className="sr-only">Pilih kode negara telepon: </span>
+                    <span className="sr-only">
+                      {isEnglish ? 'Select phone country code: ' : 'Pilih kode negara telepon: '}
+                    </span>
                     <span>{selectedCountry.short} </span>
                     <span className="text-[#0369A1]">{selectedCountry.code}</span>
                     <ChevronDown className="h-3.5 w-3.5 text-[#475569]" aria-hidden="true" />
@@ -473,7 +490,7 @@ export function AuthGateScreen({
                 </div>
                 {phoneInput.trim() && (
                   <p className="mt-1 text-[11px] text-[#475569]">
-                    Format standar akun:{' '}
+                    {isEnglish ? 'Standard account format:' : 'Format standar akun:'}{' '}
                     <span className="font-semibold text-[#0369A1]">
                       {normalizePhoneNumber(phoneInput, countryCode) || phoneInput.trim()}
                     </span>
@@ -492,7 +509,11 @@ export function AuthGateScreen({
                           type="search"
                           value={countrySearch}
                           onChange={(e) => setCountrySearch(e.target.value)}
-                          placeholder="Cari negara atau kode (+62, +65, +1)..."
+                          placeholder={
+                            isEnglish
+                              ? 'Search country or code (+62, +65, +1)...'
+                              : 'Cari negara atau kode (+62, +65, +1)...'
+                          }
                           className="min-h-[36px] w-full rounded-xl border border-sky-200 bg-white pr-3 pl-8 text-xs text-[#0A2540] placeholder:text-slate-600 focus:border-[#00B4F0] focus:outline-none"
                         />
                       </div>
@@ -500,7 +521,7 @@ export function AuthGateScreen({
                     <ul className="custom-scrollbar max-h-44 divide-y divide-slate-100 overflow-y-auto">
                       {filteredCountries.length === 0 ? (
                         <li className="px-3.5 py-3 text-center text-xs text-[#52667A]">
-                          Kode negara tidak ditemukan
+                          {isEnglish ? 'Country code not found' : 'Kode negara tidak ditemukan'}
                         </li>
                       ) : (
                         filteredCountries.map((item) => (
@@ -536,7 +557,7 @@ export function AuthGateScreen({
                   htmlFor="auth-register-password"
                   className="block text-sm font-medium text-[#0A2540]"
                 >
-                  Kata Sandi
+                  {t.auth.passwordLabel}
                 </label>
                 <div className="relative mt-1.5">
                   <Lock
@@ -548,7 +569,7 @@ export function AuthGateScreen({
                     type="password"
                     autoComplete="new-password"
                     required
-                    placeholder="Minimal 6 karakter"
+                    placeholder={t.auth.registerPasswordPlaceholder}
                     value={registerPassword}
                     onChange={(e) => setRegisterPassword(e.target.value)}
                     disabled={isSubmitting || !appConfig.allowRegistration}
@@ -575,7 +596,7 @@ export function AuthGateScreen({
               >
                 <UserPlus className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  {isSubmitting ? 'Mendaftarkan akun...' : 'Daftar Anggota Baru'}
+                  {isSubmitting ? t.auth.submittingRegister : t.auth.submitRegister}
                 </span>
               </button>
             </form>
@@ -584,7 +605,11 @@ export function AuthGateScreen({
           <div className="mt-5 space-y-2 border-t border-sky-100 pt-4 text-center text-[11px] font-medium text-[#475569]">
             <div className="flex items-center justify-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-[#0369A1]" aria-hidden="true" />
-              <span>Koneksi aman &amp; terverifikasi · SMessaging</span>
+              <span>
+                {isEnglish
+                  ? 'Secure & verified connection · SMessaging'
+                  : 'Koneksi aman & terverifikasi · SMessaging'}
+              </span>
             </div>
             <div className="flex items-center justify-center gap-2">
               <button
@@ -592,7 +617,7 @@ export function AuthGateScreen({
                 onClick={() => setLegalModalType('privacy')}
                 className="font-semibold text-[#0369A1] hover:underline"
               >
-                Kebijakan Privasi
+                {t.auth.privacyLink}
               </button>
               <span aria-hidden="true">·</span>
               <button
@@ -600,7 +625,7 @@ export function AuthGateScreen({
                 onClick={() => setLegalModalType('terms')}
                 className="font-semibold text-[#0369A1] hover:underline"
               >
-                Ketentuan Layanan
+                {t.auth.termsLink}
               </button>
             </div>
           </div>
@@ -612,7 +637,7 @@ export function AuthGateScreen({
           SMessaging — Global Connection
         </p>
         <p className="mt-0.5 text-[11px] text-[#475569]">
-          Aplikasi komunikasi real-time
+          {isEnglish ? 'Real-time communication platform' : 'Aplikasi komunikasi real-time'}
         </p>
       </footer>
 
@@ -634,13 +659,17 @@ export function AuthGateScreen({
                 className="font-display text-base font-bold text-white"
               >
                 {legalModalType === 'privacy'
-                  ? 'Kebijakan Privasi SMessaging'
-                  : 'Ketentuan Layanan SMessaging'}
+                  ? isEnglish
+                    ? 'SMessaging Privacy Policy'
+                    : 'Kebijakan Privasi SMessaging'
+                  : isEnglish
+                    ? 'SMessaging Terms of Service'
+                    : 'Ketentuan Layanan SMessaging'}
               </h2>
               <button
                 type="button"
                 onClick={() => setLegalModalType(null)}
-                aria-label="Tutup"
+                aria-label={t.common.close}
                 className="flex h-8 w-8 items-center justify-center rounded-full text-sky-200 hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4.5 w-4.5" aria-hidden="true" />
@@ -659,7 +688,7 @@ export function AuthGateScreen({
                       : 'text-[#52667A] hover:text-[#0A2540]'
                   }`}
                 >
-                  Kebijakan Privasi
+                  {isEnglish ? 'Privacy Policy' : 'Kebijakan Privasi'}
                 </button>
                 <button
                   type="button"
@@ -671,11 +700,14 @@ export function AuthGateScreen({
                       : 'text-[#52667A] hover:text-[#0A2540]'
                   }`}
                 >
-                  Ketentuan Layanan
+                  {isEnglish ? 'Terms of Service' : 'Ketentuan Layanan'}
                 </button>
               </div>
 
-              <LegalDocumentModalContent initialType={legalModalType} />
+              <LegalDocumentModalContent
+                initialType={legalModalType}
+                isEnglish={isEnglish}
+              />
             </div>
 
             <footer className="border-t border-slate-100 bg-[#F4FAFF]/60 px-4 py-3">
@@ -684,7 +716,7 @@ export function AuthGateScreen({
                 onClick={() => setLegalModalType(null)}
                 className="btn-sk-primary w-full rounded-full py-2.5 text-sm font-semibold text-white"
               >
-                Tutup
+                {t.common.close}
               </button>
             </footer>
           </div>

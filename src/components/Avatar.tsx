@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { getInitials } from '../utils/validation';
 
 interface AvatarProps {
@@ -24,9 +25,11 @@ export function Avatar({
   isOnline = false,
   showPresence = false,
 }: AvatarProps) {
+  const { isEnglish } = useLanguage();
   const [imgError, setImgError] = useState(false);
   const initials = getInitials(name);
   const showPhoto = Boolean(photoUrl && !imgError);
+  const onlineLabel = isEnglish ? 'Online' : 'Sedang online';
 
   return (
     <div className="relative inline-flex shrink-0 items-center justify-center">
@@ -48,8 +51,8 @@ export function Avatar({
       )}
       {showPresence && isOnline && (
         <span
-          title="Sedang online"
-          aria-label="Sedang online"
+          title={onlineLabel}
+          aria-label={onlineLabel}
           className="absolute right-0 bottom-0 block h-3 w-3 rounded-full border-2 border-white bg-emerald-600"
         />
       )}

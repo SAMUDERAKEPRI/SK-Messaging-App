@@ -14,6 +14,7 @@ import {
   SMESSAGING_ANDROID_APK_FILENAME,
   SMESSAGING_ANDROID_APK_URL,
 } from '../config/appLinks';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { UserProfile } from '../types/messaging';
 import { Avatar } from './Avatar';
 
@@ -55,6 +56,7 @@ export function FeaturesHubView({
   onOpenNewChat,
   onOpenSettings,
 }: FeaturesHubViewProps) {
+  const { t } = useLanguage();
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
@@ -69,16 +71,15 @@ export function FeaturesHubView({
   };
 
   const handleShareSMessaging = async () => {
-    const shareText =
-      'Terhubung cepat dan aman lewat SMessaging!\nPortal Resmi: https://smessaging.web.id\nAplikasi Web: https://app.smessaging.web.id';
+    const shareText = `${t.features.shareInviteText}\n${t.features.officialPortalTitle}: https://smessaging.web.id\n${t.features.webAppTitle}: https://app.smessaging.web.id`;
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'SMessaging',
+          title: t.features.shareInviteTitle,
           text: shareText,
           url: 'https://smessaging.web.id',
         });
-        setShareFeedback('Tautan SMessaging siap dibagikan.');
+        setShareFeedback(t.features.shareCopiedToast);
         window.setTimeout(() => setShareFeedback(null), 2200);
         return;
       } catch (err) {
@@ -87,11 +88,7 @@ export function FeaturesHubView({
     }
 
     const copied = await copyTextSafe(shareText);
-    setShareFeedback(
-      copied
-        ? 'Undangan & tautan resmi SMessaging disalin ke papan klip.'
-        : 'Gagal menyalin tautan SMessaging.'
-    );
+    setShareFeedback(copied ? t.features.shareCopiedToast : t.common.noResults);
     window.setTimeout(() => setShareFeedback(null), 2400);
   };
 
@@ -100,17 +97,17 @@ export function FeaturesHubView({
     profile.phoneNormalized ||
     profile.phoneNumber ||
     profile.bio ||
-    'Anggota SMessaging';
+    t.features.profileFallbackBio;
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-white">
       {/* Header Fitur */}
       <header className="shrink-0 border-b border-sky-100 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
         <h1 className="font-display text-lg font-extrabold text-[#0A2540]">
-          Fitur
+          {t.features.title}
         </h1>
         <p className="text-[11px] text-[#52667A]">
-          Buat obrolan, profil, &amp; tautan resmi SMessaging
+          {t.features.subtitle}
         </p>
       </header>
 
@@ -141,14 +138,14 @@ export function FeaturesHubView({
             onClick={onOpenSettings}
             className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-sky-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0099E5] shadow-2xs transition-colors hover:bg-sky-50"
           >
-            Profil &amp; Pengaturan
+            {t.settings.headerTitle}
           </button>
         </div>
 
         {/* Bagian 1: Komunikasi */}
-        <section aria-label="Komunikasi">
+        <section aria-label={t.features.sectionCommunication}>
           <h2 className="mb-2 text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
-            Komunikasi
+            {t.features.sectionCommunication}
           </h2>
           <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white">
             <button
@@ -162,10 +159,10 @@ export function FeaturesHubView({
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#0A2540]">
-                    Obrolan &amp; Grup Baru
+                    {t.features.newChatTitle}
                   </p>
                   <p className="text-xs text-[#52667A]">
-                    Buat chat privat atau grup baru
+                    {t.features.newChatSubtitle}
                   </p>
                 </div>
               </div>
@@ -175,19 +172,19 @@ export function FeaturesHubView({
         </section>
 
         {/* Bagian 2: Tautan Resmi & Bagikan */}
-        <section aria-label="Tautan Resmi dan Bagikan">
+        <section aria-label={t.features.sectionOfficialLinks}>
           <h2 className="mb-2 text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
-            Tautan Resmi &amp; Bagikan
+            {t.features.sectionOfficialLinks}
           </h2>
           <div className="space-y-2 rounded-2xl border border-sky-100 bg-[#F4FAFF]/60 p-3">
             {[
               {
-                label: 'Portal Resmi SMessaging',
+                label: t.features.officialPortalTitle,
                 displayHost: 'smessaging.web.id',
                 url: 'https://smessaging.web.id',
               },
               {
-                label: 'Aplikasi Web SMessaging',
+                label: t.features.webAppTitle,
                 displayHost: 'app.smessaging.web.id',
                 url: 'https://app.smessaging.web.id',
               },
@@ -217,7 +214,7 @@ export function FeaturesHubView({
                   <button
                     type="button"
                     onClick={() => void handleCopyOfficialUrl(item.url)}
-                    aria-label={`Salin ${item.displayHost}`}
+                    aria-label={t.features.copyLinkAria(item.displayHost)}
                     className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 text-[#52667A] hover:bg-sky-50 hover:text-[#0099E5]"
                   >
                     {copiedUrl === item.url ? (
@@ -230,7 +227,7 @@ export function FeaturesHubView({
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`Buka ${item.displayHost}`}
+                    aria-label={t.features.openLinkAria(item.displayHost)}
                     className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 text-[#0099E5] hover:bg-sky-50"
                   >
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -244,7 +241,7 @@ export function FeaturesHubView({
                 <Smartphone className="h-4 w-4 shrink-0 text-[#0099E5]" aria-hidden="true" />
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-[#52667A]">
-                    Unduh APK Android (v1.0.0 Build 1)
+                    {t.features.downloadApkTitle}
                   </p>
                   <a
                     href={SMESSAGING_ANDROID_APK_URL}
@@ -262,7 +259,7 @@ export function FeaturesHubView({
                 <button
                   type="button"
                   onClick={() => void handleCopyOfficialUrl(SMESSAGING_ANDROID_APK_URL)}
-                  aria-label="Salin tautan unduh APK Android"
+                  aria-label={t.features.copyLinkAria(t.features.downloadApkTitle)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 text-[#52667A] hover:bg-sky-50 hover:text-[#0099E5]"
                 >
                   {copiedUrl === SMESSAGING_ANDROID_APK_URL ? (
@@ -276,7 +273,7 @@ export function FeaturesHubView({
                   download={SMESSAGING_ANDROID_APK_FILENAME}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Unduh APK Android SMessaging"
+                  aria-label={t.features.openLinkAria(t.features.downloadApkTitle)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 text-[#0099E5] hover:bg-sky-50"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -290,7 +287,7 @@ export function FeaturesHubView({
               className="btn-sk-primary flex min-h-[40px] w-full items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold text-white"
             >
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Bagikan SMessaging</span>
+              <span>{t.features.shareTitle}</span>
             </button>
 
             {shareFeedback && (

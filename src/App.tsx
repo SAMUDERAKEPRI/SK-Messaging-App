@@ -149,6 +149,13 @@ import {
   hasRegisteredBackOverlay,
   resolveBackNavigationDecision,
 } from './utils/androidBackHandler';
+import {
+  getStoredUiLanguage,
+  getTranslation,
+  setStoredUiLanguage,
+  type UiLanguage,
+} from './i18n/translations';
+import { LanguageProvider } from './i18n/LanguageContext';
 import { pickAvatarColor } from './utils/validation';
 
 type MobileView = 'list' | 'chat';
@@ -263,6 +270,7 @@ export default function App() {
   const [networkNotice, setNetworkNotice] = useState<string | null>(null);
   const [resetNonce, setResetNonce] = useState<number>(0);
   const [backExitToastVisible, setBackExitToastVisible] = useState<boolean>(false);
+  const [uiLanguage, setUiLanguage] = useState<UiLanguage>(() => getStoredUiLanguage());
 
   const [incomingCallRecord, setIncomingCallRecord] = useState<CallRecord | null>(null);
   const [activeCall, setActiveCall] = useState<ActiveCallModalView | null>(null);
@@ -325,6 +333,19 @@ export default function App() {
 
   const uploadingTempIdsRef = useRef<Set<string>>(new Set());
 
+  const activeUiLanguage: UiLanguage =
+    state.session && state.preferences?.language
+      ? state.preferences.language
+      : uiLanguage;
+  const activeUiLanguageRef = useRef<UiLanguage>(activeUiLanguage);
+  activeUiLanguageRef.current = activeUiLanguage;
+
+  const tApp = useMemo(() => getTranslation(activeUiLanguage).app, [activeUiLanguage]);
+
+  useEffect(() => {
+    setStoredUiLanguage(activeUiLanguage);
+  }, [activeUiLanguage]);
+
   // Pantau rute /admin dan ukuran viewport agar banner AdMob serta Portal Operator selalu selaras.
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -363,7 +384,7 @@ export default function App() {
                   ...m,
                   status: 'queued',
                   uploadProgress: undefined,
-                  uploadError: 'Menunggu koneksi internet untuk mengunggah berkas.',
+                  uploadError: getTranslation(activeUiLanguageRef.current).app.queuedNeedInternet,
                 }
               : m
           ),
@@ -445,7 +466,7 @@ export default function App() {
         const errText =
           err instanceof Error && err.message
             ? err.message
-            : 'Gagal mengunggah berkas ke cloud. Ketuk Kirim Ulang.';
+            : getTranslation(activeUiLanguageRef.current).app.uploadFailedNotice;
         setState((prev) => ({
           ...prev,
           messages: prev.messages.map((m) =>
@@ -488,7 +509,7 @@ export default function App() {
               item.clientTempId === msg.clientTempId && !item.uploadError
                 ? {
                     ...item,
-                    uploadError: 'Pilih ulang berkas jika halaman sempat dimuat ulang.',
+                    uploadError: getTranslation(activeUiLanguageRef.current).app.reselectFileNotice,
                   }
                 : item
             ),
@@ -904,6 +925,9 @@ export default function App() {
         }
         if (settings.preferences) {
           const remotePrefs = settings.preferences;
+          const nextRemoteLang: UiLanguage = remotePrefs.language === 'en' ? 'en' : 'id';
+          setStoredUiLanguage(nextRemoteLang);
+          setUiLanguage(nextRemoteLang);
           setState((prev) => {
             const curr = prev.preferences;
             if (
@@ -999,7 +1023,7 @@ export default function App() {
         savedContacts[peerId]?.nickname?.trim() ||
         dirPeer?.displayName ||
         rawName ||
-        'Kontak SMessaging';
+        getTranslation(activeUiLanguageRef.current).common.smessagingContact;
       const startedAt = rec.createdAt ?? rec.updatedAt ?? Date.now();
       const durationSeconds =
         rec.endedAt &&
@@ -1055,9 +1079,7 @@ export default function App() {
   useEffect(() => {
     const result = chatRepository.saveStateWithReport(state);
     if (!result.saved && result.quotaExceeded) {
-      setNetworkNotice(
-        'Penyimpanan lokal peramban penuh. Hapus pesan berlampiran lama atau reset cache agar perubahan tersimpan.'
-      );
+      setNetworkNotice(getTranslation(activeUiLanguageRef.current).app.quotaExceededNotice);
     }
   }, [state]);
 
@@ -1278,7 +1300,7 @@ export default function App() {
     setNetworkNotice(
       isAdmin
         ? errorMessage
-        : 'Sebagian pesan belum terkirim. Periksa koneksi internet Anda.'
+        : getTranslation(activeUiLanguageRef.current).app.messageUnsentNotice
     );
     setState((prev) => ({
       ...prev,
@@ -1333,7 +1355,7 @@ export default function App() {
           notice
             ? isAdmin
               ? notice
-              : 'Koneksi sedang menyambungkan ulang. Pesan akan otomatis terkirim saat terhubung.'
+              : getTranslation(activeUiLanguageRef.current).app.reconnectingNotice
             : null
         );
         setState((prev) =>
@@ -1375,16 +1397,17 @@ export default function App() {
               const dirSender = directoryUsersRef.current.find(
                 (u) => u.uid === t.lastMessageSenderId
               );
+              const tNow = getTranslation(activeUiLanguageRef.current).app;
               const senderName =
                 contactNick ||
                 dirSender?.displayName ||
-                (t.type === 'private' ? t.title : 'Anggota Grup');
+                (t.type === 'private' ? t.title : tNow.groupMemberFallback);
               maybeNotifyIncomingMessage({
                 messageId: `thread_${t.id}_${t.lastMessageAt}`,
                 threadId: t.id,
                 senderId: t.lastMessageSenderId,
                 senderName,
-                text: t.lastMessageText ?? 'Pesan baru',
+                text: t.lastMessageText ?? tNow.newMessageFallback,
                 timestamp: t.lastMessageAt,
               });
             }
@@ -1657,18 +1680,19 @@ export default function App() {
           } else {
             targetThreadId = `thread-slive-${now}`;
           }
+          const tSlive = getTranslation(activeUiLanguageRef.current).app;
           optimisticThread = {
             id: targetThreadId,
             type: 'private',
             title: cleanTitle,
             originalTitle: cleanTitle,
-            subtitle: 'SLive · Tujuan Obrolan',
+            subtitle: tSlive.sliveChatSubtitle,
             participantIds: [currentSession.userId],
             peerUserId: currentSession.userId,
             avatarColor: pickAvatarColor(cleanTitle),
             isOnline: false,
             isTyping: false,
-            lastSeenLabel: 'Siap kirim pesan',
+            lastSeenLabel: tSlive.sliveReadyLabel,
             unreadCount: 0,
             lastMessageAt: now,
           };
@@ -1680,7 +1704,8 @@ export default function App() {
           if (fallbackThread) {
             targetThreadId = fallbackThread.id;
           } else {
-            const defaultTitle = 'Obrolan SLive';
+            const tSlive = getTranslation(activeUiLanguageRef.current).app;
+            const defaultTitle = tSlive.sliveDefaultTitle;
             if (
               current.serverConfig.mode === 'firebase' &&
               current.networkState === 'online'
@@ -1697,13 +1722,13 @@ export default function App() {
               type: 'private',
               title: defaultTitle,
               originalTitle: defaultTitle,
-              subtitle: 'SLive · Tujuan Obrolan',
+              subtitle: tSlive.sliveChatSubtitle,
               participantIds: [currentSession.userId],
               peerUserId: currentSession.userId,
               avatarColor: pickAvatarColor(defaultTitle),
               isOnline: false,
               isTyping: false,
-              lastSeenLabel: 'Siap kirim pesan',
+              lastSeenLabel: tSlive.sliveReadyLabel,
               unreadCount: 0,
               lastMessageAt: now,
             };
@@ -1766,9 +1791,7 @@ export default function App() {
   useEffect(() => {
     const handleBrowserOffline = () => {
       browserOfflineRef.current = true;
-      setNetworkNotice(
-        'Koneksi internet perangkat terputus. Pesan baru disimpan ke antrean keluar.'
-      );
+      setNetworkNotice(getTranslation(activeUiLanguageRef.current).app.offlineBanner(0));
       setState((prev) =>
         prev.networkState === 'offline' ? prev : { ...prev, networkState: 'offline' }
       );
@@ -1965,17 +1988,18 @@ export default function App() {
       })),
     ];
 
+    const tGroup = getTranslation(activeUiLanguageRef.current).app;
     const newGroupThread: ChatThread = {
       id: groupId,
       type: 'group',
       title,
-      subtitle: 'Grup SMessaging',
+      subtitle: tGroup.groupSubtitle,
       participantCount: members.length,
       createdBy: currentState.session.userId,
       avatarColor: pickAvatarColor(title),
       isOnline: true,
       isTyping: false,
-      lastSeenLabel: `${members.length} anggota · ${phones.length} online`,
+      lastSeenLabel: tGroup.groupStatusLabel(members.length, phones.length),
       unreadCount: 0,
       lastMessageAt: now,
       members,
@@ -1987,7 +2011,7 @@ export default function App() {
       threadId: groupId,
       senderId: currentState.session.userId,
       senderName: currentState.profile.displayName,
-      text: `Grup "${title}" dibuat dengan ${members.length} anggota.`,
+      text: tGroup.groupWelcomeText(title, members.length),
       timestamp: now,
       status: 'read',
     };
@@ -2098,8 +2122,7 @@ export default function App() {
               m.clientTempId === message.clientTempId
                 ? {
                     ...m,
-                    uploadError:
-                      'Berkas perlu dipilih ulang karena sesi unggah sebelumnya terputus.',
+                    uploadError: getTranslation(activeUiLanguageRef.current).app.reselectBrokenSession,
                   }
                 : m
             ),
@@ -2271,12 +2294,16 @@ export default function App() {
     const current = stateRef.current;
     if (current.session?.mode === 'firebase') {
       void authService.updateProfile(displayName, bio, current.session).catch(() => {
-        setNetworkNotice('Profil disimpan lokal; sinkronisasi ke Firestore tertunda.');
+        setNetworkNotice(getTranslation(activeUiLanguageRef.current).app.profileSavedLocalNotice);
       });
     }
   };
 
-  const handleUpdatePreferences = (nextPreferences: UserAppPreferences) => {
+  const handleUpdatePreferences = useCallback((nextPreferences: UserAppPreferences) => {
+    const nextLang: UiLanguage = nextPreferences.language === 'en' ? 'en' : 'id';
+    setStoredUiLanguage(nextLang);
+    setUiLanguage(nextLang);
+
     setState((prev) => ({
       ...prev,
       preferences: nextPreferences,
@@ -2298,7 +2325,20 @@ export default function App() {
         }).catch(() => {});
       }
     }
-  };
+  }, []);
+
+  const handleChangeUiLanguage = useCallback(
+    (nextLang: UiLanguage) => {
+      setStoredUiLanguage(nextLang);
+      setUiLanguage(nextLang);
+      const currentPrefs = stateRef.current.preferences ?? DEFAULT_USER_PREFERENCES;
+      handleUpdatePreferences({
+        ...currentPrefs,
+        language: nextLang,
+      });
+    },
+    [handleUpdatePreferences]
+  );
 
   const cleanupCallState = useCallback(() => {
     clearLocalDemoCallTimers();
@@ -2436,6 +2476,7 @@ export default function App() {
 
   const handleSyncPhoneContacts = async (): Promise<PhoneContactsSyncResult> => {
     const current = stateRef.current;
+    const langNow = activeUiLanguageRef.current;
     if (!current.session || current.serverConfig.mode !== 'firebase') {
       const res: PhoneContactsSyncResult = {
         ok: false,
@@ -2443,8 +2484,7 @@ export default function App() {
         totalDeviceContacts: 0,
         matchedUsers: [],
         savedCount: 0,
-        message:
-          'Sinkronisasi buku telepon ke server SMessaging memerlukan akun aktif yang terhubung ke Cloud.',
+        message: getTranslation(langNow).app.syncPhoneRequireCloud,
       };
       setContactNotice(res.message);
       return res;
@@ -2457,6 +2497,7 @@ export default function App() {
         existingContacts: current.contacts ?? {},
         directoryUsers: directoryUsersRef.current,
         saveContact: handleSaveContactName,
+        lang: langNow,
       });
       setContactNotice(result.message);
       return result;
@@ -2552,7 +2593,9 @@ export default function App() {
         status: currentProfile.status,
       })
     ) {
-      setNetworkNotice('Hanya pembuat grup atau Admin aktif yang dapat menghapus grup.');
+      setNetworkNotice(
+        getTranslation(activeUiLanguageRef.current).app.groupDeleteRestrictedNotice
+      );
       return;
     }
     setDeleteTarget({
@@ -2650,7 +2693,9 @@ export default function App() {
           status: current.profile.status,
         })
       ) {
-        setNetworkNotice('Hanya pembuat grup atau Admin aktif yang dapat menghapus grup.');
+        setNetworkNotice(
+          getTranslation(activeUiLanguageRef.current).app.groupDeleteRestrictedNotice
+        );
         return;
       }
 
@@ -2674,12 +2719,13 @@ export default function App() {
       });
       setMobileView('list');
     } catch (err) {
+      const tErr = getTranslation(activeUiLanguageRef.current).app;
       setNetworkNotice(
         err instanceof Error
           ? err.message
           : target.kind === 'group'
-            ? 'Gagal menghapus grup.'
-            : 'Gagal menghapus kontak.'
+            ? tErr.deleteGroupFailed
+            : tErr.deleteContactFailed
       );
     }
   };
@@ -2734,25 +2780,25 @@ export default function App() {
     if (activeThread.type !== 'private') {
       return {
         canStartCall: false,
-        callDisabledReason: 'Panggilan suara & video hanya tersedia untuk obrolan privat 1-on-1',
+        callDisabledReason: tApp.callDisabledGroup,
       };
     }
     if (state.networkState !== 'online') {
       return {
         canStartCall: false,
-        callDisabledReason: 'Panggilan tidak tersedia saat perangkat sedang offline',
+        callDisabledReason: tApp.callDisabledOffline,
       };
     }
     if (activeCall || incomingCallRecord) {
       return {
         canStartCall: false,
-        callDisabledReason: 'Sedang ada panggilan lain yang berlangsung',
+        callDisabledReason: tApp.callDisabledBusy,
       };
     }
     if (state.serverConfig.mode === 'firebase' && !activePeerUser) {
       return {
         canStartCall: false,
-        callDisabledReason: 'Lawan bicara tidak aktif atau belum tersedia untuk panggilan',
+        callDisabledReason: tApp.callDisabledPeerInactive,
       };
     }
     return { canStartCall: true, callDisabledReason: undefined };
@@ -2763,11 +2809,13 @@ export default function App() {
     activeCall,
     incomingCallRecord,
     activePeerUser,
+    tApp,
   ]);
 
   const mergedCallHistory = useMemo<CallHistoryEntry[]>(() => {
     const uid = state.session?.userId;
     const savedContacts = state.contacts ?? {};
+    const fallbackContactLabel = getTranslation(activeUiLanguage).common.smessagingContact;
     const remoteEntries: CallHistoryEntry[] = remoteCallRecords.map((rec) => {
       const isOutgoing = rec.callerId === uid;
       const peerId = isOutgoing ? rec.calleeId : rec.callerId;
@@ -2777,7 +2825,7 @@ export default function App() {
         savedContacts[peerId]?.nickname?.trim() ||
         dirPeer?.displayName ||
         rawName ||
-        'Kontak SMessaging';
+        fallbackContactLabel;
       const startedAt = rec.createdAt ?? rec.updatedAt ?? Date.now();
       const durationSeconds =
         rec.endedAt && rec.createdAt && rec.endedAt > rec.createdAt && rec.status === 'ended'
@@ -2818,6 +2866,7 @@ export default function App() {
     state.session?.userId,
     state.contacts,
     directoryUsers,
+    activeUiLanguage,
   ]);
 
   const handleClearLocalCallHistory = useCallback(() => {
@@ -2836,11 +2885,11 @@ export default function App() {
     if (!current.session || !current.profile) return;
 
     if (current.networkState !== 'online') {
-      setNetworkNotice('Panggilan tidak tersedia saat perangkat sedang offline.');
+      setNetworkNotice(getTranslation(activeUiLanguageRef.current).app.callDisabledOffline);
       return;
     }
     if (activeCallRef.current || incomingCallRecord) {
-      setNetworkNotice('Sedang ada panggilan lain yang berlangsung.');
+      setNetworkNotice(getTranslation(activeUiLanguageRef.current).app.callDisabledBusy);
       return;
     }
 
@@ -2910,7 +2959,9 @@ export default function App() {
       null;
 
     if (!peerUser) {
-      setNetworkNotice('Lawan bicara tidak aktif atau belum tersedia untuk panggilan.');
+      setNetworkNotice(
+        getTranslation(activeUiLanguageRef.current).app.callDisabledPeerInactive
+      );
       return;
     }
 
@@ -2987,7 +3038,7 @@ export default function App() {
                 errorMessage:
                   err instanceof Error
                     ? err.message
-                    : 'Gagal memulai panggilan.',
+                    : getTranslation(activeUiLanguageRef.current).app.callStartFailed,
               }
             : prev
         );
@@ -3095,7 +3146,10 @@ export default function App() {
     const clientTempId = `stat_rep_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
     const initialStatus: MessageStatus =
       current.networkState === 'online' ? 'sending' : 'queued';
-    const messageBody = `[Membalas Status: "${params.statusSummary.slice(0, 60)}"]\n${params.replyText}`;
+    const messageBody = getTranslation(activeUiLanguageRef.current).app.statusReplyPrefix(
+      params.statusSummary.slice(0, 60),
+      params.replyText
+    );
 
     const replyMessage: ChatMessage = {
       id: clientTempId,
@@ -3201,7 +3255,7 @@ export default function App() {
               errorMessage:
                 err instanceof Error
                   ? err.message
-                  : 'Gagal menerima panggilan masuk.',
+                  : getTranslation(activeUiLanguageRef.current).app.callAcceptFailed,
             }
           : prev
       );
@@ -3285,7 +3339,7 @@ export default function App() {
                 errorMessage:
                   err instanceof Error
                     ? err.message
-                    : 'Tidak dapat mengganti kamera.',
+                    : getTranslation(activeUiLanguageRef.current).app.cameraSwitchFailed,
               }
             : prev
         );
@@ -3564,16 +3618,25 @@ export default function App() {
       }`}
     >
       <div className="rounded-full bg-[#0A2540]/92 px-4 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-sm">
-        Tekan kembali sekali lagi untuk keluar
+        {tApp.backExitToast}
       </div>
     </div>
   ) : null;
 
+  const wrapWithLanguageProvider = (node: React.ReactNode) => (
+    <LanguageProvider
+      language={activeUiLanguage}
+      onChangeLanguage={handleChangeUiLanguage}
+    >
+      {node}
+    </LanguageProvider>
+  );
+
   if (adminRouteActive) {
     if (!authReady && hadStoredFirebaseSession) {
-      return <SplashScreen onComplete={() => {}} />;
+      return wrapWithLanguageProvider(<SplashScreen onComplete={() => {}} />);
     }
-    return (
+    return wrapWithLanguageProvider(
       <AdminOperatorPage
         session={state.session}
         profile={state.profile}
@@ -3592,19 +3655,21 @@ export default function App() {
   }
 
   if (showSplash || ((shouldBypassLanding() || hadStoredFirebaseSession) && !authReady)) {
-    return <SplashScreen onComplete={() => setShowSplash(false)} />;
+    return wrapWithLanguageProvider(
+      <SplashScreen onComplete={() => setShowSplash(false)} />
+    );
   }
 
   if (!state.session || !state.profile) {
     if (!enterAppRequested && !shouldBypassLanding()) {
-      return (
+      return wrapWithLanguageProvider(
         <>
           <LandingPage onEnterWebApp={() => setEnterAppRequested(true)} />
           {backExitToastOverlay}
         </>
       );
     }
-    return (
+    return wrapWithLanguageProvider(
       <>
         <AuthGateScreen
           appConfig={appConfig}
@@ -3619,7 +3684,7 @@ export default function App() {
   }
 
   if (state.profile.status !== 'active') {
-    return (
+    return wrapWithLanguageProvider(
       <>
         <PendingApprovalScreen
           profile={state.profile}
@@ -3633,7 +3698,7 @@ export default function App() {
   }
 
   if (isMaintenanceBlocked) {
-    return (
+    return wrapWithLanguageProvider(
       <>
         <PendingApprovalScreen
           profile={state.profile}
@@ -3646,7 +3711,7 @@ export default function App() {
     );
   }
 
-  return (
+  return wrapWithLanguageProvider(
     <div
       style={
         keyboardViewportHeight !== null
@@ -3668,15 +3733,15 @@ export default function App() {
             <span className="truncate font-medium">
               {networkNotice ??
                 (state.networkState === 'offline'
-                  ? `Koneksi internet terputus.${queuedCount > 0 ? ` ${queuedCount} pesan menunggu dikirim.` : ''}`
-                  : 'Menyambungkan ulang koneksi...')}
+                  ? tApp.offlineBanner(queuedCount)
+                  : tApp.reconnectingBanner)}
             </span>
           </div>
           {networkNotice && (
             <button
               type="button"
               onClick={() => setNetworkNotice(null)}
-              aria-label="Tutup pemberitahuan koneksi"
+              aria-label={tApp.closeNetworkNoticeAria}
               className="rounded-md p-1 text-amber-700 hover:bg-amber-100"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -3704,12 +3769,12 @@ export default function App() {
               }}
               className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
             >
-              Lihat Kontak
+              {tApp.viewContactsBtn}
             </button>
             <button
               type="button"
               onClick={() => setContactNotice(null)}
-              aria-label="Tutup pemberitahuan kontak"
+              aria-label={tApp.closeContactNoticeAria}
               className="rounded-md p-1 text-emerald-700 hover:bg-emerald-100"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -3723,14 +3788,12 @@ export default function App() {
         !notifBannerDismissed && (
           <div
             role="region"
-            aria-label="Aktifkan izin notifikasi dan suara"
+            aria-label={tApp.notifBannerAria}
             className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sky-200 bg-sky-50 px-4 py-2 text-xs text-[#0A2540]"
           >
             <div className="flex min-w-0 items-center gap-2">
               <BellRing className="h-3.5 w-3.5 shrink-0 text-[#0099E5]" aria-hidden="true" />
-              <span className="truncate font-medium">
-                Aktifkan notifikasi &amp; nada dering agar pesan dan panggilan muncul di layar luar HP.
-              </span>
+              <span className="truncate font-medium">{tApp.notifBannerText}</span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <button
@@ -3746,12 +3809,12 @@ export default function App() {
                 }}
                 className="rounded-full bg-[#0099E5] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#0082C8]"
               >
-                Aktifkan Notifikasi
+                {tApp.notifEnableBtn}
               </button>
               <button
                 type="button"
                 onClick={() => setNotifBannerDismissed(true)}
-                aria-label="Tutup banner izin notifikasi"
+                aria-label={tApp.notifDismissAria}
                 className="rounded-md p-1 text-[#52667A] hover:bg-sky-100"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -3966,15 +4029,19 @@ export default function App() {
         open={deleteTarget !== null}
         title={
           deleteTarget?.kind === 'group'
-            ? `Hapus Grup "${deleteTarget.thread.title}"?`
-            : `Hapus Kontak "${deleteTarget?.displayName ?? ''}"?`
+            ? tApp.deleteGroupTitle(deleteTarget.thread.title)
+            : tApp.deleteContactTitle(deleteTarget?.displayName ?? '')
         }
         description={
           deleteTarget?.kind === 'group'
-            ? 'Grup ini beserta seluruh pesan dan riwayat obrolan di dalamnya akan dihapus permanen.'
-            : 'Kontak ini beserta obrolan langsungnya akan dihapus dari daftar kontak dan percakapan Anda.'
+            ? tApp.deleteGroupDesc
+            : tApp.deleteContactDesc
         }
-        confirmLabel={deleteTarget?.kind === 'group' ? 'Ya, Hapus Grup' : 'Ya, Hapus Kontak'}
+        confirmLabel={
+          deleteTarget?.kind === 'group'
+            ? tApp.deleteGroupConfirm
+            : tApp.deleteContactConfirm
+        }
         tone="danger"
         onConfirm={() => void handleConfirmDeleteTarget()}
         onCancel={() => setDeleteTarget(null)}
@@ -3982,9 +4049,9 @@ export default function App() {
 
       <ConfirmDialog
         open={confirmAction === 'reset'}
-        title="Reset Cache Percakapan Lokal?"
-        description="Cache pesan lokal akan dikembalikan ke data awal SMessaging. Profil dan sesi akun Anda tetap aktif."
-        confirmLabel="Ya, Reset Cache"
+        title={tApp.resetCacheTitle}
+        description={tApp.resetCacheDesc}
+        confirmLabel={tApp.resetCacheConfirm}
         tone="primary"
         onConfirm={handleConfirmResetData}
         onCancel={() => setConfirmAction(null)}
@@ -3992,9 +4059,9 @@ export default function App() {
 
       <ConfirmDialog
         open={confirmAction === 'logout'}
-        title="Keluar dari Akun SMessaging?"
-        description="Sesi autentikasi saat ini akan diakhiri dan sambungan real-time akan diputus. Anda dapat masuk kembali kapan saja."
-        confirmLabel="Keluar Akun"
+        title={tApp.logoutTitle}
+        description={tApp.logoutDesc}
+        confirmLabel={tApp.logoutConfirm}
         tone="danger"
         onConfirm={handleConfirmLogout}
         onCancel={() => setConfirmAction(null)}

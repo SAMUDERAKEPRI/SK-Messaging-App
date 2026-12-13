@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { getStoredUiLanguage } from '../i18n/translations';
 import type { CallType } from '../types/messaging';
 import {
   cancelNativeIncomingCallNotification,
@@ -59,6 +60,7 @@ export function formatMessageNotificationCopy(params: {
   threadTitle?: string;
   isGroup?: boolean;
 }): { title: string; body: string } {
+  const isEn = getStoredUiLanguage() === 'en';
   const rawTitle =
     params.isGroup && params.threadTitle
       ? `${params.senderName} · ${params.threadTitle}`
@@ -66,9 +68,11 @@ export function formatMessageNotificationCopy(params: {
   const trimmed = params.text.trim();
   const rawBody = params.hasAttachment
     ? trimmed
-      ? `Foto: ${trimmed}`
-      : 'Mengirim foto'
-    : trimmed || 'Pesan baru';
+      ? `${isEn ? 'Photo' : 'Foto'}: ${trimmed}`
+      : isEn
+        ? 'Sent a photo'
+        : 'Mengirim foto'
+    : trimmed || (isEn ? 'New message' : 'Pesan baru');
 
   return {
     title: rawTitle.slice(0, 80) || 'SMessaging',
@@ -80,9 +84,18 @@ export function formatCallNotificationCopy(params: {
   callerName: string;
   callType: CallType;
 }): { title: string; body: string } {
-  const title =
-    params.callType === 'video' ? 'Panggilan Video Masuk' : 'Panggilan Suara Masuk';
-  const body = `${params.callerName.trim() || 'Anggota SMessaging'} menelepon Anda di SMessaging`;
+  const isEn = getStoredUiLanguage() === 'en';
+  const title = isEn
+    ? params.callType === 'video'
+      ? 'Incoming Video Call'
+      : 'Incoming Voice Call'
+    : params.callType === 'video'
+      ? 'Panggilan Video Masuk'
+      : 'Panggilan Suara Masuk';
+  const caller = params.callerName.trim() || (isEn ? 'SMessaging Member' : 'Anggota SMessaging');
+  const body = isEn
+    ? `${caller} is calling you on SMessaging`
+    : `${caller} menelepon Anda di SMessaging`;
   return {
     title,
     body: body.slice(0, 160),
@@ -596,12 +609,18 @@ export async function sendTestNotificationAndSound(): Promise<{
   const permission = await requestNotificationAndSoundPermission();
   playMessageNotificationSound();
 
+  const isEn = getStoredUiLanguage() === 'en';
+  const testTitle = isEn ? 'SMessaging Notification Test' : 'Uji Notifikasi SMessaging';
+  const testBody = isEn
+    ? 'Lock-screen alerts and SMessaging message tones are active.'
+    : 'Notifikasi layar luar dan nada pesan SMessaging aktif.';
+
   if (Capacitor.isNativePlatform()) {
     const shownNative = showNativeIncomingMessageNotification({
       messageId: `test_${Date.now()}`,
       threadId: '',
-      title: 'Uji Notifikasi SMessaging',
-      body: 'Notifikasi layar luar dan nada pesan SMessaging aktif.',
+      title: testTitle,
+      body: testBody,
     });
     if (shownNative) {
       return { permission, shownBanner: true };
@@ -609,8 +628,8 @@ export async function sendTestNotificationAndSound(): Promise<{
   }
 
   const shownWeb = await showWebSystemNotification({
-    title: 'Uji Notifikasi SMessaging',
-    body: 'Notifikasi layar luar dan nada pesan SMessaging aktif.',
+    title: testTitle,
+    body: testBody,
     tag: 'smessaging_test',
     vibrate: [180, 80, 180],
     data: { kind: 'message', threadId: '' },

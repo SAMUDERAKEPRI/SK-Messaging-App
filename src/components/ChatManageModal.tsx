@@ -1,5 +1,6 @@
 import { Check, Pencil, RotateCcw, Trash2, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { ChatThread, ContactEntry, UserAccountStatus } from '../types/messaging';
 import { canDeleteGroupThread } from '../utils/messagingLogic';
 import {
@@ -49,6 +50,7 @@ export function ChatManageModal({
   onRenameGroup,
   onRequestDeleteGroup,
 }: ChatManageModalProps) {
+  const { isEnglish, t } = useLanguage();
   const [nameInput, setNameInput] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -110,16 +112,20 @@ export function ChatManageModal({
     if (isGroup) {
       const check = validateGroupTitle(nameInput);
       if (!check.valid) {
-        setErrorMessage(check.error ?? 'Nama grup tidak valid.');
+        setErrorMessage(
+          isEnglish ? t.manageModal.groupNameMinError : check.error ?? t.manageModal.groupNameMinError
+        );
         return;
       }
       setIsSaving(true);
       try {
         await onRenameGroup(thread.id, check.cleaned);
-        setSavedNotice('Nama grup berhasil diperbarui.');
+        setSavedNotice(
+          isEnglish ? 'Group name updated successfully.' : 'Nama grup berhasil diperbarui.'
+        );
       } catch (err) {
         setErrorMessage(
-          err instanceof Error ? err.message : 'Gagal mengganti nama grup.'
+          err instanceof Error ? err.message : t.manageModal.groupNameFailed
         );
       } finally {
         setIsSaving(false);
@@ -129,7 +135,9 @@ export function ChatManageModal({
 
     const check = validateContactName(nameInput);
     if (!check.valid) {
-      setErrorMessage(check.error ?? 'Nama kontak tidak valid.');
+      setErrorMessage(
+        isEnglish ? t.manageModal.contactNameRequired : check.error ?? t.manageModal.contactNameRequired
+      );
       return;
     }
 
@@ -141,10 +149,12 @@ export function ChatManageModal({
         originalName ?? thread.title,
         thread.subtitle?.startsWith('+') ? thread.subtitle : undefined
       );
-      setSavedNotice('Nama kontak berhasil disimpan.');
+      setSavedNotice(
+        isEnglish ? 'Contact name saved successfully.' : 'Nama kontak berhasil disimpan.'
+      );
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal menyimpan nama kontak.'
+        err instanceof Error ? err.message : t.manageModal.contactNameFailed
       );
     } finally {
       setIsSaving(false);
@@ -158,10 +168,18 @@ export function ChatManageModal({
     try {
       await onResetContactName(contactUid);
       setNameInput(originalName ?? thread.title);
-      setSavedNotice('Nama kontak dikembalikan ke nama profil asli.');
+      setSavedNotice(
+        isEnglish
+          ? 'Contact name restored to original profile name.'
+          : 'Nama kontak dikembalikan ke nama profil asli.'
+      );
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal mengembalikan nama kontak.'
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to restore original contact name.'
+            : 'Gagal mengembalikan nama kontak.'
       );
     } finally {
       setIsSaving(false);
@@ -196,11 +214,13 @@ export function ChatManageModal({
                 id="chat-manage-modal-title"
                 className="truncate text-base font-bold text-[#0A2540]"
               >
-                {isGroup ? 'Pengaturan Grup' : 'Info & Pengaturan Kontak'}
+                {isGroup ? t.manageModal.groupTitle : t.manageModal.contactTitle}
               </h2>
               <p className="truncate text-xs text-slate-500">
                 {isGroup
-                  ? `${thread.participantCount ?? thread.members?.length ?? 1} anggota`
+                  ? t.manageModal.groupSubtitle(
+                      thread.participantCount ?? thread.members?.length ?? 1
+                    )
                   : thread.lastSeenLabel}
               </p>
             </div>
@@ -209,7 +229,7 @@ export function ChatManageModal({
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            aria-label="Tutup pengaturan obrolan"
+            aria-label={t.manageModal.closeAria}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -219,7 +239,9 @@ export function ChatManageModal({
         <div className="custom-scrollbar max-h-[75dvh] space-y-5 overflow-y-auto px-5 py-4">
           {!isGroup && originalName && originalName !== thread.title && (
             <div className="rounded-xl border border-sky-100 bg-sky-50/70 px-3.5 py-2.5 text-xs text-slate-700">
-              <span className="font-semibold text-[#0A2540]">Nama profil asli:</span>{' '}
+              <span className="font-semibold text-[#0A2540]">
+                {t.manageModal.originalAccountNameLabel}:
+              </span>{' '}
               <span>{originalName}</span>
             </div>
           )}
@@ -236,7 +258,9 @@ export function ChatManageModal({
               className="flex items-center gap-1.5 text-xs font-semibold text-slate-700"
             >
               <Pencil className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
-              <span>{isGroup ? 'Ganti Nama Grup' : 'Edit Nama Kontak'}</span>
+              <span>
+                {isGroup ? t.manageModal.editGroupNameLabel : t.chatRoom.editContactName}
+              </span>
             </label>
             <input
               ref={inputRef}
@@ -247,14 +271,18 @@ export function ChatManageModal({
               onChange={(e) => setNameInput(e.target.value)}
               disabled={isSaving}
               placeholder={
-                isGroup ? 'Masukkan nama grup baru' : 'Masukkan nama panggilan kontak'
+                isGroup
+                  ? t.manageModal.groupNamePlaceholder
+                  : t.manageModal.contactNamePlaceholder
               }
               className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0099E5] focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
             />
             <p className="text-[11px] text-slate-500">
               {isGroup
-                ? 'Perubahan nama grup langsung terlihat oleh seluruh anggota grup.'
-                : 'Nama kontak ini hanya tersimpan untuk daftar kontak dan obrolan Anda tanpa mengubah profil asli lawan bicara.'}
+                ? isEnglish
+                  ? 'Group name changes appear immediately for all members.'
+                  : 'Perubahan nama grup langsung terlihat oleh seluruh anggota grup.'
+                : t.manageModal.contactNameHint}
             </p>
 
             {errorMessage && (
@@ -283,10 +311,10 @@ export function ChatManageModal({
                 className="btn-sk-primary min-h-[38px] rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
               >
                 {isSaving
-                  ? 'Menyimpan...'
+                  ? t.common.saving
                   : isGroup
-                    ? 'Simpan Nama Grup'
-                    : 'Simpan Nama Kontak'}
+                    ? t.manageModal.saveGroupNameBtn
+                    : t.manageModal.saveNameBtn}
               </button>
 
               {!isGroup && hasCustomNickname && (
@@ -297,7 +325,7 @@ export function ChatManageModal({
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Gunakan Nama Asli</span>
+                  <span>{t.manageModal.resetDefaultNameBtn}</span>
                 </button>
               )}
             </div>
@@ -307,7 +335,7 @@ export function ChatManageModal({
             <div className="space-y-2 border-t border-slate-100 pt-4">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                 <Users className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
-                <span>Anggota Grup ({thread.members.length})</span>
+                <span>{t.manageModal.groupMembersTitle(thread.members.length)}</span>
               </div>
               <ul className="custom-scrollbar max-h-40 space-y-1.5 overflow-y-auto pr-1">
                 {thread.members.map((member) => (
@@ -326,7 +354,7 @@ export function ChatManageModal({
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold text-[#0A2540]">
                           {member.displayName}
-                          {member.id === currentUserId ? ' (Anda)' : ''}
+                          {member.id === currentUserId ? ` (${t.common.you})` : ''}
                         </p>
                         {member.phoneNumber && (
                           <p className="truncate text-[11px] text-slate-500">
@@ -337,7 +365,7 @@ export function ChatManageModal({
                     </div>
                     {creatorUid && member.id === creatorUid && (
                       <span className="shrink-0 rounded-md bg-[#E0F2FE] px-2 py-0.5 text-[10px] font-semibold text-[#0A2540]">
-                        Pembuat
+                        {t.manageModal.groupOwnerLabel}
                       </span>
                     )}
                   </li>
@@ -359,7 +387,7 @@ export function ChatManageModal({
                   className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  <span>Hapus Grup</span>
+                  <span>{t.manageModal.deleteGroupBtn}</span>
                 </button>
               ) : (
                 <button
@@ -372,7 +400,7 @@ export function ChatManageModal({
                   className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  <span>Hapus Kontak & Obrolan</span>
+                  <span>{t.manageModal.deleteContactBtn}</span>
                 </button>
               )}
             </div>

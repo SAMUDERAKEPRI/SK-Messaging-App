@@ -1,0 +1,8 @@
+# SMessaging — PT Media Samudera Kepri
+
+SMessaging adalah platform komunikasi real-time resmi PT Media Samudera Kepri untuk pesan privat, obrolan grup, serta panggilan suara dan video HD lintas Android dan Web.
+
+## Official Links
+- [SMessaging Portal](https://smessaging.web.id/)
+- [SMessaging Web App](https://app.smessaging.web.id/)
+- [Support Email](mailto:support@smessaging.web.id)

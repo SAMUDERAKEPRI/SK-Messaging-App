@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { AnimatedSplashLogo, BrandWordmark } from './BrandLogo';
 
 interface SplashScreenProps {
@@ -11,6 +12,8 @@ interface SplashScreenProps {
  * Otomatis berlanjut tanpa tombol sambutan setelah durasi singkat atau saat sesi siap.
  */
 export function SplashScreen({ onComplete, durationMs = 750 }: SplashScreenProps) {
+  const { t } = useLanguage();
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       onComplete();
@@ -21,7 +24,7 @@ export function SplashScreen({ onComplete, durationMs = 750 }: SplashScreenProps
   return (
     <div
       role="status"
-      aria-label="Memuat aplikasi SMessaging — Global Connection"
+      aria-label={t.splash.ariaLabel}
       className="flex min-h-[100dvh] w-full flex-col items-center justify-between overflow-x-hidden bg-[#071D36] px-6 py-10 text-white"
     >
       <div className="h-6" aria-hidden="true" />
@@ -34,7 +37,7 @@ export function SplashScreen({ onComplete, durationMs = 750 }: SplashScreenProps
             <BrandWordmark size="xl" inverted showTagline />
           </h1>
           <p className="mt-3 text-sm font-medium text-sky-200/85">
-            Aplikasi komunikasi real-time
+            {t.splash.tagline}
           </p>
 
           <div

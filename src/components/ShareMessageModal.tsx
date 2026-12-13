@@ -1,5 +1,6 @@
 import { Camera, Check, Copy, FileArchive, Search, Send, Share2, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type {
   ChatMessage,
@@ -37,7 +38,7 @@ async function buildShareFiles(message: ChatMessage): Promise<File[] | undefined
     const res = await fetch(source);
     const blob = await res.blob();
     const defaultName =
-      message.attachment?.kind === 'file' ? 'smessaging-berkas.zip' : 'smessaging-foto.jpg';
+      message.attachment?.kind === 'file' ? 'smessaging-file.zip' : 'smessaging-photo.jpg';
     const fileName = message.attachment?.fileName || defaultName;
     const defaultMime =
       message.attachment?.kind === 'file' ? 'application/zip' : 'image/jpeg';
@@ -70,6 +71,7 @@ export function ShareMessageModal({
   onCopyFallback,
   onNotifyToast,
 }: ShareMessageModalProps) {
+  const { isEnglish, t } = useLanguage();
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -102,7 +104,7 @@ export function ShareMessageModal({
     }> = [];
 
     const sortedThreads = [...threads]
-      .filter((t) => t.id !== currentThreadId)
+      .filter((tr) => tr.id !== currentThreadId)
       .sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 
     for (const thread of sortedThreads) {
@@ -116,7 +118,9 @@ export function ShareMessageModal({
 
       const subtitle =
         thread.type === 'group'
-          ? `${thread.participantCount ?? thread.members?.length ?? 0} anggota`
+          ? t.manageModal.groupSubtitle(
+              thread.participantCount ?? thread.members?.length ?? 0
+            )
           : sanitizeContactSubtitle(thread.subtitle) ?? thread.lastSeenLabel;
 
       items.push({
@@ -140,7 +144,7 @@ export function ShareMessageModal({
         const subtitle =
           sanitizeContactSubtitle(user.bio) ||
           user.phoneNumber ||
-          'Kontak aktif';
+          t.common.smessagingContact;
         items.push({
           key: `peer_${user.uid}`,
           title,
@@ -167,6 +171,7 @@ export function ShareMessageModal({
     directoryUsers,
     contacts,
     query,
+    t,
   ]);
 
   if (!message) return null;
@@ -175,8 +180,8 @@ export function ShareMessageModal({
     message.text.trim() ||
     (message.attachment?.fileName
       ? message.attachment.kind === 'file'
-        ? `[Berkas: ${message.attachment.fileName}]`
-        : `[Foto: ${message.attachment.fileName}]`
+        ? `[${t.chatRoom.replyFallbackFile}: ${message.attachment.fileName}]`
+        : `[${t.chatRoom.replyFallbackPhoto}: ${message.attachment.fileName}]`
       : '');
 
   const handleExternalShare = async () => {
@@ -184,7 +189,9 @@ export function ShareMessageModal({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `Pesan dari ${message.senderName}`,
+          title: isEnglish
+            ? `Message from ${message.senderName}`
+            : `Pesan dari ${message.senderName}`,
           text: shareableText || undefined,
           ...(shareFiles ? { files: shareFiles } : {}),
         });
@@ -199,12 +206,20 @@ export function ShareMessageModal({
 
     if (shareableText) {
       await onCopyFallback(shareableText);
-      onNotifyToast('Teks pesan disalin untuk dibagikan ke luar aplikasi');
+      onNotifyToast(
+        isEnglish
+          ? 'Message text copied to share externally'
+          : 'Teks pesan disalin untuk dibagikan ke luar aplikasi'
+      );
       onClose();
       return;
     }
 
-    onNotifyToast('Perangkat belum mendukung berbagi berkas gambar langsung');
+    onNotifyToast(
+      isEnglish
+        ? 'Your device does not support direct file/image sharing yet'
+        : 'Perangkat belum mendukung berbagi berkas gambar langsung'
+    );
   };
 
   const handleSelectInternalTarget = async (
@@ -215,10 +230,14 @@ export function ShareMessageModal({
     setBusyId(key);
     try {
       await onForward(target, message);
-      onNotifyToast(`Pesan diteruskan ke ${target.title}`);
+      onNotifyToast(t.shareModal.sharedLabel(target.title));
       onClose();
     } catch {
-      onNotifyToast('Gagal meneruskan pesan. Coba lagi.');
+      onNotifyToast(
+        isEnglish
+          ? 'Failed to forward message. Please try again.'
+          : 'Gagal meneruskan pesan. Coba lagi.'
+      );
       setBusyId(null);
     }
   };
@@ -242,13 +261,13 @@ export function ShareMessageModal({
               id="share-message-modal-title"
               className="font-display text-base font-bold text-white"
             >
-              Bagikan Pesan
+              {t.shareModal.title}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup jendela bagikan pesan"
+            aria-label={t.shareModal.closeAria}
             className="flex h-8 w-8 items-center justify-center rounded-full text-sky-200 hover:bg-white/10 hover:text-white"
           >
             <X className="h-4.5 w-4.5" aria-hidden="true" />
@@ -271,7 +290,7 @@ export function ShareMessageModal({
             )}
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-bold text-[#0099E5]">
-                Dari {message.senderName}
+                {isEnglish ? `From ${message.senderName}` : `Dari ${message.senderName}`}
               </p>
               <p className="mt-0.5 line-clamp-3 text-xs leading-relaxed text-[#0A2540]">
                 {message.text.trim() ? (
@@ -279,12 +298,16 @@ export function ShareMessageModal({
                 ) : message.attachment?.kind === 'file' ? (
                   <span className="inline-flex items-center gap-1 text-[#52667A]">
                     <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Berkas lampiran ({message.attachment?.fileName})</span>
+                    <span>
+                      {t.shareModal.fileBadge} ({message.attachment?.fileName})
+                    </span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[#52667A]">
                     <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Foto lampiran ({message.attachment?.fileName})</span>
+                    <span>
+                      {t.shareModal.photoBadge} ({message.attachment?.fileName})
+                    </span>
                   </span>
                 )}
               </p>
@@ -298,7 +321,9 @@ export function ShareMessageModal({
               className="btn-sk-primary inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-xs"
             >
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Bagikan ke Luar Aplikasi</span>
+              <span>
+                {isEnglish ? 'Share Outside App' : 'Bagikan ke Luar Aplikasi'}
+              </span>
             </button>
 
             {shareableText && (
@@ -306,13 +331,17 @@ export function ShareMessageModal({
                 type="button"
                 onClick={async () => {
                   await onCopyFallback(shareableText);
-                  onNotifyToast('Teks pesan disalin ke papan klip');
+                  onNotifyToast(
+                    isEnglish
+                      ? 'Message text copied to clipboard'
+                      : 'Teks pesan disalin ke papan klip'
+                  );
                   onClose();
                 }}
                 className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-sky-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0A2540] transition-colors hover:bg-sky-50"
               >
                 <Copy className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
-                <span>Salin</span>
+                <span>{t.common.copy}</span>
               </button>
             )}
           </div>
@@ -320,7 +349,9 @@ export function ShareMessageModal({
 
         <div className="flex min-h-0 flex-1 flex-col p-4">
           <p className="text-xs font-bold text-[#0A2540]">
-            Teruskan ke Kontak atau Grup SMessaging
+            {isEnglish
+              ? 'Forward to SMessaging Contact or Group'
+              : 'Teruskan ke Kontak atau Grup SMessaging'}
           </p>
 
           <div className="relative mt-2">
@@ -332,8 +363,8 @@ export function ShareMessageModal({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari kontak atau grup..."
-              aria-label="Cari kontak atau grup tujuan"
+              placeholder={t.shareModal.searchPlaceholder}
+              aria-label={t.shareModal.searchLabel}
               className="min-h-[40px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 pr-3 pl-9 text-sm text-[#0A2540] focus:border-[#00B4F0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
             />
           </div>
@@ -341,7 +372,7 @@ export function ShareMessageModal({
           <div className="custom-scrollbar mt-3 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
             {targets.length === 0 ? (
               <p className="py-8 text-center text-xs text-[#52667A]">
-                Tidak ada kontak atau grup tujuan yang cocok.
+                {t.shareModal.emptyResult}
               </p>
             ) : (
               targets.map((item) => {
@@ -380,12 +411,12 @@ export function ShareMessageModal({
                       {isSending ? (
                         <>
                           <Check className="h-3 w-3" aria-hidden="true" />
-                          <span>Mengirim</span>
+                          <span>{t.shareModal.sending}</span>
                         </>
                       ) : (
                         <>
                           <Send className="h-3 w-3 text-[#0099E5]" aria-hidden="true" />
-                          <span>Kirim</span>
+                          <span>{t.shareModal.send}</span>
                         </>
                       )}
                     </span>

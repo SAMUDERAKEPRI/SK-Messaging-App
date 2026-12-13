@@ -60,7 +60,14 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wav}'],
           globIgnores: ['**/assets/media/**'],
-          navigateFallbackDenylist: [/^\/v1\//, /^\/health$/],
+          navigateFallbackDenylist: [
+            /^\/v1\//,
+            /^\/health$/,
+            /^\/robots\.txt$/,
+            /^\/sitemap\.xml$/,
+            /^\/llms\.txt$/,
+            /^\/\.well-known\//,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

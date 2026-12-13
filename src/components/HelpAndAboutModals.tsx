@@ -10,6 +10,7 @@ import {
   Info,
   Lightbulb,
   Lock,
+  Megaphone,
   MessageSquarePlus,
   PhoneCall,
   Send,
@@ -24,6 +25,7 @@ import {
   SMESSAGING_ANDROID_APK_FILENAME,
   SMESSAGING_ANDROID_APK_URL,
 } from '../config/appLinks';
+import { useLanguage } from '../i18n/LanguageContext';
 import { auth } from '../lib/firebase';
 import {
   clearOwnFeedbackFirestore,
@@ -40,6 +42,7 @@ export type HelpAboutModalTopic =
   | 'policy'
   | 'about'
   | 'licenses'
+  | 'sponsor'
   | null;
 
 interface HelpAndAboutModalsProps {
@@ -59,61 +62,73 @@ const OPEN_SOURCE_LICENSES: Array<{
   name: string;
   version: string;
   license: string;
-  summary: string;
+  summaryId: string;
+  summaryEn: string;
 }> = [
   {
     name: 'React & React DOM',
     version: '19.0.1',
     license: 'MIT',
-    summary: 'Pustaka antarmuka pengguna deklaratif untuk Web dan WebView.',
+    summaryId: 'Pustaka antarmuka pengguna deklaratif untuk Web dan WebView.',
+    summaryEn: 'Declarative user interface library for Web and WebView.',
   },
   {
     name: 'TypeScript',
     version: '7.0.2',
     license: 'Apache-2.0',
-    summary: 'Pemeriksaan tipe statis untuk keandalan kode aplikasi.',
+    summaryId: 'Pemeriksaan tipe statis untuk keandalan kode aplikasi.',
+    summaryEn: 'Static type checking for reliable application code.',
   },
   {
     name: 'Tailwind CSS',
     version: '4.3.3',
     license: 'MIT',
-    summary: 'Kerangka utilitas CSS responsif dan sistem desain.',
+    summaryId: 'Kerangka utilitas CSS responsif dan sistem desain.',
+    summaryEn: 'Responsive utility-first CSS framework and design system.',
   },
   {
     name: 'Vite & Vite Plugin PWA',
     version: '8.3.0 / 2.0.0',
     license: 'MIT',
-    summary: 'Alat build modern, bundler, serta dukungan Progressive Web App.',
+    summaryId: 'Alat build modern, bundler, serta dukungan Progressive Web App.',
+    summaryEn: 'Modern build tooling, bundler, and Progressive Web App support.',
   },
   {
     name: 'Firebase Web SDK',
     version: '13.4.0',
     license: 'Apache-2.0',
-    summary: 'Layanan autentikasi pengguna, sinkronisasi pesan Cloud Firestore, dan pensinyalan.',
+    summaryId:
+      'Layanan autentikasi pengguna, sinkronisasi pesan Cloud Firestore, dan pensinyalan.',
+    summaryEn:
+      'User authentication, Cloud Firestore message sync, and signaling services.',
   },
   {
     name: 'Capacitor & Capacitor Android',
     version: '8.6.3',
     license: 'MIT',
-    summary: 'Runtime jembatan aplikasi native Android dan akses kapabilitas perangkat.',
+    summaryId: 'Runtime jembatan aplikasi native Android dan akses kapabilitas perangkat.',
+    summaryEn: 'Native Android bridge runtime and device capability access.',
   },
   {
     name: 'Capacitor Local Notifications',
     version: '8.3.1',
     license: 'MIT',
-    summary: 'Pengelolaan notifikasi pesan dan panggilan lokal di perangkat Android.',
+    summaryId: 'Pengelolaan notifikasi pesan dan panggilan lokal di perangkat Android.',
+    summaryEn: 'Local message and call notification handling on Android devices.',
   },
   {
     name: 'Lucide React',
     version: '0.546.0',
     license: 'ISC',
-    summary: 'Koleksi ikon vektor ringan untuk navigasi dan kontrol aplikasi.',
+    summaryId: 'Koleksi ikon vektor ringan untuk navigasi dan kontrol aplikasi.',
+    summaryEn: 'Lightweight vector icon collection for app navigation and controls.',
   },
   {
     name: 'Motion',
     version: '12.23.24',
     license: 'MIT',
-    summary: 'Pustaka transisi dan animasi antarmuka.',
+    summaryId: 'Pustaka transisi dan animasi antarmuka.',
+    summaryEn: 'UI animation and transition library.',
   },
 ];
 
@@ -166,16 +181,23 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function formatFeedbackReport(entry: FeedbackEntry): string {
-  const kindLabel = entry.kind === 'bug' ? 'Laporan Bug / Kendala' : 'Saran Fitur';
+function formatFeedbackReport(entry: FeedbackEntry, english: boolean): string {
+  const kindLabel =
+    entry.kind === 'bug'
+      ? english
+        ? 'Bug / Issue Report'
+        : 'Laporan Bug / Kendala'
+      : english
+        ? 'Feature Suggestion'
+        : 'Saran Fitur';
   return [
     `[SMessaging - ${kindLabel}]`,
-    `Judul: ${entry.title}`,
-    `Detail: ${entry.details}`,
-    `Pelapor: ${entry.reporterName}`,
-    `Versi Aplikasi: ${entry.appVersion}`,
+    `${english ? 'Title' : 'Judul'}: ${entry.title}`,
+    `${english ? 'Details' : 'Detail'}: ${entry.details}`,
+    `${english ? 'Reporter' : 'Pelapor'}: ${entry.reporterName}`,
+    `${english ? 'App Version' : 'Versi Aplikasi'}: ${entry.appVersion}`,
     `Platform: ${entry.platform}`,
-    `Waktu: ${new Date(entry.createdAt).toLocaleString('id-ID')}`,
+    `${english ? 'Time' : 'Waktu'}: ${new Date(entry.createdAt).toLocaleString(english ? 'en-US' : 'id-ID')}`,
   ].join('\n');
 }
 
@@ -183,10 +205,12 @@ export function HelpAndAboutModals({
   topic,
   profile,
   connectionMode = 'simulasi_lokal',
-  isEnglish = false,
+  isEnglish,
   onSelectTopic,
   onClose,
 }: HelpAndAboutModalsProps) {
+  const { isEnglish: ctxIsEnglish, t } = useLanguage();
+  const english = isEnglish !== undefined ? isEnglish : ctxIsEnglish;
   const [policyTab, setPolicyTab] = useState<'privacy' | 'terms'>('privacy');
   const [feedbackKind, setFeedbackKind] = useState<'bug' | 'suggestion'>('bug');
   const [feedbackTitle, setFeedbackTitle] = useState('');
@@ -291,25 +315,25 @@ export function HelpAndAboutModals({
     setFeedbackTitle('');
     setFeedbackDetails('');
 
-    const formatted = formatFeedbackReport(finalizedEntry);
+    const formatted = formatFeedbackReport(finalizedEntry, english);
     const copied = await copyText(formatted);
     if (syncedToFirebase) {
       setFeedbackNotice(
         copied
-          ? isEnglish
+          ? english
             ? 'Feedback synced to Firebase and copied to clipboard.'
             : 'Masukan tersinkronisasi ke Firebase dan disalin ke papan klip.'
-          : isEnglish
+          : english
             ? 'Feedback synced to Firebase.'
             : 'Masukan berhasil disimpan dan disinkronkan ke Firebase.'
       );
     } else {
       setFeedbackNotice(
         copied
-          ? isEnglish
+          ? english
             ? 'Feedback saved locally and copied to clipboard for reporting.'
             : 'Masukan tersimpan di perangkat dan otomatis disalin ke papan klip.'
-          : isEnglish
+          : english
             ? 'Feedback saved on this device. Use Copy or Share below to send it.'
             : 'Masukan tersimpan di perangkat. Gunakan tombol Salin atau Bagikan di bawah.'
       );
@@ -317,24 +341,26 @@ export function HelpAndAboutModals({
   };
 
   const handleCopyReport = async (entry: FeedbackEntry) => {
-    const ok = await copyText(formatFeedbackReport(entry));
+    const ok = await copyText(formatFeedbackReport(entry, english));
     setFeedbackNotice(
       ok
-        ? isEnglish
+        ? english
           ? 'Feedback report copied to clipboard.'
           : 'Laporan masukan disalin ke papan klip.'
-        : isEnglish
+        : english
           ? 'Failed to copy report.'
           : 'Gagal menyalin laporan.'
     );
   };
 
   const handleShareReport = async (entry: FeedbackEntry) => {
-    const text = formatFeedbackReport(entry);
+    const text = formatFeedbackReport(entry, english);
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `Masukan SMessaging: ${entry.title}`,
+          title: english
+            ? `SMessaging Feedback: ${entry.title}`
+            : `Masukan SMessaging: ${entry.title}`,
           text,
         });
         return;
@@ -347,10 +373,10 @@ export function HelpAndAboutModals({
     const ok = await copyText(text);
     setFeedbackNotice(
       ok
-        ? isEnglish
+        ? english
           ? 'Share sheet unavailable; report copied to clipboard.'
           : 'Menu berbagi tidak tersedia; laporan disalin ke papan klip.'
-        : isEnglish
+        : english
           ? 'Unable to share report on this device.'
           : 'Perangkat belum mendukung berbagi langsung.'
     );
@@ -364,13 +390,13 @@ export function HelpAndAboutModals({
       void clearOwnFeedbackFirestore(profile.id).catch(() => {});
     }
     setFeedbackNotice(
-      isEnglish
+      english
         ? 'Feedback history cleared.'
         : 'Riwayat masukan dibersihkan.'
     );
   };
 
-  const helpItems = isEnglish
+  const helpItems = english
     ? [
         {
           icon: Send,
@@ -434,7 +460,7 @@ export function HelpAndAboutModals({
               <button
                 type="button"
                 onClick={() => onSelectTopic('about')}
-                aria-label={isEnglish ? 'Back to App Info' : 'Kembali ke Info Aplikasi'}
+                aria-label={english ? 'Back to App Info' : 'Kembali ke Info Aplikasi'}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sky-200 hover:bg-white/10 hover:text-white"
               >
                 <ArrowLeft className="h-4.5 w-4.5" aria-hidden="true" />
@@ -446,19 +472,21 @@ export function HelpAndAboutModals({
               {topic === 'policy' && <Lock className="h-4.5 w-4.5 shrink-0 text-[#00D2FF]" aria-hidden="true" />}
               {topic === 'about' && <Info className="h-4.5 w-4.5 shrink-0 text-[#00D2FF]" aria-hidden="true" />}
               {topic === 'licenses' && <FileCode2 className="h-4.5 w-4.5 shrink-0 text-[#00D2FF]" aria-hidden="true" />}
+              {topic === 'sponsor' && <Megaphone className="h-4.5 w-4.5 shrink-0 text-[#00D2FF]" aria-hidden="true" />}
               <h3
                 id="help-about-modal-title"
                 className="font-display truncate text-base font-bold text-white"
               >
-                {topic === 'help' && (isEnglish ? 'Help Center' : 'Pusat Bantuan')}
-                {topic === 'feedback' && (isEnglish ? 'Send Feedback' : 'Kirim Masukan')}
+                {topic === 'help' && (english ? 'Help Center' : 'Pusat Bantuan')}
+                {topic === 'feedback' && (english ? 'Send Feedback' : 'Kirim Masukan')}
                 {topic === 'policy' &&
-                  (isEnglish
+                  (english
                     ? 'Privacy Policy & Terms'
                     : 'Kebijakan Privasi & Ketentuan')}
-                {topic === 'about' && (isEnglish ? 'App Info & Licenses' : 'Info Aplikasi & Lisensi')}
+                {topic === 'about' && (english ? 'App Info & Licenses' : 'Info Aplikasi & Lisensi')}
                 {topic === 'licenses' &&
-                  (isEnglish ? 'Open-Source Licenses' : 'Lisensi Open-Source')}
+                  (english ? 'Open-Source Licenses' : 'Lisensi Open-Source')}
+                {topic === 'sponsor' && t.sponsor.modalTitle}
               </h3>
             </div>
           </div>
@@ -466,7 +494,7 @@ export function HelpAndAboutModals({
           <button
             type="button"
             onClick={onClose}
-            aria-label={isEnglish ? 'Close modal' : 'Tutup jendela'}
+            aria-label={english ? 'Close modal' : 'Tutup jendela'}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sky-200 hover:bg-white/10 hover:text-white"
           >
             <X className="h-4.5 w-4.5" aria-hidden="true" />
@@ -477,7 +505,7 @@ export function HelpAndAboutModals({
           {topic === 'help' && (
             <div className="space-y-3">
               <p className="text-xs leading-relaxed text-[#52667A]">
-                {isEnglish
+                {english
                   ? 'Quick guide to using messaging, voice/video calls, groups, and account verification on SMessaging.'
                   : 'Panduan singkat penggunaan pesan, panggilan suara/video, kontak & grup, serta persetujuan akun SMessaging.'}
               </p>
@@ -507,7 +535,7 @@ export function HelpAndAboutModals({
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
-                  {isEnglish
+                  {english
                     ? 'Still need help? Send Feedback'
                     : 'Menemukan kendala? Kirim Masukan'}
                 </span>
@@ -518,7 +546,7 @@ export function HelpAndAboutModals({
           {topic === 'feedback' && (
             <div className="space-y-4">
               <p className="text-xs leading-relaxed text-[#52667A]">
-                {isEnglish
+                {english
                   ? 'Report a bug or suggest a feature improvement. Reports are saved locally and automatically copied so you can paste or share them directly with the team.'
                   : 'Laporkan kendala teknis atau tulis saran fitur baru. Laporan otomatis tersimpan di perangkat dan disalin agar mudah dibagikan ke tim dukungan resmi.'}
               </p>
@@ -526,7 +554,7 @@ export function HelpAndAboutModals({
               <form onSubmit={(e) => void handleSubmitFeedback(e)} className="space-y-3">
                 <div>
                   <span className="block text-xs font-semibold text-[#0A2540]">
-                    {isEnglish ? 'Feedback Type' : 'Jenis Masukan'}
+                    {english ? 'Feedback Type' : 'Jenis Masukan'}
                   </span>
                   <div className="mt-1.5 grid grid-cols-2 gap-2">
                     <button
@@ -540,7 +568,7 @@ export function HelpAndAboutModals({
                       }`}
                     >
                       <Bug className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
-                      <span>{isEnglish ? 'Bug / Issue' : 'Bug / Kendala'}</span>
+                      <span>{english ? 'Bug / Issue' : 'Bug / Kendala'}</span>
                     </button>
                     <button
                       type="button"
@@ -553,7 +581,7 @@ export function HelpAndAboutModals({
                       }`}
                     >
                       <Lightbulb className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                      <span>{isEnglish ? 'Suggestion' : 'Saran Fitur'}</span>
+                      <span>{english ? 'Suggestion' : 'Saran Fitur'}</span>
                     </button>
                   </div>
                 </div>
@@ -563,7 +591,7 @@ export function HelpAndAboutModals({
                     htmlFor="feedback-title"
                     className="block text-xs font-semibold text-[#0A2540]"
                   >
-                    {isEnglish ? 'Short Summary' : 'Judul Singkat'}
+                    {english ? 'Short Summary' : 'Judul Singkat'}
                   </label>
                   <input
                     id="feedback-title"
@@ -573,7 +601,7 @@ export function HelpAndAboutModals({
                     value={feedbackTitle}
                     onChange={(e) => setFeedbackTitle(e.target.value)}
                     placeholder={
-                      isEnglish
+                      english
                         ? 'Example: Video call audio delay on cellular network'
                         : 'Contoh: Suara panggilan video terputus saat berpindah jaringan'
                     }
@@ -586,7 +614,7 @@ export function HelpAndAboutModals({
                     htmlFor="feedback-details"
                     className="block text-xs font-semibold text-[#0A2540]"
                   >
-                    {isEnglish ? 'Details & Reproduction Steps' : 'Detail & Langkah Kejadian'}
+                    {english ? 'Details & Reproduction Steps' : 'Detail & Langkah Kejadian'}
                   </label>
                   <textarea
                     id="feedback-details"
@@ -596,7 +624,7 @@ export function HelpAndAboutModals({
                     value={feedbackDetails}
                     onChange={(e) => setFeedbackDetails(e.target.value)}
                     placeholder={
-                      isEnglish
+                      english
                         ? 'Describe what happened, expected behavior, and device model...'
                         : 'Jelaskan kendala yang dialami, langkah kejadian, atau saran perbaikan...'
                     }
@@ -605,7 +633,8 @@ export function HelpAndAboutModals({
                 </div>
 
                 <div className="rounded-xl border border-sky-100 bg-[#F4FAFF] px-3 py-2 text-[11px] text-[#52667A]">
-                  Info otomatis: <strong className="text-[#0A2540]">SMessaging v{versionFullLabel}</strong> ·{' '}
+                  {english ? 'Auto info:' : 'Info otomatis:'}{' '}
+                  <strong className="text-[#0A2540]">SMessaging v{versionFullLabel}</strong> ·{' '}
                   {platformLabel}
                 </div>
 
@@ -615,7 +644,7 @@ export function HelpAndAboutModals({
                   className="btn-sk-primary flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-xs disabled:opacity-50"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
-                  <span>{isEnglish ? 'Save & Copy Report' : 'Simpan & Salin Masukan'}</span>
+                  <span>{english ? 'Save & Copy Report' : 'Simpan & Salin Masukan'}</span>
                 </button>
               </form>
 
@@ -636,7 +665,7 @@ export function HelpAndAboutModals({
                         className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100/60"
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{isEnglish ? 'Copy Again' : 'Salin Ulang'}</span>
+                        <span>{english ? 'Copy Again' : 'Salin Ulang'}</span>
                       </button>
                       <button
                         type="button"
@@ -644,7 +673,7 @@ export function HelpAndAboutModals({
                         className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100/60"
                       >
                         <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{isEnglish ? 'Share Report' : 'Bagikan Laporan'}</span>
+                        <span>{english ? 'Share Report' : 'Bagikan Laporan'}</span>
                       </button>
                     </div>
                   )}
@@ -655,7 +684,7 @@ export function HelpAndAboutModals({
                 <div className="space-y-2 border-t border-slate-100 pt-3">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-bold text-[#0A2540]">
-                      {isEnglish
+                      {english
                         ? `Saved Feedback (${savedEntries.length})`
                         : `Riwayat Masukan Tersimpan (${savedEntries.length})`}
                     </p>
@@ -665,7 +694,7 @@ export function HelpAndAboutModals({
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
                     >
                       <Trash2 className="h-3 w-3" aria-hidden="true" />
-                      <span>{isEnglish ? 'Clear' : 'Bersihkan'}</span>
+                      <span>{english ? 'Clear' : 'Bersihkan'}</span>
                     </button>
                   </div>
                   <div className="space-y-2">
@@ -677,7 +706,11 @@ export function HelpAndAboutModals({
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="truncate text-xs font-semibold text-[#0A2540]">
-                              {item.kind === 'bug' ? '[Bug] ' : '[Saran] '}
+                              {item.kind === 'bug'
+                                ? '[Bug] '
+                                : english
+                                  ? '[Suggestion] '
+                                  : '[Saran] '}
                               {item.title}
                             </p>
                             <p className="mt-0.5 line-clamp-2 text-[11px] text-[#52667A]">
@@ -687,7 +720,7 @@ export function HelpAndAboutModals({
                           <button
                             type="button"
                             onClick={() => void handleCopyReport(item)}
-                            aria-label="Salin laporan ini"
+                            aria-label={english ? 'Copy this report' : 'Salin laporan ini'}
                             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky-200 bg-white text-[#0099E5] hover:bg-sky-50"
                           >
                             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -714,7 +747,7 @@ export function HelpAndAboutModals({
                       : 'text-[#52667A] hover:text-[#0A2540]'
                   }`}
                 >
-                  {isEnglish ? 'Privacy Policy' : 'Kebijakan Privasi'}
+                  {english ? 'Privacy Policy' : 'Kebijakan Privasi'}
                 </button>
                 <button
                   type="button"
@@ -726,13 +759,13 @@ export function HelpAndAboutModals({
                       : 'text-[#52667A] hover:text-[#0A2540]'
                   }`}
                 >
-                  {isEnglish ? 'Terms of Service' : 'Ketentuan Layanan'}
+                  {english ? 'Terms of Service' : 'Ketentuan Layanan'}
                 </button>
               </div>
 
               <LegalDocumentModalContent
                 initialType={policyTab}
-                isEnglish={isEnglish}
+                isEnglish={english}
               />
             </div>
           )}
@@ -742,10 +775,10 @@ export function HelpAndAboutModals({
               <div className="rounded-3xl border border-sky-100 bg-[#F4FAFF] px-5 py-6">
                 <BrandWordmark size="lg" showMark showTagline />
                 <div className="mt-3 inline-flex items-center rounded-full border border-sky-200 bg-white px-3 py-1 text-xs font-semibold text-[#0A2540] tabular-nums">
-                  {isEnglish ? 'Version' : 'Versi'} {versionFullLabel}
+                  {english ? 'Version' : 'Versi'} {versionFullLabel}
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-[#52667A]">
-                  {isEnglish
+                  {english
                     ? 'Real-time messaging, group collaboration, and HD voice/video calling platform across Web & Android.'
                     : 'Aplikasi komunikasi real-time untuk pesan instan, grup, berbagi media, serta panggilan suara & video HD lintas Web dan Android.'}
                 </p>
@@ -753,7 +786,7 @@ export function HelpAndAboutModals({
 
               <div className="rounded-2xl border border-sky-100 bg-white p-3.5 text-left text-xs text-[#52667A]">
                 <div className="flex items-center justify-between py-1">
-                  <span>{isEnglish ? 'Application Name' : 'Nama Aplikasi'}</span>
+                  <span>{english ? 'Application Name' : 'Nama Aplikasi'}</span>
                   <span className="font-semibold text-[#0A2540]">SMessaging</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-slate-100 py-1.5">
@@ -761,19 +794,19 @@ export function HelpAndAboutModals({
                   <span className="font-semibold text-[#0099E5]">Global Connection</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-slate-100 py-1.5">
-                  <span>{isEnglish ? 'Version & Build' : 'Versi / Build'}</span>
+                  <span>{english ? 'Version & Build' : 'Versi / Build'}</span>
                   <span className="font-semibold text-[#0A2540] tabular-nums">
                     {versionFullLabel}
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-t border-slate-100 py-1.5">
-                  <span>{isEnglish ? 'Publisher' : 'Penerbit'}</span>
+                  <span>{english ? 'Publisher' : 'Penerbit'}</span>
                   <span className="font-semibold text-[#0A2540]">
                     PT Media Samudera Kepri
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
-                  <span>{isEnglish ? 'Official Website' : 'Situs Resmi'}</span>
+                  <span>{english ? 'Official Website' : 'Situs Resmi'}</span>
                     <a
                     href="https://smessaging.web.id"
                     target="_blank"
@@ -784,7 +817,7 @@ export function HelpAndAboutModals({
                   </a>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
-                  <span>{isEnglish ? 'Web App' : 'Aplikasi Web'}</span>
+                  <span>{english ? 'Web App' : 'Aplikasi Web'}</span>
                   <a
                     href="https://app.smessaging.web.id"
                     target="_blank"
@@ -795,7 +828,7 @@ export function HelpAndAboutModals({
                   </a>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
-                  <span>{isEnglish ? 'Android APK' : 'Unduh APK Android'}</span>
+                  <span>{english ? 'Android APK' : 'Unduh APK Android'}</span>
                   <a
                     href={SMESSAGING_ANDROID_APK_URL}
                     download={SMESSAGING_ANDROID_APK_FILENAME}
@@ -817,7 +850,7 @@ export function HelpAndAboutModals({
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  {isEnglish
+                  {english
                     ? `Download ${SMESSAGING_ANDROID_APK_FILENAME}`
                     : `Unduh ${SMESSAGING_ANDROID_APK_FILENAME}`}
                 </span>
@@ -829,18 +862,18 @@ export function HelpAndAboutModals({
                 className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#52667A] transition-colors hover:bg-slate-50"
               >
                 <Lock className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
-                <span>{isEnglish ? 'Privacy Policy & Terms' : 'Kebijakan Privasi & Ketentuan'}</span>
+                <span>{english ? 'Privacy Policy & Terms' : 'Kebijakan Privasi & Ketentuan'}</span>
               </button>
 
               <div className="space-y-2.5 pt-2 text-left">
                 <div className="flex items-center gap-2">
                   <FileCode2 className="h-4 w-4 shrink-0 text-[#0099E5]" aria-hidden="true" />
                   <h4 className="text-xs font-bold tracking-wide text-[#0A2540] uppercase">
-                    {isEnglish ? 'Open-Source Licenses' : 'Lisensi Open-Source'}
+                    {english ? 'Open-Source Licenses' : 'Lisensi Open-Source'}
                   </h4>
                 </div>
                 <p className="text-[11px] leading-relaxed text-[#52667A]">
-                  {isEnglish
+                  {english
                     ? 'SMessaging uses the following third-party open-source packages:'
                     : 'SMessaging dibangun menggunakan pustaka dan komponen open-source pihak ketiga berikut:'}
                 </p>
@@ -859,7 +892,7 @@ export function HelpAndAboutModals({
                         </span>
                       </div>
                       <p className="mt-1 text-[11px] leading-relaxed text-[#52667A]">
-                        {pkg.summary}
+                        {english ? pkg.summaryEn : pkg.summaryId}
                       </p>
                     </div>
                   ))}
@@ -871,7 +904,7 @@ export function HelpAndAboutModals({
           {topic === 'licenses' && (
             <div className="space-y-3">
               <p className="text-xs leading-relaxed text-[#52667A]">
-                {isEnglish
+                {english
                   ? 'SMessaging uses the following third-party open-source packages:'
                   : 'SMessaging dibangun menggunakan pustaka dan komponen open-source pihak ketiga berikut:'}
               </p>
@@ -891,11 +924,58 @@ export function HelpAndAboutModals({
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] leading-relaxed text-[#52667A]">
-                      {pkg.summary}
+                      {english ? pkg.summaryEn : pkg.summaryId}
                     </p>
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {topic === 'sponsor' && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-sky-100 bg-[#F4FAFF] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-[10px] font-bold text-[#0369A1]">
+                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                    <span>{t.sponsor.modalBadge}</span>
+                  </span>
+                  <span className="text-[11px] font-medium text-[#52667A]">
+                    {t.sponsor.modalSubtitle}
+                  </span>
+                </div>
+                <h4 className="mt-2.5 text-sm font-bold text-[#0A2540]">
+                  {t.sponsor.modalHeadline}
+                </h4>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#52667A]">
+                  {t.sponsor.modalBody1}
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-[#52667A]">
+                  {t.sponsor.modalBody2}
+                </p>
+                <p className="mt-2.5 text-[11px] font-semibold text-[#0A2540]">
+                  {t.sponsor.modalPublisherLabel}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-sky-100 bg-white p-4">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#0A2540]">
+                  <Lock className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
+                  <span>{t.sponsor.modalTransparencyTitle}</span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#52667A]">
+                  {t.sponsor.modalTransparencyBody}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onSelectTopic('policy')}
+                className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#0099E5] transition-colors hover:bg-sky-50"
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.sponsor.modalOpenPolicy}</span>
+              </button>
             </div>
           )}
         </div>
@@ -906,7 +986,7 @@ export function HelpAndAboutModals({
             onClick={onClose}
             className="btn-sk-primary w-full rounded-full py-2.5 text-sm font-semibold text-white"
           >
-            {isEnglish ? 'Close' : 'Tutup'}
+            {english ? 'Close' : 'Tutup'}
           </button>
         </footer>
       </div>

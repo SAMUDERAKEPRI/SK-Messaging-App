@@ -17,6 +17,7 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
+import { getStoredUiLanguage, type UiLanguage } from '../i18n/translations';
 import {
   auth,
   db,
@@ -82,7 +83,7 @@ export function deriveProfileFromFirebaseUser(
   const fallbackName =
     user.displayName?.trim() ||
     (user.email ? deriveDisplayNameFromIdentity('email', user.email) : '') ||
-    'Anggota SMessaging';
+    (getStoredUiLanguage() === 'en' ? 'SMessaging Member' : 'Anggota SMessaging');
 
   const displayName = (overrides?.displayName?.trim() || fallbackName).slice(0, 80);
   const bio =
@@ -128,7 +129,11 @@ export function deriveProfileFromFirebaseUser(
   return { session, profile };
 }
 
-export function mapFirebaseAuthError(error: unknown): string {
+export function mapFirebaseAuthError(
+  error: unknown,
+  lang: UiLanguage = getStoredUiLanguage()
+): string {
+  const isEn = lang === 'en';
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code?: unknown }).code)
@@ -138,23 +143,39 @@ export function mapFirebaseAuthError(error: unknown): string {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'Email atau kata sandi tidak cocok. Periksa kembali kredensial Anda.';
+      return isEn
+        ? 'Email or password does not match. Please double-check your credentials.'
+        : 'Email atau kata sandi tidak cocok. Periksa kembali kredensial Anda.';
     case 'auth/email-already-in-use':
-      return 'Alamat email ini sudah terdaftar. Silakan masuk melalui tab Masuk.';
+      return isEn
+        ? 'This email address is already registered. Please sign in via the Sign In tab.'
+        : 'Alamat email ini sudah terdaftar. Silakan masuk melalui tab Masuk.';
     case 'auth/weak-password':
-      return 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter.';
+      return isEn
+        ? 'Password is too weak. Use at least 6 characters.'
+        : 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter.';
     case 'auth/invalid-email':
-      return 'Format alamat email tidak valid.';
+      return isEn
+        ? 'Invalid email address format.'
+        : 'Format alamat email tidak valid.';
     case 'auth/too-many-requests':
-      return 'Terlalu banyak percobaan login. Silakan tunggu beberapa saat sebelum mencoba lagi.';
+      return isEn
+        ? 'Too many login attempts. Please wait a moment before trying again.'
+        : 'Terlalu banyak percobaan login. Silakan tunggu beberapa saat sebelum mencoba lagi.';
     case 'auth/operation-not-allowed':
-      return 'Metode Email/Kata Sandi belum diaktifkan di Firebase Console (Authentication -> Sign-in method).';
+      return isEn
+        ? 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication -> Sign-in method).'
+        : 'Metode Email/Kata Sandi belum diaktifkan di Firebase Console (Authentication -> Sign-in method).';
     case 'auth/network-request-failed':
-      return 'Gagal menghubungi layanan autentikasi Firebase. Periksa koneksi internet Anda.';
+      return isEn
+        ? 'Unable to reach Firebase authentication service. Please check your internet connection.'
+        : 'Gagal menghubungi layanan autentikasi Firebase. Periksa koneksi internet Anda.';
     default:
       return error instanceof Error
         ? error.message
-        : 'Terjadi kendala saat autentikasi Firebase.';
+        : isEn
+          ? 'An error occurred during Firebase authentication.'
+          : 'Terjadi kendala saat autentikasi Firebase.';
   }
 }
 
@@ -458,17 +479,26 @@ export class AuthService {
     const normalizedPhone = normalizePhoneNumber(rawPhone).slice(0, 24);
     const cleanedPhone = normalizedPhone || rawPhone;
 
+    const isEn = getStoredUiLanguage() === 'en';
     if (cleanedName.length < 2) {
-      throw new Error('Nama lengkap minimal 2 karakter.');
+      throw new Error(
+        isEn ? 'Full name must be at least 2 characters.' : 'Nama lengkap minimal 2 karakter.'
+      );
     }
     if (cleanedPhone.length < 8) {
-      throw new Error('Nomor telepon / WhatsApp wajib diisi dengan format yang valid.');
+      throw new Error(
+        isEn
+          ? 'Please enter a valid phone / WhatsApp number.'
+          : 'Nomor telepon / WhatsApp wajib diisi dengan format yang valid.'
+      );
     }
 
     const appConfig = await getAppConfigOnce();
     if (!appConfig.allowRegistration) {
       throw new Error(
-        'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola.'
+        isEn
+          ? 'New member registration is temporarily paused by the administrator.'
+          : 'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola.'
       );
     }
 

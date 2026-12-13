@@ -36,6 +36,7 @@ import {
   type LegalDocumentType,
   type PublicLanguage,
 } from '../data/legalDocuments';
+import { useLanguage } from '../i18n/LanguageContext';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
 import { BrandMark, BrandWordmark } from './BrandLogo';
 import { LegalDocumentPage } from './LegalDocumentView';
@@ -691,8 +692,9 @@ function getNowClock(lang: PublicLanguage): string {
 }
 
 export function LandingPage({ onEnterWebApp }: LandingPageProps) {
+  const { language: ctxLanguage, setLanguage: setCtxLanguage } = useLanguage();
   const [language, setLanguage] = useState<PublicLanguage>(() =>
-    readSavedPublicLanguage()
+    ctxLanguage ?? readSavedPublicLanguage()
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModalType>(null);
@@ -706,7 +708,7 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
 
   const [hasCustomDemo, setHasCustomDemo] = useState(false);
   const [demoMessages, setDemoMessages] = useState<DemoChatMessage[]>(
-    () => INITIAL_DEMO_MESSAGES_BY_LANG[readSavedPublicLanguage()]
+    () => INITIAL_DEMO_MESSAGES_BY_LANG[ctxLanguage ?? readSavedPublicLanguage()]
   );
   const [demoInput, setDemoInput] = useState('');
   const [demoTyping, setDemoTyping] = useState(false);
@@ -716,11 +718,16 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
   const demoTimersRef = useRef<number[]>([]);
   const pendingSectionRef = useRef<LandingSectionId | null>(null);
 
+  useEffect(() => {
+    setLanguage(ctxLanguage);
+  }, [ctxLanguage]);
+
   const copy = LANDING_COPY[language];
 
   const handleChangeLanguage = (nextLang: PublicLanguage) => {
     setLanguage(nextLang);
     savePublicLanguage(nextLang);
+    setCtxLanguage(nextLang);
     if (!hasCustomDemo) {
       setDemoMessages(INITIAL_DEMO_MESSAGES_BY_LANG[nextLang]);
     }

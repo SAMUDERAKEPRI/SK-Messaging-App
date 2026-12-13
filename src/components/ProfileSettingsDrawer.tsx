@@ -313,7 +313,7 @@ export function ProfileSettingsDrawer({
                   {profile.email ??
                     profile.phoneNormalized ??
                     profile.phoneNumber ??
-                    'Anggota Terverifikasi'}
+                    (isEnglish ? 'Verified Member' : 'Anggota Terverifikasi')}
                 </p>
                 {profile.email && (profile.phoneNormalized || profile.phoneNumber) && (
                   <p className="mt-0.5 truncate text-xs text-[#52667A]">
@@ -423,7 +423,11 @@ export function ProfileSettingsDrawer({
                   type="button"
                   role="switch"
                   aria-checked={preferences.notificationsAndSound}
-                  aria-label="Notifikasi dan suara pesan atau panggilan"
+                  aria-label={
+                    isEnglish
+                      ? 'Notifications and sound for messages or calls'
+                      : 'Notifikasi dan suara pesan atau panggilan'
+                  }
                   onClick={() => togglePreference('notificationsAndSound')}
                   className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/30 ${
                     preferences.notificationsAndSound ? 'bg-[#00B4F0]' : 'bg-slate-300'
@@ -455,7 +459,11 @@ export function ProfileSettingsDrawer({
                   type="button"
                   role="switch"
                   aria-checked={preferences.showOnlineStatus}
-                  aria-label="Tampilkan status online dan terakhir dilihat"
+                  aria-label={
+                    isEnglish
+                      ? 'Show online status and last seen time'
+                      : 'Tampilkan status online dan terakhir dilihat'
+                  }
                   onClick={() => togglePreference('showOnlineStatus')}
                   className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/30 ${
                     preferences.showOnlineStatus ? 'bg-[#00B4F0]' : 'bg-slate-300'
@@ -487,7 +495,11 @@ export function ProfileSettingsDrawer({
                   type="button"
                   role="switch"
                   aria-checked={preferences.dataSaverMode}
-                  aria-label="Mode hemat data untuk panggilan video dan lampiran"
+                  aria-label={
+                    isEnglish
+                      ? 'Data saver mode for video calls and attachments'
+                      : 'Mode hemat data untuk panggilan video dan lampiran'
+                  }
                   onClick={() => togglePreference('dataSaverMode')}
                   className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/30 ${
                     preferences.dataSaverMode ? 'bg-[#00B4F0]' : 'bg-slate-300'
@@ -633,8 +645,8 @@ export function ProfileSettingsDrawer({
             </div>
             <p className="text-xs text-[#52667A]">
               {isEnglish
-                ? 'Choose the preferred language for your profile and settings interface.'
-                : 'Pilih bahasa antarmuka profil dan pengaturan yang paling nyaman untuk Anda.'}
+                ? 'Choose your preferred language for the SMessaging interface.'
+                : 'Pilih bahasa antarmuka aplikasi SMessaging yang paling nyaman untuk Anda.'}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button

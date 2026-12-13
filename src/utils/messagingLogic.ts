@@ -1,3 +1,4 @@
+import type { UiLanguage } from '../i18n/translations';
 import type {
   ChatMessage,
   ChatThread,
@@ -47,18 +48,24 @@ export function getLastMessageForThread(
  */
 export function getMessagePreviewSummary(
   message: ChatMessage,
-  currentUserId: string
+  currentUserId: string,
+  lang: UiLanguage = 'id'
 ): string {
-  const prefix = message.senderId === currentUserId ? 'Anda: ' : '';
+  const isEn = lang === 'en';
+  const prefix = message.senderId === currentUserId ? (isEn ? 'You: ' : 'Anda: ') : '';
   const trimmedText = message.text.trim();
   if (message.attachment?.kind === 'image') {
-    return trimmedText ? `${prefix}Foto · ${trimmedText}` : `${prefix}Foto`;
+    const photoWord = isEn ? 'Photo' : 'Foto';
+    return trimmedText ? `${prefix}${photoWord} · ${trimmedText}` : `${prefix}${photoWord}`;
   }
   if (message.attachment?.kind === 'file') {
-    const fileLabel = message.attachment.fileName || 'Berkas';
-    return trimmedText ? `${prefix}Berkas (${fileLabel}) · ${trimmedText}` : `${prefix}Berkas · ${fileLabel}`;
+    const fileWord = isEn ? 'File' : 'Berkas';
+    const fileLabel = message.attachment.fileName || fileWord;
+    return trimmedText
+      ? `${prefix}${fileWord} (${fileLabel}) · ${trimmedText}`
+      : `${prefix}${fileWord} · ${fileLabel}`;
   }
-  return `${prefix}${trimmedText || 'Pesan'}`;
+  return `${prefix}${trimmedText || (isEn ? 'Message' : 'Pesan')}`;
 }
 
 /**

@@ -19,6 +19,7 @@ import {
   ADMOB_BANNER_UNIT_ID,
   ADMOB_BANNER_UNIT_NAME,
 } from '../config/admobConfig';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type { PhoneContactsSyncResult } from '../services/phoneContactsService';
 import type {
@@ -161,6 +162,7 @@ export function ChatSidebar({
   onOpenHelpTopic,
 }: ChatSidebarProps) {
   const now = useNowTick();
+  const { language, t } = useLanguage();
 
   const filteredThreads = filterAndSortThreads(threads, messages, searchQuery, filter);
   const totalUnread = countTotalUnread(threads);
@@ -170,14 +172,14 @@ export function ChatSidebar({
   ).length;
 
   const filterChips: { key: ThreadFilter; label: string; count: number }[] = [
-    { key: 'all', label: 'Semua', count: threads.length },
-    { key: 'unread', label: 'Belum Dibaca', count: totalUnread },
-    { key: 'group', label: 'Grup', count: groupCount },
+    { key: 'all', label: t.chats.filterAll, count: threads.length },
+    { key: 'unread', label: t.chats.filterUnread, count: totalUnread },
+    { key: 'group', label: t.chats.filterGroups, count: groupCount },
   ];
 
   return (
     <aside
-      aria-label="Navigasi dan daftar SMessaging"
+      aria-label={t.nav.mainNavLabel}
       className="relative flex h-full w-full flex-col overflow-x-hidden border-r border-slate-200 bg-white"
     >
       {/* Panel Aktif di Atas Bilah Navigasi 5-Tab */}
@@ -207,7 +209,7 @@ export function ChatSidebar({
             onResetContactName={onResetContactName}
             onRequestDeleteContact={onRequestDeleteContact}
             onStartCallWithPeer={onStartCallWithPeer}
-            onOpenAboutSponsor={() => onOpenHelpTopic('policy')}
+            onOpenAboutSponsor={() => onOpenHelpTopic('sponsor')}
           />
         )}
 
@@ -256,15 +258,15 @@ export function ChatSidebar({
                 type="button"
                 data-admob-unit-id={ADMOB_BANNER_UNIT_ID}
                 data-admob-unit-name={ADMOB_BANNER_UNIT_NAME}
-                onClick={() => onOpenHelpTopic('policy')}
-                aria-label="Info Sponsor resmi SMessaging"
+                onClick={() => onOpenHelpTopic('sponsor')}
+                aria-label={t.chats.sponsorPillAria}
                 className="inline-flex min-h-[32px] max-w-[185px] shrink-0 items-center gap-1.5 rounded-full border border-sky-200/90 bg-gradient-to-r from-[#F4FAFF] to-[#E0F2FE]/80 px-2.5 py-1 text-left transition-colors hover:border-[#00B4F0] hover:bg-[#E0F2FE]"
               >
                 <span className="inline-flex shrink-0 items-center rounded-md bg-white px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide text-[#0369A1] ring-1 ring-sky-200/80">
-                  Iklan
+                  {t.chats.sponsorPillAd}
                 </span>
                 <span className="truncate text-[11px] font-semibold text-[#0A2540]">
-                  Info Sponsor
+                  {t.chats.sponsorPillLabel}
                 </span>
               </button>
             </header>
@@ -277,21 +279,21 @@ export function ChatSidebar({
                   aria-hidden="true"
                 />
                 <label htmlFor="chat-search-input" className="sr-only">
-                  Cari percakapan atau isi pesan
+                  {t.chats.searchLabel}
                 </label>
                 <input
                   id="chat-search-input"
                   type="search"
                   value={searchQuery}
                   onChange={(e) => onChangeSearch(e.target.value)}
-                  placeholder="Cari SMessaging..."
+                  placeholder={t.chats.searchPlaceholder}
                   className="min-h-[44px] w-full rounded-full bg-[#F4FAFF] pr-10 pl-10 text-sm text-[#0A2540] ring-1 ring-sky-200/80 placeholder:text-[#52667A]/75 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/40"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => onChangeSearch('')}
-                    aria-label="Hapus pencarian"
+                    aria-label={t.chats.clearSearch}
                     className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-sky-100 hover:text-[#0A2540]"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -301,7 +303,7 @@ export function ChatSidebar({
 
               <div
                 role="tablist"
-                aria-label="Filter percakapan"
+                aria-label={t.chats.filterLabel}
                 className="flex items-center gap-2 overflow-x-auto pt-0.5 pb-0.5"
               >
                 {filterChips.map((chip) => {
@@ -343,14 +345,14 @@ export function ChatSidebar({
                     <MessageSquarePlus className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <p className="mt-3 text-sm font-semibold text-[#0A2540]">
-                    Tidak ada percakapan ditemukan
+                    {searchQuery ? t.chats.emptySearch : t.chats.emptyList}
                   </p>
                   <p className="mt-1 text-xs text-[#52667A]">
                     {filter === 'unread'
-                      ? 'Semua pesan telah Anda baca.'
+                      ? t.chats.filterUnread
                       : filter === 'group'
-                        ? 'Belum ada grup obrolan yang cocok dengan pencarian Anda.'
-                        : 'Coba kata kunci lain atau mulai obrolan baru.'}
+                        ? t.chats.filterGroups
+                        : t.chats.emptyList}
                   </p>
                   {(searchQuery || filter !== 'all') && (
                     <button
@@ -361,7 +363,7 @@ export function ChatSidebar({
                       }}
                       className="mt-4 min-h-[38px] rounded-full border border-sky-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#0099E5] hover:bg-sky-50"
                     >
-                      Tampilkan Semua Obrolan
+                      {t.chats.filterAll}
                     </button>
                   )}
                 </div>
@@ -381,11 +383,11 @@ export function ChatSidebar({
                     );
                     const previewText = thread.isTyping
                       ? thread.type === 'group' && thread.typingUserName
-                        ? `${thread.typingUserName} sedang mengetik...`
-                        : 'Sedang mengetik...'
+                        ? t.chats.typingWithName(thread.typingUserName)
+                        : t.chats.typing
                       : lastMessage
-                        ? getMessagePreviewSummary(lastMessage, profile.id)
-                        : thread.lastMessageText ?? thread.subtitle ?? 'Belum ada pesan';
+                        ? getMessagePreviewSummary(lastMessage, profile.id, language)
+                        : thread.lastMessageText ?? thread.subtitle ?? t.chats.noMessagesYet;
 
                     return (
                       <li key={thread.id}>
@@ -421,14 +423,14 @@ export function ChatSidebar({
                                 </span>
                               </div>
                               <span
-                                title={formatFullDateTime(thread.lastMessageAt)}
+                                title={formatFullDateTime(thread.lastMessageAt, language)}
                                 className={`shrink-0 text-[11px] font-medium tabular-nums ${
                                   thread.unreadCount > 0
                                     ? 'text-[#0099E5]'
                                     : 'text-slate-400'
                                 }`}
                               >
-                                {formatThreadTimestamp(thread.lastMessageAt, now)}
+                                {formatThreadTimestamp(thread.lastMessageAt, now, language)}
                               </span>
                             </div>
 
@@ -464,7 +466,7 @@ export function ChatSidebar({
 
                               {thread.unreadCount > 0 && (
                                 <span
-                                  aria-label={`${thread.unreadCount} pesan belum dibaca`}
+                                  aria-label={t.chats.unreadBadge(thread.unreadCount)}
                                   className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#00B4F0] px-1.5 text-[11px] font-semibold text-white tabular-nums"
                                 >
                                   {thread.unreadCount}
@@ -484,8 +486,8 @@ export function ChatSidebar({
             <button
               type="button"
               onClick={onOpenNewChat}
-              aria-label="Mulai obrolan baru atau buat grup"
-              title="Mulai Obrolan Baru / Buat Grup"
+              aria-label={t.chats.newChatAria}
+              title={t.chats.newChatTitle}
               className="btn-sk-primary absolute right-4 bottom-4 z-20 flex h-13 w-13 items-center justify-center rounded-2xl text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.4)] transition-transform duration-150 active:scale-[0.97] focus:outline-none focus:ring-2 focus:ring-[#00B4F0] focus:ring-offset-2"
             >
               <MessageSquarePlus className="h-5.5 w-5.5" aria-hidden="true" />
@@ -496,7 +498,7 @@ export function ChatSidebar({
 
       {/* Bilah navigasi bawah 5-tab: Chat, Kontak, Panggilan, Pembaruan, Fitur */}
       <nav
-        aria-label="Navigasi utama SMessaging"
+        aria-label={t.nav.mainNavLabel}
         className="grid min-h-[3.75rem] shrink-0 grid-cols-5 border-t border-sky-100 bg-white px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
       >
         <button
@@ -521,7 +523,7 @@ export function ChatSidebar({
               </span>
             )}
           </span>
-          <span className="truncate">Chat</span>
+          <span className="truncate">{t.nav.chats}</span>
         </button>
 
         <button
@@ -541,7 +543,7 @@ export function ChatSidebar({
           >
             <BookUser className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span className="truncate">Kontak</span>
+          <span className="truncate">{t.nav.contacts}</span>
         </button>
 
         <button
@@ -566,14 +568,14 @@ export function ChatSidebar({
               </span>
             )}
           </span>
-          <span className="truncate">Panggilan</span>
+          <span className="truncate">{t.nav.calls}</span>
         </button>
 
         <button
           type="button"
           onClick={() => onChangeMainTab('status')}
           aria-current={activeMainTab === 'status' ? 'page' : undefined}
-          aria-label="Pembaruan Status"
+          aria-label={t.nav.updates}
           className={`flex min-w-0 flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold transition-colors sm:text-[11px] ${
             activeMainTab === 'status'
               ? 'text-[#0A2540]'
@@ -587,7 +589,7 @@ export function ChatSidebar({
           >
             <CircleDashed className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span className="truncate">Pembaruan</span>
+          <span className="truncate">{t.nav.updates}</span>
         </button>
 
         <button
@@ -607,7 +609,7 @@ export function ChatSidebar({
           >
             <LayoutGrid className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span className="truncate">Fitur</span>
+          <span className="truncate">{t.nav.features}</span>
         </button>
       </nav>
     </aside>

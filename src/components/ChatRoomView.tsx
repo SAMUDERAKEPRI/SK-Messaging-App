@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type {
   CallType,
@@ -129,6 +130,7 @@ export function ChatRoomView({
   onDeleteMessage,
   onTypingChange,
 }: ChatRoomViewProps) {
+  const { language, isEnglish, t } = useLanguage();
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [activeMenuMessageId, setActiveMenuMessageId] = useState<string | null>(null);
   const [headerMenuOpen, setHeaderMenuOpen] = useState<boolean>(false);
@@ -247,7 +249,13 @@ export function ChatRoomView({
     if (!content) return;
     const ok = await copyTextSafely(content);
     showToast(
-      ok ? 'Teks pesan disalin ke papan klip' : 'Gagal menyalin teks',
+      ok
+        ? isEnglish
+          ? 'Message text copied to clipboard'
+          : 'Teks pesan disalin ke papan klip'
+        : isEnglish
+          ? 'Failed to copy text'
+          : 'Gagal menyalin teks',
       ok ? 'success' : 'error'
     );
   };
@@ -257,16 +265,20 @@ export function ChatRoomView({
     fromLightbox = false,
     onProgress?: (percent: number) => void
   ): Promise<boolean> => {
-    const mediaWord = attachment.kind === 'file' ? 'berkas' : 'media';
+    const mediaWord =
+      attachment.kind === 'file' ? (isEnglish ? 'file' : 'berkas') : 'media';
+    const savingText = isEnglish
+      ? `Saving ${mediaWord} to device...`
+      : `Sedang menyimpan ${mediaWord} ke perangkat...`;
     if (fromLightbox) {
       if (lightboxSaveTimerRef.current !== null) {
         window.clearTimeout(lightboxSaveTimerRef.current);
         lightboxSaveTimerRef.current = null;
       }
       setLightboxSaveStatus('saving');
-      setLightboxSaveNote(`Sedang menyimpan ${mediaWord} ke perangkat...`);
+      setLightboxSaveNote(savingText);
     } else {
-      showToast(`Sedang menyimpan ${mediaWord} ke perangkat...`, 'info');
+      showToast(savingText, 'info');
     }
 
     const result = await saveAttachmentToDevice(attachment, { onProgress });
@@ -274,9 +286,13 @@ export function ChatRoomView({
       const successMsg =
         result.target === 'android'
           ? attachment.kind === 'file'
-            ? `Tersimpan di Unduhan/SMessaging (${result.fileName})`
-            : `Tersimpan di Galeri/SMessaging (${result.fileName})`
-          : `Berhasil disimpan: ${result.fileName}`;
+            ? isEnglish
+              ? `Saved to Downloads/SMessaging (${result.fileName})`
+              : `Tersimpan di Unduhan/SMessaging (${result.fileName})`
+            : isEnglish
+              ? `Saved to Gallery/SMessaging (${result.fileName})`
+              : `Tersimpan di Galeri/SMessaging (${result.fileName})`
+          : t.bubble.saveSuccess(result.fileName);
       showToast(successMsg, 'success');
       if (fromLightbox) {
         setLightboxSaveStatus('saved');
@@ -290,7 +306,11 @@ export function ChatRoomView({
       return true;
     }
 
-    const errorMsg = result.error || `Gagal menyimpan ${mediaWord} ke perangkat.`;
+    const errorMsg =
+      result.error ||
+      (isEnglish
+        ? `Failed to save ${mediaWord} to device.`
+        : `Gagal menyimpan ${mediaWord} ke perangkat.`);
     showToast(errorMsg, 'error');
     if (fromLightbox) {
       setLightboxSaveStatus('error');
@@ -317,19 +337,19 @@ export function ChatRoomView({
   if (!thread) {
     return (
       <section
-        aria-label="Ruang obrolan"
+        aria-label={isEnglish ? 'Chat room' : 'Ruang obrolan'}
         className="sk-chat-wallpaper flex h-full flex-1 flex-col items-center justify-center px-6 text-center"
       >
         <div className="rounded-3xl border border-sky-100 bg-white/95 px-8 py-7 shadow-[0_20px_50px_-12px_rgba(10,37,64,0.08)] backdrop-blur-xs">
           <BrandWordmark size="lg" showMark showTagline />
           <h2 className="font-display mt-4 text-base font-bold text-[#0A2540]">
-            Pilih Obrolan untuk Memulai
+            {t.chatRoom.emptyTitle}
           </h2>
           <p className="mt-1.5 max-w-sm text-sm text-[#52667A]">
-            Pilih kontak atau grup di panel kiri untuk berkomunikasi secara real-time.
+            {t.chatRoom.emptyDescription}
           </p>
           <p className="mt-4 text-xs font-medium text-[#52667A]">
-            Aplikasi komunikasi real-time
+            {isEnglish ? 'Real-time communication app' : 'Aplikasi komunikasi real-time'}
           </p>
         </div>
       </section>
@@ -338,13 +358,19 @@ export function ChatRoomView({
 
   const typingLabel =
     thread.type === 'group' && thread.typingUserName
-      ? `${thread.typingUserName} sedang mengetik...`
-      : 'Sedang mengetik...';
+      ? t.chats.typingWithName(thread.typingUserName)
+      : t.chats.typing;
 
   const presenceText = thread.isTyping
     ? typingLabel
     : thread.type === 'private'
-      ? formatLastSeenStatus(thread.isOnline, thread.lastSeenAt, thread.lastSeenLabel)
+      ? formatLastSeenStatus(
+          thread.isOnline,
+          thread.lastSeenAt,
+          thread.lastSeenLabel,
+          Date.now(),
+          language
+        )
       : thread.lastSeenLabel;
 
   const isGroup = thread.type === 'group';
@@ -360,7 +386,7 @@ export function ChatRoomView({
   return (
     <section
       key={thread.id}
-      aria-label={`Ruang obrolan ${thread.title}`}
+      aria-label={isEnglish ? `Chat room ${thread.title}` : `Ruang obrolan ${thread.title}`}
       className="sk-screen-enter sk-chat-wallpaper relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       onClick={() => {
         if (activeMenuMessageId) {
@@ -377,7 +403,7 @@ export function ChatRoomView({
           <button
             type="button"
             onClick={onBackMobile}
-            aria-label="Kembali ke daftar obrolan"
+            aria-label={t.chatRoom.backToListAria}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 md:hidden"
           >
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
@@ -386,7 +412,7 @@ export function ChatRoomView({
           <button
             type="button"
             onClick={() => onOpenThreadManage?.('view')}
-            aria-label={isGroup ? `Info grup ${thread.title}` : `Info kontak ${thread.title}`}
+            aria-label={isGroup ? t.chatRoom.manageGroupTitle : t.chatRoom.contactDetailsTitle}
             className="flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-white/10 sm:gap-3"
           >
             <Avatar
@@ -429,13 +455,13 @@ export function ChatRoomView({
             onClick={() => onStartCall?.('audio')}
             aria-label={
               canStartCall
-                ? `Telepon suara dengan ${thread.title}`
-                : callDisabledReason || 'Telepon suara tidak tersedia'
+                ? t.calls.voiceCallToAria(thread.title)
+                : callDisabledReason || t.app.callDisabledGroup
             }
             title={
               canStartCall
-                ? 'Telepon Suara'
-                : callDisabledReason || 'Panggilan suara hanya tersedia untuk obrolan privat 1-on-1 aktif'
+                ? t.chatRoom.voiceCallTitle
+                : callDisabledReason || t.app.callDisabledGroup
             }
             className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
               canStartCall && onStartCall
@@ -452,13 +478,13 @@ export function ChatRoomView({
             onClick={() => onStartCall?.('video')}
             aria-label={
               canStartCall
-                ? `Panggilan video dengan ${thread.title}`
-                : callDisabledReason || 'Panggilan video tidak tersedia'
+                ? t.calls.videoCallToAria(thread.title)
+                : callDisabledReason || t.app.callDisabledGroup
             }
             title={
               canStartCall
-                ? 'Panggilan Video'
-                : callDisabledReason || 'Panggilan video hanya tersedia untuk obrolan privat 1-on-1 aktif'
+                ? t.chatRoom.videoCallTitle
+                : callDisabledReason || t.app.callDisabledGroup
             }
             className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
               canStartCall && onStartCall
@@ -475,9 +501,9 @@ export function ChatRoomView({
               e.stopPropagation();
               setHeaderMenuOpen((prev) => !prev);
             }}
-            aria-label={isGroup ? 'Opsi grup' : 'Opsi kontak'}
+            aria-label={t.chatRoom.moreOptionsAria}
             aria-expanded={headerMenuOpen}
-            title={isGroup ? 'Opsi Grup' : 'Opsi Kontak'}
+            title={t.chatRoom.moreOptionsAria}
             className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 active:bg-white/20"
           >
             <MoreVertical className="h-4.5 w-4.5" aria-hidden="true" />
@@ -499,7 +525,9 @@ export function ChatRoomView({
                 className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-medium text-[#0A2540] transition-colors hover:bg-sky-50"
               >
                 <Info className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
-                <span>{isGroup ? 'Info & Anggota Grup' : 'Info Kontak'}</span>
+                <span>
+                  {isGroup ? t.chatRoom.manageGroupTitle : t.chatRoom.contactDetailsTitle}
+                </span>
               </button>
 
               <button
@@ -512,7 +540,9 @@ export function ChatRoomView({
                 className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-medium text-[#0A2540] transition-colors hover:bg-sky-50"
               >
                 <Pencil className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
-                <span>{isGroup ? 'Ganti Nama Grup' : 'Edit Nama Kontak'}</span>
+                <span>
+                  {isGroup ? t.manageModal.editGroupNameLabel : t.chatRoom.editContactName}
+                </span>
               </button>
 
               {((isGroup && canDeleteGroup) || (!isGroup && !isSelfNotes)) && (
@@ -528,7 +558,9 @@ export function ChatRoomView({
                     className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    <span>{isGroup ? 'Hapus Grup' : 'Hapus Kontak'}</span>
+                    <span>
+                      {isGroup ? t.chatRoom.deleteGroupMenu : t.chatRoom.deleteContactMenu}
+                    </span>
                   </button>
                 </>
               )}
@@ -572,17 +604,21 @@ export function ChatRoomView({
       >
         <div className="mb-1 text-center">
           <span className="inline-block rounded-full bg-sky-100/80 px-3 py-1 text-[11px] font-medium text-[#0A2540]/80">
-            Percakapan aman dan tersinkronisasi di SMessaging
+            {isEnglish
+              ? 'Conversations are secured and synced on SMessaging'
+              : 'Percakapan aman dan tersinkronisasi di SMessaging'}
           </span>
         </div>
 
         {messages.length === 0 ? (
           <div className="mx-auto my-8 max-w-sm rounded-3xl border border-sky-100 bg-white/95 p-5 text-center shadow-2xs">
             <p className="text-sm font-semibold text-[#0A2540]">
-              Belum ada pesan di obrolan ini
+              {t.chatRoom.emptyThreadMessages}
             </p>
             <p className="mt-1 text-xs text-[#52667A]">
-              Mulai percakapan dengan menulis pesan, melampirkan foto, atau mengirim berkas (.zip/dokumen) di bawah.
+              {isEnglish
+                ? 'Start chatting by typing a message, attaching a photo, or sending files (.zip/documents) below.'
+                : 'Mulai percakapan dengan menulis pesan, melampirkan foto, atau mengirim berkas (.zip/dokumen) di bawah.'}
             </p>
           </div>
         ) : (
@@ -623,9 +659,11 @@ export function ChatRoomView({
             <span className="text-xs font-medium text-[#52667A]">
               {thread.type === 'group'
                 ? thread.typingUserName
-                  ? `${thread.typingUserName} sedang mengetik...`
-                  : 'Anggota grup sedang mengetik...'
-                : `${thread.title} sedang mengetik...`}
+                  ? t.chats.typingWithName(thread.typingUserName)
+                  : isEnglish
+                    ? 'Group member is typing...'
+                    : 'Anggota grup sedang mengetik...'
+                : t.chats.typingWithName(thread.title)}
             </span>
           </div>
         )}
@@ -653,7 +691,7 @@ export function ChatRoomView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`Pratinjau ${previewAttachment.fileName}`}
+          aria-label={t.bubble.viewPhotoAria(previewAttachment.fileName)}
           onClick={() => setPreviewAttachment(null)}
           className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/90 p-3 backdrop-blur-xs sm:p-6"
         >
@@ -678,7 +716,7 @@ export function ChatRoomView({
                   type="button"
                   disabled={lightboxSaveStatus === 'saving'}
                   onClick={() => void handleSaveAttachment(previewAttachment, true)}
-                  aria-label="Simpan foto ke penyimpanan perangkat"
+                  aria-label={t.bubble.saveImageAria}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white transition-colors ${
                     lightboxSaveStatus === 'saved'
                       ? 'bg-emerald-600'
@@ -698,18 +736,20 @@ export function ChatRoomView({
                   )}
                   <span>
                     {lightboxSaveStatus === 'saving'
-                      ? 'Menyimpan...'
+                      ? t.bubble.savingLabel
                       : lightboxSaveStatus === 'saved'
-                        ? 'Tersimpan'
+                        ? isEnglish
+                          ? 'Saved'
+                          : 'Tersimpan'
                         : lightboxSaveStatus === 'error'
-                          ? 'Coba Lagi'
-                          : 'Simpan'}
+                          ? t.common.retry
+                          : t.common.save}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewAttachment(null)}
-                  aria-label="Tutup pratinjau gambar"
+                  aria-label={t.bubble.closeLightboxAria}
                   className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />

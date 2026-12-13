@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { TYPING_IDLE_DEBOUNCE_MS } from '../services/realtimeTypingService';
 import type { ChatMessage, MessageAttachment, NetworkState } from '../types/messaging';
 import {
@@ -54,6 +55,7 @@ export function MessageComposer({
   onTypingChange,
   onSend,
 }: MessageComposerProps) {
+  const { isEnglish, t } = useLanguage();
   const [draft, setDraft] = useState<string>('');
   const [pendingAttachment, setPendingAttachment] = useState<MessageAttachment | null>(
     null
@@ -193,7 +195,9 @@ export function MessageComposer({
       setAttachmentError(
         err instanceof Error
           ? err.message
-          : 'Gagal memproses lampiran. Silakan coba berkas lain.'
+          : isEnglish
+            ? 'Failed to process attachment. Please try another file.'
+            : 'Gagal memproses lampiran. Silakan coba berkas lain.'
       );
     } finally {
       setIsProcessingAttachment(false);
@@ -298,8 +302,8 @@ export function MessageComposer({
           <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
           <span>
             {networkState === 'offline'
-              ? 'Sedang offline. Pesan & lampiran masuk antrean keluar dan terkirim otomatis saat terhubung.'
-              : 'Sedang menghubungkan ulang koneksi. Pesan baru masuk ke antrean keluar.'}
+              ? t.chatRoom.connectionOffline
+              : t.chatRoom.connectionReconnecting}
           </span>
         </div>
       )}
@@ -316,7 +320,7 @@ export function MessageComposer({
           <button
             type="button"
             onClick={() => setAttachmentError(null)}
-            aria-label="Tutup peringatan lampiran"
+            aria-label={t.common.close}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-rose-600 hover:bg-rose-100"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -329,24 +333,24 @@ export function MessageComposer({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0099E5]">
               <CornerUpLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">Membalas {replyTo.senderName}</span>
+              <span className="truncate">{t.chatRoom.replyingTo(replyTo.senderName)}</span>
             </div>
             <p className="mt-0.5 truncate text-xs text-[#52667A]">
               {replyTo.attachment?.kind === 'image' && !replyTo.text.trim()
-                ? 'Foto lampiran'
+                ? t.composer.imageAttachmentLabel
                 : replyTo.attachment?.kind === 'image'
-                  ? `Foto · ${replyTo.text}`
+                  ? `${t.chatRoom.replyFallbackPhoto} · ${replyTo.text}`
                   : replyTo.attachment?.kind === 'file' && !replyTo.text.trim()
-                    ? `Berkas · ${replyTo.attachment.fileName}`
+                    ? `${t.chatRoom.replyFallbackFile} · ${replyTo.attachment.fileName}`
                     : replyTo.attachment?.kind === 'file'
-                      ? `Berkas (${replyTo.attachment.fileName}) · ${replyTo.text}`
+                      ? `${t.chatRoom.replyFallbackFile} (${replyTo.attachment.fileName}) · ${replyTo.text}`
                       : replyTo.text}
             </p>
           </div>
           <button
             type="button"
             onClick={onCancelReply}
-            aria-label="Batalkan balasan"
+            aria-label={t.chatRoom.cancelReplyAria}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-sky-50 hover:text-[#0A2540]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -379,8 +383,12 @@ export function MessageComposer({
               </p>
               <p className="mt-0.5 text-[11px] font-medium text-[#0088CC] tabular-nums">
                 {pendingFile
-                  ? `Siap diunggah (> 450 KB) · ${formatFileSizeLabel(pendingAttachment.sizeBytes)}`
-                  : `Siap dikirim · ${formatFileSizeLabel(pendingAttachment.sizeBytes)}`}
+                  ? isEnglish
+                    ? `Ready to upload (> 450 KB) · ${formatFileSizeLabel(pendingAttachment.sizeBytes)}`
+                    : `Siap diunggah (> 450 KB) · ${formatFileSizeLabel(pendingAttachment.sizeBytes)}`
+                  : isEnglish
+                    ? `Ready to send · ${formatFileSizeLabel(pendingAttachment.sizeBytes)}`
+                    : `Siap dikirim · ${formatFileSizeLabel(pendingAttachment.sizeBytes)}`}
               </p>
             </div>
           </div>
@@ -388,8 +396,8 @@ export function MessageComposer({
           <button
             type="button"
             onClick={handleClearAttachment}
-            aria-label="Batalkan lampiran"
-            title="Hapus lampiran"
+            aria-label={t.composer.removeAttachmentAria}
+            title={t.composer.removeAttachmentAria}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -406,7 +414,7 @@ export function MessageComposer({
           accept="image/*,.zip,application/zip,application/x-zip-compressed,application/x-zip,multipart/x-zip,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv"
           onChange={(e) => void handleFileChange(e)}
           className="sr-only"
-          aria-label="Pilih lampiran gambar atau berkas ZIP/dokumen"
+          aria-label={t.composer.attachFileAria}
         />
 
         <input
@@ -416,7 +424,7 @@ export function MessageComposer({
           accept="image/*"
           onChange={(e) => void handleFileChange(e)}
           className="sr-only"
-          aria-label="Pilih lampiran gambar"
+          aria-label={t.composer.attachPhotoAria}
         />
 
         <div className="flex min-h-[50px] min-w-0 flex-1 items-end gap-1 rounded-[26px] bg-white px-2 py-1 shadow-sm ring-1 ring-sky-200/80 focus-within:ring-2 focus-within:ring-[#00B4F0]/45">
@@ -424,8 +432,8 @@ export function MessageComposer({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isProcessingAttachment}
-            aria-label="Lampirkan berkas (.zip, PDF, dokumen, gambar)"
-            title="Lampirkan berkas (.zip, PDF, dokumen, foto)"
+            aria-label={t.composer.attachFileAria}
+            title={t.composer.attachFileTitle}
             className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5] disabled:opacity-50"
           >
             {isProcessingAttachment ? (
@@ -436,7 +444,7 @@ export function MessageComposer({
           </button>
 
           <label htmlFor="message-composer-input" className="sr-only">
-            Ketik pesan
+            {t.composer.inputAria}
           </label>
           <textarea
             ref={textareaRef}
@@ -454,9 +462,9 @@ export function MessageComposer({
             placeholder={
               pendingAttachment
                 ? pendingAttachment.kind === 'file'
-                  ? 'Keterangan berkas...'
-                  : 'Keterangan foto...'
-                : 'Ketik pesan...'
+                  ? t.composer.placeholderFile
+                  : t.composer.placeholderPhoto
+                : t.composer.placeholderDefault
             }
             className="min-h-[44px] max-h-[128px] min-w-0 flex-1 resize-none bg-transparent px-1 py-[11px] text-sm leading-[1.4] text-[#0A2540] placeholder:truncate placeholder:text-[#52667A]/70 focus:outline-none"
           />
@@ -465,8 +473,8 @@ export function MessageComposer({
             type="button"
             onClick={() => photoInputRef.current?.click()}
             disabled={isProcessingAttachment}
-            aria-label="Ambil atau pilih foto"
-            title="Pilih foto"
+            aria-label={t.composer.attachPhotoAria}
+            title={t.composer.attachPhotoTitle}
             className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#52667A] transition-colors hover:bg-sky-50 hover:text-[#0099E5] disabled:opacity-50"
           >
             <Camera className="h-5 w-5" aria-hidden="true" />
@@ -476,7 +484,7 @@ export function MessageComposer({
         <button
           type="submit"
           disabled={!canSend}
-          aria-label="Kirim pesan"
+          aria-label={t.composer.sendAria}
           className="btn-sk-primary flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:bg-none disabled:text-slate-500 disabled:shadow-none"
         >
           <SendHorizontal className="h-5 w-5" aria-hidden="true" />

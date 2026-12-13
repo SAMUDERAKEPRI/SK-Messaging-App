@@ -1,5 +1,6 @@
 import { Clock, LogOut, RefreshCw, ShieldAlert, Wrench } from 'lucide-react';
 import { useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { UserProfile } from '../types/messaging';
 import { BrandWordmark } from './BrandLogo';
 
@@ -20,6 +21,7 @@ export function PendingApprovalScreen({
   onRefreshStatus,
   onLogout,
 }: PendingApprovalScreenProps) {
+  const { isEnglish, t } = useLanguage();
   const [checking, setChecking] = useState(false);
 
   const handleRefresh = async () => {
@@ -62,23 +64,23 @@ export function PendingApprovalScreen({
 
           <h1 className="font-display mt-4 text-xl font-extrabold tracking-tight text-[#0A2540]">
             {isPending
-              ? 'Menunggu Persetujuan Admin'
+              ? t.pending.titlePending
               : isSuspended
-                ? 'Akses Akun Dinonaktifkan'
-                : 'Sistem Sedang Pemeliharaan'}
+                ? t.pending.titleSuspended
+                : t.pending.titleMaintenance}
           </h1>
 
           <p className="mt-2 text-sm leading-relaxed text-[#52667A]">
             {isPending
-              ? 'Pendaftaran Anda sedang menunggu persetujuan pengelola sebelum dapat menggunakan SMessaging.'
+              ? t.pending.descPending
               : isSuspended
-                ? 'Akun Anda saat ini berstatus nonaktif. Hubungi pengelola SMessaging untuk informasi lebih lanjut.'
-                : 'SMessaging sedang dalam pemeliharaan berkala. Silakan coba kembali beberapa saat lagi.'}
+                ? t.pending.descSuspended
+                : t.pending.descMaintenance}
           </p>
 
           <div className="mt-5 space-y-1.5 rounded-2xl border border-sky-100 bg-[#F4FAFF] px-4 py-3 text-left text-xs text-[#52667A]">
             <div className="flex items-center justify-between gap-2">
-              <span>Nama Lengkap</span>
+              <span>{t.pending.accountNameLabel}</span>
               <span className="truncate font-semibold text-[#0A2540]">
                 {profile.displayName}
               </span>
@@ -93,14 +95,14 @@ export function PendingApprovalScreen({
             )}
             {profile.phoneNumber && (
               <div className="flex items-center justify-between gap-2">
-                <span>Telepon / WhatsApp</span>
+                <span>{t.auth.phoneLabel}</span>
                 <span className="truncate font-medium text-[#0A2540]">
                   {profile.phoneNumber}
                 </span>
               </div>
             )}
             <div className="flex items-center justify-between gap-2">
-              <span>Status Akun</span>
+              <span>{t.pending.accountStatusLabel}</span>
               <span
                 className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                   isSuspended
@@ -111,10 +113,10 @@ export function PendingApprovalScreen({
                 }`}
               >
                 {isPending
-                  ? 'Menunggu Persetujuan'
+                  ? t.pending.statusPending
                   : isSuspended
-                    ? 'Nonaktif'
-                    : 'Pemeliharaan'}
+                    ? t.pending.statusSuspended
+                    : t.pending.badgeMaintenance}
               </span>
             </div>
           </div>
@@ -131,7 +133,7 @@ export function PendingApprovalScreen({
                   className={`h-4 w-4 text-[#0099E5] ${checking ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
-                <span>{checking ? 'Memeriksa...' : 'Periksa Status'}</span>
+                <span>{checking ? t.pending.refreshingBtn : t.pending.refreshBtn}</span>
               </button>
             )}
 
@@ -141,7 +143,7 @@ export function PendingApprovalScreen({
               className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span>Keluar</span>
+              <span>{t.pending.logoutBtn}</span>
             </button>
           </div>
         </div>
@@ -152,7 +154,7 @@ export function PendingApprovalScreen({
           SMessaging — Global Connection
         </p>
         <p className="mt-0.5 text-[11px] text-[#52667A]">
-          Aplikasi komunikasi real-time
+          {isEnglish ? 'Real-time communication app' : 'Aplikasi komunikasi real-time'}
         </p>
       </footer>
     </div>

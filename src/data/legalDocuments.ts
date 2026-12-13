@@ -21,25 +21,17 @@ export interface LegalDocumentData {
   sections: LegalDocumentSection[];
 }
 
-const PUBLIC_LANG_STORAGE_KEY = 'smessaging_public_lang_v1';
+import {
+  getStoredUiLanguage,
+  setStoredUiLanguage,
+} from '../i18n/translations';
 
 export function readSavedPublicLanguage(): PublicLanguage {
-  if (typeof window === 'undefined') return 'id';
-  try {
-    const saved = window.localStorage.getItem(PUBLIC_LANG_STORAGE_KEY);
-    return saved === 'en' ? 'en' : 'id';
-  } catch {
-    return 'id';
-  }
+  return getStoredUiLanguage();
 }
 
 export function savePublicLanguage(lang: PublicLanguage): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(PUBLIC_LANG_STORAGE_KEY, lang);
-  } catch {
-    // Abaikan jika localStorage tidak tersedia.
-  }
+  setStoredUiLanguage(lang);
 }
 
 export const LEGAL_DOCUMENTS_BY_LANG: Record<

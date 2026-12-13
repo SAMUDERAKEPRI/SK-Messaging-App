@@ -8,6 +8,7 @@ import {
   User,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   findFirestoreUserByPhone,
   type FirestoreUserDirectoryEntry,
@@ -135,6 +136,7 @@ export function NewContactModal({
   onAddLocalContactByPhone,
   onContactSaved,
 }: NewContactModalProps) {
+  const { isEnglish, t } = useLanguage();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [username, setUsername] = useState('');
@@ -286,7 +288,11 @@ export function NewContactModal({
     const effectiveCode = detectCountryCodeForPhoneInput(countryCode, phoneInput);
     const phoneCheck = validatePhoneInput(effectiveCode, phoneInput);
     if (!phoneCheck.valid) {
-      setErrorMessage(phoneCheck.error ?? 'Format nomor telepon tidak valid.');
+      setErrorMessage(
+        isEnglish
+          ? t.newContactModal.phoneRequiredError
+          : phoneCheck.error ?? t.newContactModal.phoneRequiredError
+      );
       return;
     }
 
@@ -301,7 +307,11 @@ export function NewContactModal({
       ) ||
       isSamePhoneNumber(normalizedTargetPhone, profile.phoneNumber, effectiveCode)
     ) {
-      setErrorMessage('Anda tidak dapat menambahkan nomor telepon akun Anda sendiri.');
+      setErrorMessage(
+        isEnglish
+          ? 'You cannot add your own account phone number.'
+          : 'Anda tidak dapat menambahkan nomor telepon akun Anda sendiri.'
+      );
       return;
     }
 
@@ -309,7 +319,11 @@ export function NewContactModal({
     if (combinedName) {
       const nameCheck = validateContactName(combinedName);
       if (!nameCheck.valid) {
-        setErrorMessage(nameCheck.error ?? 'Nama kontak tidak valid.');
+        setErrorMessage(
+          isEnglish
+            ? t.contacts.nameRequired
+            : nameCheck.error ?? 'Nama kontak tidak valid.'
+        );
         return;
       }
     }
@@ -327,12 +341,18 @@ export function NewContactModal({
           profile.id
         );
         if (lookup.status === 'self') {
-          setErrorMessage('Nomor telepon ini terhubung ke akun Anda sendiri.');
+          setErrorMessage(
+            isEnglish
+              ? 'This phone number is linked to your own account.'
+              : 'Nomor telepon ini terhubung ke akun Anda sendiri.'
+          );
           return;
         }
         if (lookup.status === 'not_found') {
           setErrorMessage(
-            `Nomor ${normalizedTargetPhone} belum terdaftar atau belum berstatus aktif di SMessaging.`
+            isEnglish
+              ? `Number ${normalizedTargetPhone} is not registered or active on SMessaging yet.`
+              : `Nomor ${normalizedTargetPhone} belum terdaftar atau belum berstatus aktif di SMessaging.`
           );
           return;
         }
@@ -358,8 +378,12 @@ export function NewContactModal({
 
         onContactSaved?.(
           alreadySaved
-            ? `Kontak "${finalNickname}" diperbarui.`
-            : `Kontak "${finalNickname}" (${targetUser.phoneNormalized || targetUser.phoneNumber || normalizedTargetPhone}) berhasil ditambahkan.`
+            ? isEnglish
+              ? `Contact "${finalNickname}" updated.`
+              : `Kontak "${finalNickname}" diperbarui.`
+            : isEnglish
+              ? `Contact "${finalNickname}" (${targetUser.phoneNormalized || targetUser.phoneNumber || normalizedTargetPhone}) added.`
+              : `Kontak "${finalNickname}" (${targetUser.phoneNormalized || targetUser.phoneNumber || normalizedTargetPhone}) berhasil ditambahkan.`
         );
         onClose();
       } else {
@@ -373,7 +397,9 @@ export function NewContactModal({
           saveContactAlias(profile.id, createdKey, cleanedUsername);
         }
         onContactSaved?.(
-          `Kontak "${finalNickname}" (${normalizedTargetPhone}) berhasil ditambahkan.`
+          isEnglish
+            ? `Contact "${finalNickname}" (${normalizedTargetPhone}) added.`
+            : `Kontak "${finalNickname}" (${normalizedTargetPhone}) berhasil ditambahkan.`
         );
         onClose();
       }
@@ -381,7 +407,9 @@ export function NewContactModal({
       let message =
         err instanceof Error
           ? err.message
-          : 'Gagal menyimpan kontak. Periksa koneksi Anda lalu coba lagi.';
+          : isEnglish
+            ? 'Failed to save contact. Check your connection and try again.'
+            : 'Gagal menyimpan kontak. Periksa koneksi Anda lalu coba lagi.';
       if (message.startsWith('{')) {
         try {
           const parsed = JSON.parse(message) as { error?: string };
@@ -397,18 +425,21 @@ export function NewContactModal({
         lower.includes('permission') ||
         lower.includes('insufficient permissions')
       ) {
-        message =
-          'Izin akses Firestore ditolak. Pastikan akun Anda aktif dan terhubung ke Firebase.';
+        message = isEnglish
+          ? 'Firestore access denied. Make sure your account is active and connected to Firebase.'
+          : 'Izin akses Firestore ditolak. Pastikan akun Anda aktif dan terhubung ke Firebase.';
       } else if (
         lower.includes('unavailable') ||
         lower.includes('offline') ||
         lower.includes('could not reach')
       ) {
-        message =
-          'Tidak dapat terhubung ke server Firebase. Periksa koneksi internet Anda lalu coba lagi.';
+        message = isEnglish
+          ? 'Unable to reach Firebase server. Please check your internet connection and try again.'
+          : 'Tidak dapat terhubung ke server Firebase. Periksa koneksi internet Anda lalu coba lagi.';
       } else if (lower.includes('failed-precondition')) {
-        message =
-          'Indeks pencarian Firestore sedang disiapkan. Silakan coba lagi beberapa saat.';
+        message = isEnglish
+          ? 'Firestore search index is still being prepared. Please try again shortly.'
+          : 'Indeks pencarian Firestore sedang disiapkan. Silakan coba lagi beberapa saat.';
       }
       setErrorMessage(message);
     } finally {
@@ -436,7 +467,7 @@ export function NewContactModal({
             type="button"
             disabled={isSaving}
             onClick={onClose}
-            aria-label="Kembali ke daftar kontak"
+            aria-label={t.newContactModal.closeAria}
             className="flex h-10 w-10 items-center justify-center rounded-full text-[#0A2540] transition-colors hover:bg-sky-50 disabled:opacity-50"
           >
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
@@ -446,10 +477,12 @@ export function NewContactModal({
               id="new-contact-screen-title"
               className="font-display truncate text-base font-extrabold text-[#0A2540]"
             >
-              Kontak baru
+              {isEnglish ? 'New contact' : 'Kontak baru'}
             </h2>
             <p className="truncate text-[11px] text-[#52667A]">
-              Simpan kontak SMessaging melalui nomor telepon terdaftar
+              {isEnglish
+                ? 'Save an SMessaging contact using a registered phone number'
+                : 'Simpan kontak SMessaging melalui nomor telepon terdaftar'}
             </p>
           </div>
         </header>
@@ -473,7 +506,7 @@ export function NewContactModal({
                     htmlFor="new-contact-first-name"
                     className="block text-[11px] font-semibold text-[#52667A]"
                   >
-                    Nama depan
+                    {isEnglish ? 'First name' : 'Nama depan'}
                   </label>
                   <input
                     ref={firstNameRef}
@@ -482,7 +515,7 @@ export function NewContactModal({
                     maxLength={40}
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="Nama depan"
+                    placeholder={isEnglish ? 'First name' : 'Nama depan'}
                     disabled={isSaving}
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/50 px-3.5 text-sm text-[#0A2540] placeholder:text-[#52667A]/55 focus:border-[#0099E5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                   />
@@ -492,7 +525,7 @@ export function NewContactModal({
                     htmlFor="new-contact-last-name"
                     className="block text-[11px] font-semibold text-[#52667A]"
                   >
-                    Nama belakang
+                    {isEnglish ? 'Last name' : 'Nama belakang'}
                   </label>
                   <input
                     id="new-contact-last-name"
@@ -500,7 +533,7 @@ export function NewContactModal({
                     maxLength={40}
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    placeholder="Nama belakang"
+                    placeholder={isEnglish ? 'Last name' : 'Nama belakang'}
                     disabled={isSaving}
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/50 px-3.5 text-sm text-[#0A2540] placeholder:text-[#52667A]/55 focus:border-[#0099E5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                   />
@@ -521,7 +554,7 @@ export function NewContactModal({
                   htmlFor="new-contact-username"
                   className="block text-[11px] font-semibold text-[#52667A]"
                 >
-                  Nama pengguna (opsional)
+                  {isEnglish ? 'Username / alias (optional)' : 'Nama pengguna (opsional)'}
                 </label>
                 <input
                   id="new-contact-username"
@@ -529,12 +562,18 @@ export function NewContactModal({
                   maxLength={40}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Nama pengguna / catatan alias"
+                  placeholder={
+                    isEnglish
+                      ? 'Username / alias note'
+                      : 'Nama pengguna / catatan alias'
+                  }
                   disabled={isSaving}
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/50 px-3.5 text-sm text-[#0A2540] placeholder:text-[#52667A]/55 focus:border-[#0099E5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0099E5]/20"
                 />
                 <p className="mt-1 text-[11px] text-[#52667A]">
-                  Jika nama depan/belakang kosong, sistem memakai nama profil akun terdaftar atau nomor telepon.
+                  {isEnglish
+                    ? 'If first/last name is left blank, the registered profile name or phone number will be used.'
+                    : 'Jika nama depan/belakang kosong, sistem memakai nama profil akun terdaftar atau nomor telepon.'}
                 </p>
               </div>
             </div>
@@ -554,7 +593,7 @@ export function NewContactModal({
                       htmlFor="new-contact-country"
                       className="block text-[11px] font-semibold text-[#52667A]"
                     >
-                      Negara
+                      {isEnglish ? 'Country' : 'Negara'}
                     </label>
                     <select
                       id="new-contact-country"
@@ -576,7 +615,7 @@ export function NewContactModal({
                       htmlFor="new-contact-phone"
                       className="block text-[11px] font-semibold text-[#52667A]"
                     >
-                      Telepon
+                      {isEnglish ? 'Phone' : 'Telepon'}
                     </label>
                     <input
                       id="new-contact-phone"
@@ -596,7 +635,11 @@ export function NewContactModal({
                     {phoneLookupPreview.state === 'checking' && (
                       <div className="flex items-center gap-2 text-[#52667A]">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0099E5]" aria-hidden="true" />
-                        <span>Memeriksa {phoneLookupPreview.normalized} di SMessaging...</span>
+                        <span>
+                          {isEnglish
+                            ? `Checking ${phoneLookupPreview.normalized} on SMessaging...`
+                            : `Memeriksa ${phoneLookupPreview.normalized} di SMessaging...`}
+                        </span>
                       </div>
                     )}
                     {phoneLookupPreview.state === 'found' && (
@@ -604,7 +647,8 @@ export function NewContactModal({
                         <div className="flex min-w-0 items-center gap-1.5">
                           <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
                           <span className="truncate font-semibold">
-                            Terdaftar: {phoneLookupPreview.user.displayName} (
+                            {isEnglish ? 'Registered' : 'Terdaftar'}:{' '}
+                            {phoneLookupPreview.user.displayName} (
                             {phoneLookupPreview.normalized})
                           </span>
                         </div>
@@ -612,12 +656,16 @@ export function NewContactModal({
                     )}
                     {phoneLookupPreview.state === 'self' && (
                       <p className="font-medium text-amber-800">
-                        Nomor {phoneLookupPreview.normalized} terhubung ke akun Anda sendiri.
+                        {isEnglish
+                          ? `Number ${phoneLookupPreview.normalized} is linked to your own account.`
+                          : `Nomor ${phoneLookupPreview.normalized} terhubung ke akun Anda sendiri.`}
                       </p>
                     )}
                     {phoneLookupPreview.state === 'not_found' && (
                       <p className="text-[#52667A]">
-                        Nomor {phoneLookupPreview.normalized} belum terdaftar aktif di SMessaging.
+                        {isEnglish
+                          ? `Number ${phoneLookupPreview.normalized} is not an active SMessaging user yet.`
+                          : `Nomor ${phoneLookupPreview.normalized} belum terdaftar aktif di SMessaging.`}
                       </p>
                     )}
                   </div>
@@ -640,10 +688,14 @@ export function NewContactModal({
                       id="sync-phone-contacts-label"
                       className="block text-sm font-semibold text-[#0A2540]"
                     >
-                      Sinkronkan kontak ke telepon
+                      {isEnglish
+                        ? 'Sync contacts to phone'
+                        : 'Sinkronkan kontak ke telepon'}
                     </span>
                     <span className="block text-[11px] text-[#52667A]">
-                      Sinkronisasi otomatis kontak buku telepon HP di Android APK
+                      {isEnglish
+                        ? 'Auto-sync phone address book contacts on Android APK'
+                        : 'Sinkronisasi otomatis kontak buku telepon HP di Android APK'}
                     </span>
                   </div>
                 </div>
@@ -685,8 +737,12 @@ export function NewContactModal({
                   />
                   <span>
                     {isSyncingPhoneContacts
-                      ? 'Menyinkronkan Kontak HP...'
-                      : 'Sinkronkan Kontak HP Sekarang'}
+                      ? isEnglish
+                        ? 'Syncing Phone Contacts...'
+                        : 'Menyinkronkan Kontak HP...'
+                      : isEnglish
+                        ? 'Sync Phone Contacts Now'
+                        : 'Sinkronkan Kontak HP Sekarang'}
                   </span>
                 </button>
               )}
@@ -726,7 +782,7 @@ export function NewContactModal({
                   : 'cursor-not-allowed bg-slate-200 text-slate-400'
               }`}
             >
-              {isSaving ? 'Menyimpan...' : 'Simpan'}
+              {isSaving ? t.common.saving : t.common.save}
             </button>
           </div>
         </form>

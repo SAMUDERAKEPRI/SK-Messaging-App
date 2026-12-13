@@ -1,5 +1,6 @@
 import { AlertTriangle, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -17,12 +18,14 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = 'Batal',
+  cancelLabel,
   tone = 'danger',
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { t } = useLanguage();
   const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const resolvedCancelLabel = cancelLabel ?? t.confirmDialog.defaultCancel;
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +76,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Tutup dialog konfirmasi"
+            aria-label={t.common.close}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -87,7 +90,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
           >
-            {cancelLabel}
+            {resolvedCancelLabel}
           </button>
           <button
             type="button"

@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNowTick } from '../hooks/useNowTick';
+import { useLanguage } from '../i18n/LanguageContext';
+import type { AppTranslations } from '../i18n/translations';
 import { auth } from '../lib/firebase';
 import {
   deleteFirestoreStatus,
@@ -61,11 +63,11 @@ interface StatusViewProps {
 }
 
 const TEXT_STATUS_BACKGROUNDS = [
-  { id: 'navy', label: 'Navy SMessaging', className: 'bg-gradient-to-br from-[#0A2540] via-[#0E3A63] to-[#0088CC]' },
-  { id: 'cyan', label: 'Biru Global', className: 'bg-gradient-to-br from-[#00B4F0] to-[#0077B6]' },
-  { id: 'emerald', label: 'Hijau Zamrud', className: 'bg-gradient-to-br from-[#047857] to-[#10B981]' },
-  { id: 'indigo', label: 'Indigo Malam', className: 'bg-gradient-to-br from-[#312E81] to-[#6366F1]' },
-  { id: 'rose', label: 'Merah Marun', className: 'bg-gradient-to-br from-[#9F1239] to-[#F43F5E]' },
+  { id: 'navy', labelId: 'Navy SMessaging', labelEn: 'SMessaging Navy', className: 'bg-gradient-to-br from-[#0A2540] via-[#0E3A63] to-[#0088CC]' },
+  { id: 'cyan', labelId: 'Biru Global', labelEn: 'Global Blue', className: 'bg-gradient-to-br from-[#00B4F0] to-[#0077B6]' },
+  { id: 'emerald', labelId: 'Hijau Zamrud', labelEn: 'Emerald Green', className: 'bg-gradient-to-br from-[#047857] to-[#10B981]' },
+  { id: 'indigo', labelId: 'Indigo Malam', labelEn: 'Midnight Indigo', className: 'bg-gradient-to-br from-[#312E81] to-[#6366F1]' },
+  { id: 'rose', labelId: 'Merah Marun', labelEn: 'Crimson Rose', className: 'bg-gradient-to-br from-[#9F1239] to-[#F43F5E]' },
 ];
 
 interface GroupedStatusFeed {
@@ -85,12 +87,12 @@ function getBgClass(bgId?: string): string {
   );
 }
 
-function formatRemaining24h(expiresAt: number, now: number): string {
+function formatRemaining24h(expiresAt: number, now: number, t: AppTranslations): string {
   const diffMs = Math.max(0, expiresAt - now);
   const hours = Math.floor(diffMs / 3_600_000);
   const mins = Math.floor((diffMs % 3_600_000) / 60_000);
-  if (hours >= 1) return `Sisa ${hours} jam`;
-  return `Sisa ${Math.max(1, mins)} menit`;
+  if (hours >= 1) return t.status.remainingHours(hours);
+  return t.status.remainingMinutes(Math.max(1, mins));
 }
 
 export function StatusView({
@@ -102,6 +104,7 @@ export function StatusView({
   onReplyToStatus,
 }: StatusViewProps) {
   const now = useNowTick();
+  const { language, isEnglish, t } = useLanguage();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -318,12 +321,19 @@ export function StatusView({
       if (q && !peer.name.toLowerCase().includes(q)) return;
       const offsetMinutes = [18, 52, 135, 240, 410, 620][index % 6];
       const createdAt = now - offsetMinutes * 60_000;
-      const sampleTexts = [
-        'Koordinasi pagi berjalan lancar bersama tim di lapangan. Selamat beraktivitas!',
-        'Sedang siaga untuk panggilan video dan pembaruan laporan hari ini.',
-        'Global Connection aktif — siap terhubung kapan saja dari Android maupun Web.',
-        'Berbagi momen singkat hari ini. Kirim pesan langsung bila butuh diskusi cepat.',
-      ];
+      const sampleTexts = isEnglish
+        ? [
+            t.status.sampleStatus1,
+            t.status.sampleStatus2,
+            'Global Connection active — ready to connect anytime across Android & Web.',
+            'Sharing a quick update today. Send a direct message anytime.',
+          ]
+        : [
+            'Koordinasi pagi berjalan lancar bersama tim di lapangan. Selamat beraktivitas!',
+            'Sedang siaga untuk panggilan video dan pembaruan laporan hari ini.',
+            'Global Connection aktif — siap terhubung kapan saja dari Android maupun Web.',
+            'Berbagi momen singkat hari ini. Kirim pesan langsung bila butuh diskusi cepat.',
+          ];
       const bgIds = ['cyan', 'navy', 'emerald', 'indigo'];
       const statusId = `peer_status_${peer.uid}_${index}`;
       const isViewed = viewedIds.includes(statusId);
@@ -368,6 +378,9 @@ export function StatusView({
     searchQuery,
     now,
     viewedIds,
+    isEnglish,
+    t.status.sampleStatus1,
+    t.status.sampleStatus2,
   ]);
 
   const markItemViewed = (statusId: string) => {
@@ -436,7 +449,11 @@ export function StatusView({
     const next = [newItem, ...activeOwnStatuses];
     const saved = saveUserStatuses(profile.id, next);
     if (!saved) {
-      setComposerError('Penyimpanan lokal penuh. Hapus status lama terlebih dahulu.');
+      setComposerError(
+        isEnglish
+          ? 'Local storage is full. Please delete older statuses first.'
+          : 'Penyimpanan lokal penuh. Hapus status lama terlebih dahulu.'
+      );
       return;
     }
     setOwnStatuses(next);
@@ -467,11 +484,19 @@ export function StatusView({
         setMediaKind('image');
         setMediaPreviewUrl(dataUrl);
       } else {
-        setComposerError('Pilih berkas foto (JPG/PNG/WebP) atau video (MP4/WebM).');
+        setComposerError(
+          isEnglish
+            ? 'Please choose a photo (JPG/PNG/WebP) or video (MP4/WebM) file.'
+            : 'Pilih berkas foto (JPG/PNG/WebP) atau video (MP4/WebM).'
+        );
       }
     } catch (err) {
       setComposerError(
-        err instanceof Error ? err.message : 'Gagal memproses media status.'
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to process status media.'
+            : 'Gagal memproses media status.'
       );
     } finally {
       setIsPreparingMedia(false);
@@ -500,7 +525,9 @@ export function StatusView({
     const saved = saveUserStatuses(profile.id, next);
     if (!saved) {
       setComposerError(
-        'Ukuran media melebihi kuota penyimpanan lokal peramban. Pilih foto atau video yang lebih ringkas.'
+        isEnglish
+          ? 'Media size exceeds browser local storage quota. Choose a smaller photo or video.'
+          : 'Ukuran media melebihi kuota penyimpanan lokal peramban. Pilih foto atau video yang lebih ringkas.'
       );
       return;
     }
@@ -516,7 +543,9 @@ export function StatusView({
         .then((res) => {
           if (!res.synced && res.reason === 'media_too_large') {
             setStatusSyncNotice(
-              'Media status tersimpan di perangkat ini (ukuran video/foto melebihi batas sinkronisasi cloud 620 KB).'
+              isEnglish
+                ? 'Status media saved on this device (file exceeds the 620 KB cloud sync limit).'
+                : 'Media status tersimpan di perangkat ini (ukuran video/foto melebihi batas sinkronisasi cloud 620 KB).'
             );
           }
         })
@@ -554,7 +583,13 @@ export function StatusView({
     const statusSummary =
       currentItem.text ||
       currentItem.caption ||
-      (currentItem.mediaType === 'video' ? 'Status video' : 'Status foto');
+      (currentItem.mediaType === 'video'
+        ? isEnglish
+          ? 'Video status'
+          : 'Status video'
+        : isEnglish
+          ? 'Photo status'
+          : 'Status foto');
 
     await onReplyToStatus({
       authorId: viewerFeed.authorId,
@@ -572,7 +607,7 @@ export function StatusView({
     activeOwnStatuses.length > 0
       ? {
           authorId: profile.id,
-          authorName: 'Status saya',
+          authorName: t.status.myStatusCardLabel,
           authorAvatarColor: profile.avatarColor,
           authorPhotoUrl: profile.photoURL,
           items: activeOwnStatuses,
@@ -587,10 +622,10 @@ export function StatusView({
       <div className="flex items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2.5">
         <div>
           <h1 className="font-display text-lg font-extrabold text-[#0A2540]">
-            Status
+            {t.status.title}
           </h1>
           <p className="text-[11px] text-[#52667A]">
-            Pembaruan singkat berlaku 24 jam
+            {t.status.subtitle}
           </p>
         </div>
 
@@ -601,8 +636,14 @@ export function StatusView({
               setSearchOpen((prev) => !prev);
               if (searchOpen) setSearchQuery('');
             }}
-            aria-label={searchOpen ? 'Tutup pencarian status' : 'Cari status kontak'}
-            title="Cari Status"
+            aria-label={
+              searchOpen
+                ? t.common.close
+                : isEnglish
+                  ? 'Search contact status'
+                  : 'Cari status kontak'
+            }
+            title={isEnglish ? 'Search Status' : 'Cari Status'}
             className={`flex h-9.5 w-9.5 items-center justify-center rounded-full transition-colors ${
               searchOpen
                 ? 'bg-[#E0F2FE] text-[#0099E5]'
@@ -617,8 +658,8 @@ export function StatusView({
               setComposerError(null);
               setComposerMode('text');
             }}
-            aria-label="Buat status teks baru"
-            title="Buat Status Teks"
+            aria-label={t.status.addAria}
+            title={t.status.addAria}
             className="flex h-9.5 w-9.5 items-center justify-center rounded-full text-[#0099E5] transition-colors hover:bg-sky-50"
           >
             <Pencil className="h-4.5 w-4.5" aria-hidden="true" />
@@ -638,14 +679,18 @@ export function StatusView({
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari pembaruan status kontak..."
+              placeholder={
+                isEnglish
+                  ? 'Search contact status updates...'
+                  : 'Cari pembaruan status kontak...'
+              }
               className="min-h-[40px] w-full rounded-full bg-[#F4FAFF] pr-9 pl-10 text-sm text-[#0A2540] ring-1 ring-sky-200/70 placeholder:text-[#52667A]/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/35"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Hapus pencarian"
+                aria-label={t.chats.clearSearch}
                 className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-sky-100"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -663,7 +708,7 @@ export function StatusView({
             <button
               type="button"
               onClick={() => setStatusSyncNotice(null)}
-              aria-label="Tutup pemberitahuan"
+              aria-label={t.common.close}
               className="shrink-0 text-amber-700 hover:text-amber-950"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -672,7 +717,7 @@ export function StatusView({
         )}
 
         {/* Bagian 1: Status Saya */}
-        <section aria-label="Status saya">
+        <section aria-label={t.status.myStatusCardLabel}>
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-[#F4FAFF]/75 p-3">
             <button
               type="button"
@@ -707,11 +752,16 @@ export function StatusView({
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-[#0A2540]">Status saya</p>
+                <p className="text-sm font-bold text-[#0A2540]">
+                  {t.status.myStatusCardLabel}
+                </p>
                 <p className="mt-0.5 truncate text-xs text-[#52667A]">
                   {activeOwnStatuses.length > 0
-                    ? `${activeOwnStatuses.length} status aktif · ${formatThreadTimestamp(activeOwnStatuses[0].createdAt, now)} · ${formatRemaining24h(activeOwnStatuses[0].expiresAt, now)}`
-                    : 'Ketuk untuk menambahkan pembaruan status'}
+                    ? `${t.status.statusCountMeta(
+                        activeOwnStatuses.length,
+                        formatThreadTimestamp(activeOwnStatuses[0].createdAt, now, language)
+                      )} · ${formatRemaining24h(activeOwnStatuses[0].expiresAt, now, t)}`
+                    : t.status.emptyMyStatus}
                 </p>
               </div>
             </button>
@@ -723,8 +773,12 @@ export function StatusView({
                   setComposerError(null);
                   setComposerMode('media');
                 }}
-                aria-label="Tambah foto atau video ke status"
-                title="Tambah Foto / Video"
+                aria-label={
+                  isEnglish
+                    ? 'Add photo or video to status'
+                    : 'Tambah foto atau video ke status'
+                }
+                title={isEnglish ? 'Add Photo / Video' : 'Tambah Foto / Video'}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-sky-200 bg-white text-[#0099E5] hover:bg-sky-50"
               >
                 <Camera className="h-4 w-4" aria-hidden="true" />
@@ -735,17 +789,17 @@ export function StatusView({
 
         {/* Bagian 2: Panel Bagikan status */}
         <section
-          aria-label="Bagikan status"
+          aria-label={isEnglish ? 'Share status' : 'Bagikan status'}
           className="rounded-2xl border border-sky-200/80 bg-white p-3.5 shadow-2xs"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#0A2540]">
-                Bagikan status
+                {isEnglish ? 'Share status' : 'Bagikan status'}
               </h2>
               <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#52667A]">
                 <Clock className="h-3.5 w-3.5 shrink-0 text-[#0099E5]" aria-hidden="true" />
-                <span>Status otomatis hilang setelah masa berlaku 24 jam.</span>
+                <span>{t.status.privacyFooter}</span>
               </p>
             </div>
           </div>
@@ -760,7 +814,7 @@ export function StatusView({
               className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-sky-200 bg-[#F4FAFF] px-3 py-2 text-xs font-semibold text-[#0A2540] transition-colors hover:bg-[#E0F2FE]"
             >
               <Type className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
-              <span>Status teks</span>
+              <span>{isEnglish ? 'Text status' : 'Status teks'}</span>
             </button>
             <button
               type="button"
@@ -773,31 +827,31 @@ export function StatusView({
               className="btn-sk-primary flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-white shadow-xs"
             >
               <ImagePlus className="h-4 w-4" aria-hidden="true" />
-              <span>Foto dan video</span>
+              <span>{isEnglish ? 'Photo & video' : 'Foto dan video'}</span>
             </button>
           </div>
         </section>
 
         {/* Bagian 3: Daftar TERBARU pengguna */}
-        <section aria-label="Pembaruan status terbaru pengguna">
+        <section aria-label={t.status.sectionUnseen}>
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
-              TERBARU
+              {t.status.sectionUnseen}
             </h2>
             <span className="text-[11px] text-[#52667A]">
-              {contactStatusFeed.length} pembaruan
+              {isEnglish
+                ? `${contactStatusFeed.length} ${contactStatusFeed.length === 1 ? 'update' : 'updates'}`
+                : `${contactStatusFeed.length} pembaruan`}
             </span>
           </div>
 
           {contactStatusFeed.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-sky-200 px-4 py-8 text-center">
               <p className="text-xs font-semibold text-[#0A2540]">
-                {searchQuery
-                  ? 'Tidak ada status yang cocok'
-                  : 'Belum ada pembaruan status dari kontak'}
+                {searchQuery ? t.common.noResults : t.status.emptyFeed}
               </p>
               <p className="mt-1 text-[11px] text-[#52667A]">
-                Pembaruan teks, foto, atau video dari kontak dalam 24 jam terakhir akan muncul di sini.
+                {t.status.emptyFeedHint}
               </p>
             </div>
           ) : (
@@ -831,8 +885,8 @@ export function StatusView({
                             {feed.authorName}
                           </p>
                           <p className="mt-0.5 truncate text-xs text-[#52667A]">
-                            {formatThreadTimestamp(feed.latestAt, now)} ·{' '}
-                            {formatRemaining24h(latest.expiresAt, now)}
+                            {formatThreadTimestamp(feed.latestAt, now, language)} ·{' '}
+                            {formatRemaining24h(latest.expiresAt, now, t)}
                           </p>
                         </div>
                       </div>
@@ -879,13 +933,13 @@ export function StatusView({
               <div className="flex items-center gap-2">
                 <Type className="h-4.5 w-4.5 text-[#00D2FF]" aria-hidden="true" />
                 <h3 className="font-display text-sm font-bold text-white">
-                  Buat Status Teks (24 Jam)
+                  {t.status.composerTitle}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setComposerMode(null)}
-                aria-label="Tutup"
+                aria-label={t.common.close}
                 className="flex h-8 w-8 items-center justify-center rounded-full text-sky-200 hover:bg-white/10"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -902,14 +956,14 @@ export function StatusView({
                   autoFocus
                   value={textDraft}
                   onChange={(e) => setTextDraft(e.target.value)}
-                  placeholder="Ketik pembaruan status Anda di sini..."
+                  placeholder={t.status.textPlaceholder}
                   className="w-full resize-none bg-transparent text-center text-base font-semibold text-white placeholder:text-white/65 focus:outline-none"
                 />
               </div>
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#52667A]">
-                  Warna latar:
+                  {t.status.bgColorLabel}:
                 </span>
                 <div className="flex items-center gap-2">
                   {TEXT_STATUS_BACKGROUNDS.map((bg) => (
@@ -917,7 +971,7 @@ export function StatusView({
                       key={bg.id}
                       type="button"
                       onClick={() => setTextBgId(bg.id)}
-                      aria-label={bg.label}
+                      aria-label={isEnglish ? bg.labelEn : bg.labelId}
                       className={`h-7 w-7 rounded-full ${bg.className} ${
                         textBgId === bg.id
                           ? 'ring-2 ring-[#0A2540] ring-offset-2'
@@ -933,7 +987,7 @@ export function StatusView({
               )}
 
               <p className="text-[11px] text-[#52667A]">
-                Masa berlaku status: 24 jam sejak dibagikan.
+                {t.status.subtitle}
               </p>
 
               <div className="flex gap-2 pt-1">
@@ -942,14 +996,14 @@ export function StatusView({
                   onClick={() => setComposerMode(null)}
                   className="min-h-[42px] flex-1 rounded-full border border-slate-200 text-xs font-semibold text-[#52667A]"
                 >
-                  Batal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={!textDraft.trim()}
                   className="btn-sk-primary min-h-[42px] flex-1 rounded-full text-xs font-semibold text-white disabled:opacity-50"
                 >
-                  Bagikan Status
+                  {t.status.publishTextBtn}
                 </button>
               </div>
             </form>
@@ -973,13 +1027,13 @@ export function StatusView({
               <div className="flex items-center gap-2">
                 <ImagePlus className="h-4.5 w-4.5 text-[#00D2FF]" aria-hidden="true" />
                 <h3 className="font-display text-sm font-bold text-white">
-                  Status Foto &amp; Video (24 Jam)
+                  {isEnglish ? 'Photo & Video Status (24h)' : 'Status Foto & Video (24 Jam)'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setComposerMode(null)}
-                aria-label="Tutup"
+                aria-label={t.common.close}
                 className="flex h-8 w-8 items-center justify-center rounded-full text-sky-200 hover:bg-white/10"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -1007,7 +1061,7 @@ export function StatusView({
                   ) : (
                     <img
                       src={mediaPreviewUrl}
-                      alt="Pratinjau status"
+                      alt={isEnglish ? 'Status preview' : 'Pratinjau status'}
                       className="max-h-64 w-full object-contain"
                     />
                   )}
@@ -1016,7 +1070,7 @@ export function StatusView({
                     onClick={() => fileInputRef.current?.click()}
                     className="absolute right-3 bottom-3 rounded-full bg-[#0A2540]/85 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-xs hover:bg-[#0A2540]"
                   >
-                    Ganti Media
+                    {isEnglish ? 'Change Media' : 'Ganti Media'}
                   </button>
                 </div>
               ) : (
@@ -1029,25 +1083,31 @@ export function StatusView({
                   <Camera className="h-8 w-8 text-[#0099E5]" aria-hidden="true" />
                   <p className="text-xs font-bold text-[#0A2540]">
                     {isPreparingMedia
-                      ? 'Memproses media...'
-                      : 'Pilih Foto atau Video Singkat'}
+                      ? isEnglish
+                        ? 'Processing media...'
+                        : 'Memproses media...'
+                      : isEnglish
+                        ? 'Select Short Photo or Video'
+                        : 'Pilih Foto atau Video Singkat'}
                   </p>
                   <p className="text-[11px] text-[#52667A]">
-                    Mendukung JPG, PNG, WebP, atau MP4 (maks. 2,5 MB) · Berlaku 24 jam
+                    {isEnglish
+                      ? 'Supports JPG, PNG, WebP, or MP4 (max 2.5 MB) · Active for 24h'
+                      : 'Mendukung JPG, PNG, WebP, atau MP4 (maks. 2,5 MB) · Berlaku 24 jam'}
                   </p>
                 </button>
               )}
 
               <div>
                 <label className="block text-xs font-semibold text-[#0A2540]">
-                  Keterangan (Opsional)
+                  {isEnglish ? 'Caption (Optional)' : 'Keterangan (Opsional)'}
                 </label>
                 <input
                   type="text"
                   maxLength={180}
                   value={mediaCaption}
                   onChange={(e) => setMediaCaption(e.target.value)}
-                  placeholder="Tambahkan keterangan foto atau video..."
+                  placeholder={t.status.captionPlaceholder}
                   className="mt-1 min-h-[40px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 text-sm text-[#0A2540] focus:border-[#00B4F0] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1062,14 +1122,14 @@ export function StatusView({
                   onClick={() => setComposerMode(null)}
                   className="min-h-[42px] flex-1 rounded-full border border-slate-200 text-xs font-semibold text-[#52667A]"
                 >
-                  Batal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={!mediaPreviewUrl || isPreparingMedia}
                   className="btn-sk-primary min-h-[42px] flex-1 rounded-full text-xs font-semibold text-white disabled:opacity-50"
                 >
-                  Bagikan Status
+                  {t.status.publishTextBtn}
                 </button>
               </div>
             </form>
@@ -1117,12 +1177,14 @@ export function StatusView({
                   <p className="text-[11px] text-sky-200/80">
                     {formatThreadTimestamp(
                       viewerFeed.items[viewerIndex].createdAt,
-                      now
+                      now,
+                      language
                     )}{' '}
                     ·{' '}
                     {formatRemaining24h(
                       viewerFeed.items[viewerIndex].expiresAt,
-                      now
+                      now,
+                      t
                     )}
                   </p>
                 </div>
@@ -1132,7 +1194,15 @@ export function StatusView({
                 <button
                   type="button"
                   onClick={() => setViewerPaused((p) => !p)}
-                  aria-label={viewerPaused ? 'Lanjutkan' : 'Jeda'}
+                  aria-label={
+                    viewerPaused
+                      ? isEnglish
+                        ? 'Resume'
+                        : 'Lanjutkan'
+                      : isEnglish
+                        ? 'Pause'
+                        : 'Jeda'
+                  }
                   className="flex h-8 w-8 items-center justify-center rounded-full text-sky-100 hover:bg-white/10"
                 >
                   {viewerPaused ? (
@@ -1147,7 +1217,7 @@ export function StatusView({
                     onClick={() =>
                       handleDeleteOwnStatus(viewerFeed.items[viewerIndex].id)
                     }
-                    aria-label="Hapus status ini"
+                    aria-label={t.status.deleteStatusAria}
                     className="flex h-8 w-8 items-center justify-center rounded-full text-rose-300 hover:bg-rose-500/20"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -1156,7 +1226,7 @@ export function StatusView({
                 <button
                   type="button"
                   onClick={() => setViewerFeed(null)}
-                  aria-label="Tutup status"
+                  aria-label={t.common.close}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-sky-100 hover:bg-white/10"
                 >
                   <X className="h-4.5 w-4.5" aria-hidden="true" />
@@ -1193,7 +1263,10 @@ export function StatusView({
                 <div className="flex w-full flex-col items-center gap-3">
                   <img
                     src={viewerFeed.items[viewerIndex].mediaDataUrl}
-                    alt={viewerFeed.items[viewerIndex].caption || 'Status foto'}
+                    alt={
+                      viewerFeed.items[viewerIndex].caption ||
+                      (isEnglish ? 'Photo status' : 'Status foto')
+                    }
                     className="max-h-[60dvh] w-full rounded-2xl object-contain"
                   />
                   {viewerFeed.items[viewerIndex].caption && (
@@ -1211,7 +1284,7 @@ export function StatusView({
                     type="button"
                     disabled={viewerIndex === 0}
                     onClick={() => setViewerIndex((i) => Math.max(0, i - 1))}
-                    aria-label="Status sebelumnya"
+                    aria-label={t.status.prevStatusAria}
                     className="absolute top-1/2 left-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white disabled:opacity-20"
                   >
                     <ChevronLeft className="h-5 w-5" aria-hidden="true" />
@@ -1224,7 +1297,7 @@ export function StatusView({
                         Math.min(viewerFeed.items.length - 1, i + 1)
                       )
                     }
-                    aria-label="Status berikutnya"
+                    aria-label={t.status.nextStatusAria}
                     className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white disabled:opacity-20"
                   >
                     <ChevronRight className="h-5 w-5" aria-hidden="true" />
@@ -1238,7 +1311,7 @@ export function StatusView({
               <div className="border-t border-white/10 bg-[#0A2540] p-3">
                 {replySentNotice && (
                   <p className="mb-2 text-center text-xs font-semibold text-emerald-300">
-                    Balasan status terkirim ke obrolan!
+                    {t.status.replySentNotice}
                   </p>
                 )}
                 <form
@@ -1249,13 +1322,13 @@ export function StatusView({
                     type="text"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    placeholder={`Balas status ${viewerFeed.authorName}...`}
+                    placeholder={t.status.replyPlaceholder(viewerFeed.authorName)}
                     className="min-h-[40px] flex-1 rounded-full border border-white/15 bg-white/10 px-4 text-xs text-white placeholder:text-sky-200/70 focus:border-[#00D2FF] focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!replyText.trim()}
-                    aria-label="Kirim balasan status"
+                    aria-label={t.status.sendReplyAria}
                     className="btn-sk-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-50"
                   >
                     <SendHorizontal className="h-4 w-4" aria-hidden="true" />

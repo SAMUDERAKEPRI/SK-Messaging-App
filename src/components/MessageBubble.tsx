@@ -19,6 +19,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { getCachedLinkPreview, resolveLinkPreview } from '../services/linkPreviewService';
 import {
   QUICK_REACTION_EMOJIS,
@@ -60,35 +61,39 @@ interface MessageBubbleProps {
 }
 
 function StatusTicks({ status }: { status: MessageStatus }) {
+  const { isEnglish, t } = useLanguage();
   switch (status) {
     case 'queued':
       return (
-        <span className="inline-flex items-center gap-0.5 text-amber-100" title="Menunggu koneksi">
+        <span
+          className="inline-flex items-center gap-0.5 text-amber-100"
+          title={t.bubble.statusQueued}
+        >
           <Clock className="h-3 w-3" aria-hidden="true" />
-          <span className="text-[10px]">Antre</span>
+          <span className="text-[10px]">{isEnglish ? 'Queued' : 'Antre'}</span>
         </span>
       );
     case 'sending':
       return (
-        <span className="inline-flex items-center" title="Sedang mengirim">
+        <span className="inline-flex items-center" title={t.bubble.statusSending}>
           <Loader2 className="h-3 w-3 animate-spin text-white" aria-hidden="true" />
         </span>
       );
     case 'sent':
       return (
-        <span className="inline-flex items-center text-sky-100" title="Terkirim">
+        <span className="inline-flex items-center text-sky-100" title={t.bubble.statusSent}>
           <Check className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       );
     case 'delivered':
       return (
-        <span className="inline-flex items-center text-sky-100" title="Diterima">
+        <span className="inline-flex items-center text-sky-100" title={t.bubble.statusDelivered}>
           <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       );
     case 'read':
       return (
-        <span className="inline-flex items-center text-white" title="Dibaca">
+        <span className="inline-flex items-center text-white" title={t.bubble.statusRead}>
           <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       );
@@ -115,6 +120,7 @@ export function MessageBubble({
   onImageLoaded,
   now,
 }: MessageBubbleProps) {
+  const { language, isEnglish, t } = useLanguage();
   const imageSrc = message.attachment?.downloadUrl || message.attachment?.dataUrl || '';
   const [imageBroken, setImageBroken] = useState(false);
   const [imageReloadKey, setImageReloadKey] = useState(0);
@@ -214,13 +220,13 @@ export function MessageBubble({
 
   const replyPreviewText = replyToMessage
     ? replyToMessage.attachment?.kind === 'image' && !replyToMessage.text.trim()
-      ? 'Foto lampiran'
+      ? t.composer.imageAttachmentLabel
       : replyToMessage.attachment?.kind === 'image'
-        ? `Foto · ${replyToMessage.text}`
+        ? `${t.chatRoom.replyFallbackPhoto} · ${replyToMessage.text}`
         : replyToMessage.attachment?.kind === 'file' && !replyToMessage.text.trim()
-          ? `Berkas · ${replyToMessage.attachment.fileName}`
+          ? `${t.chatRoom.replyFallbackFile} · ${replyToMessage.attachment.fileName}`
           : replyToMessage.attachment?.kind === 'file'
-            ? `Berkas (${replyToMessage.attachment.fileName}) · ${replyToMessage.text}`
+            ? `${t.chatRoom.replyFallbackFile} (${replyToMessage.attachment.fileName}) · ${replyToMessage.text}`
             : replyToMessage.text
     : '';
 
@@ -269,7 +275,7 @@ export function MessageBubble({
                   onToggleReaction(message.id, emoji);
                   onCloseMenu();
                 }}
-                aria-label={`Beri reaksi ${emoji}`}
+                aria-label={isEnglish ? `React with ${emoji}` : `Beri reaksi ${emoji}`}
                 aria-pressed={reacted}
                 className={`flex h-7 w-7 items-center justify-center rounded-full text-sm transition-transform hover:scale-115 ${
                   reacted ? 'bg-[#E0F2FE] ring-1 ring-[#00B4F0]/50' : 'hover:bg-sky-50'
@@ -291,12 +297,12 @@ export function MessageBubble({
               onReply(message);
               onCloseMenu();
             }}
-            aria-label={`Balas pesan dari ${message.senderName}`}
-            title="Balas kutipan"
+            aria-label={t.bubble.replyToSender(message.senderName)}
+            title={t.bubble.replyTitle}
             className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
           >
             <CornerUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Balas</span>
+            <span className="hidden sm:inline">{isEnglish ? 'Reply' : 'Balas'}</span>
           </button>
 
           {canDownloadAttachment && onSaveAttachment && message.attachment && (
@@ -307,12 +313,12 @@ export function MessageBubble({
                 void handleTriggerSaveAttachment();
                 onCloseMenu();
               }}
-              aria-label={`Simpan media ${message.attachment.fileName}`}
-              title="Simpan ke perangkat"
+              aria-label={t.bubble.saveFileAria(message.attachment.fileName)}
+              title={t.bubble.saveToDevice}
               className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Simpan</span>
+              <span className="hidden sm:inline">{t.common.save}</span>
             </button>
           )}
 
@@ -324,12 +330,12 @@ export function MessageBubble({
                 onCopy(message);
                 onCloseMenu();
               }}
-              aria-label="Salin teks pesan"
-              title="Salin teks"
+              aria-label={isEnglish ? 'Copy message text' : 'Salin teks pesan'}
+              title={t.common.copy}
               className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
             >
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Salin</span>
+              <span className="hidden sm:inline">{t.common.copy}</span>
             </button>
           )}
 
@@ -340,12 +346,12 @@ export function MessageBubble({
               onShare(message);
               onCloseMenu();
             }}
-            aria-label="Bagikan pesan"
-            title="Bagikan pesan"
+            aria-label={t.bubble.forwardAria}
+            title={t.bubble.forwardTitle}
             className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 hover:text-[#0099E5]"
           >
             <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Bagikan</span>
+            <span className="hidden sm:inline">{isEnglish ? 'Share' : 'Bagikan'}</span>
           </button>
 
           <button
@@ -355,12 +361,12 @@ export function MessageBubble({
               onDelete(message);
               onCloseMenu();
             }}
-            aria-label="Hapus pesan ini"
-            title="Hapus pesan"
+            aria-label={t.bubble.deleteAria}
+            title={t.bubble.deleteTitle}
             className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-50"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Hapus</span>
+            <span className="hidden sm:inline">{t.common.delete}</span>
           </button>
         </div>
       </div>
@@ -420,7 +426,7 @@ export function MessageBubble({
                         onPreviewAttachment?.(message.attachment);
                       }
                     }}
-                    aria-label={`Lihat pratinjau penuh ${message.attachment.fileName}`}
+                    aria-label={t.bubble.viewPhotoAria(message.attachment.fileName)}
                     className="block max-w-full overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00B4F0]"
                   >
                     <img
@@ -445,14 +451,16 @@ export function MessageBubble({
                       }}
                       aria-label={
                         saveState === 'saving'
-                          ? 'Sedang menyimpan foto...'
+                          ? t.bubble.savingLabel
                           : saveState === 'saved'
-                            ? 'Foto berhasil disimpan'
+                            ? isEnglish
+                              ? 'Photo saved'
+                              : 'Foto berhasil disimpan'
                             : saveState === 'error'
-                              ? 'Gagal menyimpan foto'
-                              : `Simpan foto ${message.attachment.fileName}`
+                              ? t.bubble.saveFailed
+                              : t.bubble.saveFileAria(message.attachment.fileName)
                       }
-                      title="Simpan ke perangkat"
+                      title={t.bubble.saveToDevice}
                       className={`absolute right-2 bottom-2 inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white shadow-md backdrop-blur-xs transition-colors ${
                         saveState === 'saved'
                           ? 'bg-emerald-600/95'
@@ -470,16 +478,22 @@ export function MessageBubble({
                       ) : (
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
-                      {saveState === 'saving' && <span>Menyimpan...</span>}
-                      {saveState === 'saved' && <span>Tersimpan</span>}
-                      {saveState === 'error' && <span>Gagal</span>}
+                      {saveState === 'saving' && <span>{t.bubble.savingLabel}</span>}
+                      {saveState === 'saved' && (
+                        <span>{isEnglish ? 'Saved' : 'Tersimpan'}</span>
+                      )}
+                      {saveState === 'error' && (
+                        <span>{isEnglish ? 'Failed' : 'Gagal'}</span>
+                      )}
                     </button>
                   )}
                 </div>
               ) : (
                 <div className="flex h-36 w-56 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-3 text-center text-xs text-slate-500">
                   <ImageOff className="h-5 w-5 text-slate-400" aria-hidden="true" />
-                  <span className="mt-1.5 font-medium">Gambar tidak dapat dimuat</span>
+                  <span className="mt-1.5 font-medium">
+                    {isEnglish ? 'Image could not be loaded' : 'Gambar tidak dapat dimuat'}
+                  </span>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -489,7 +503,7 @@ export function MessageBubble({
                     }}
                     className="mt-2 rounded-full bg-[#0099E5] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#0082C8]"
                   >
-                    Muat ulang
+                    {isEnglish ? 'Reload' : 'Muat ulang'}
                   </button>
                 </div>
               )}
@@ -541,8 +555,8 @@ export function MessageBubble({
                       e.stopPropagation();
                       void handleTriggerSaveAttachment();
                     }}
-                    aria-label={`Unduh berkas ${fileAttachment.fileName}`}
-                    title="Unduh & simpan berkas"
+                    aria-label={t.bubble.saveFileAria(fileAttachment.fileName)}
+                    title={t.bubble.saveFileBtn}
                     className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
                       saveState === 'saved'
                         ? 'bg-emerald-600 text-white'
@@ -566,12 +580,16 @@ export function MessageBubble({
                       {saveState === 'saving'
                         ? saveProgress !== null && saveProgress > 0
                           ? `${saveProgress}%`
-                          : 'Unduh...'
+                          : t.bubble.savingLabel
                         : saveState === 'saved'
-                          ? 'Tersimpan'
+                          ? isEnglish
+                            ? 'Saved'
+                            : 'Tersimpan'
                           : saveState === 'error'
-                            ? 'Gagal'
-                            : 'Unduh'}
+                            ? isEnglish
+                              ? 'Failed'
+                              : 'Gagal'
+                            : t.bubble.downloadLabel}
                     </span>
                   </button>
                 )}
@@ -581,7 +599,9 @@ export function MessageBubble({
                 message.status === 'sending' && (
                   <div className="mt-2">
                     <div className="mb-1 flex items-center justify-between text-[10px] font-medium tabular-nums">
-                      <span>Mengunggah berkas...</span>
+                      <span>
+                        {isEnglish ? 'Uploading file...' : 'Mengunggah berkas...'}
+                      </span>
                       <span>{message.uploadProgress}%</span>
                     </div>
                     <div
@@ -669,7 +689,8 @@ export function MessageBubble({
               }`}
             >
               <span className="min-w-0 flex-1 truncate">
-                {message.uploadError || 'Tertunda. Siap dikirim ulang.'}
+                {message.uploadError ||
+                  (isEnglish ? 'Queued. Ready to resend.' : 'Tertunda. Siap dikirim ulang.')}
               </span>
               <button
                 type="button"
@@ -680,7 +701,7 @@ export function MessageBubble({
                 className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#0A2540] shadow-2xs hover:bg-sky-50"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>Kirim Ulang</span>
+                <span>{t.bubble.resend}</span>
               </button>
             </div>
           )}
@@ -718,12 +739,12 @@ export function MessageBubble({
             )}
 
             <span
-              title={formatFullDateTime(message.timestamp)}
+              title={formatFullDateTime(message.timestamp, language)}
               className={`ml-auto inline-flex shrink-0 items-center gap-1 pt-0.5 text-[11px] leading-none tabular-nums ${
                 isOwn ? 'text-sky-100' : 'text-[#52667A]'
               }`}
             >
-              <span>{formatChatTimestamp(message.timestamp, now)}</span>
+              <span>{formatChatTimestamp(message.timestamp, now, language)}</span>
               {isOwn && <StatusTicks status={message.status} />}
             </span>
           </div>
@@ -735,9 +756,9 @@ export function MessageBubble({
             e.stopPropagation();
             onToggleMenu(message.id);
           }}
-          aria-label="Reaksi dan aksi pesan"
+          aria-label={t.bubble.reactAria}
           aria-expanded={isMenuOpen}
-          title="Reaksi & Aksi Pesan"
+          title={t.bubble.reactAria}
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 transition-opacity hover:bg-white/80 hover:text-[#0099E5] focus:opacity-100 ${
             isMenuOpen
               ? 'bg-white text-[#0099E5] opacity-100 shadow-xs'
@@ -761,7 +782,11 @@ export function MessageBubble({
                 key={emoji}
                 type="button"
                 onClick={() => onToggleReaction(message.id, emoji)}
-                aria-label={`Reaksi ${emoji} oleh ${users.length} orang`}
+                aria-label={
+                  isEnglish
+                    ? `${emoji} reaction by ${users.length}`
+                    : `Reaksi ${emoji} oleh ${users.length} orang`
+                }
                 aria-pressed={reactedByMe}
                 className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-semibold shadow-2xs transition-colors tabular-nums ${
                   reactedByMe

@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNowTick } from '../hooks/useNowTick';
+import { useLanguage } from '../i18n/LanguageContext';
+import type { UiLanguage } from '../i18n/translations';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
 import { auth } from '../lib/firebase';
 import {
@@ -92,17 +94,24 @@ function normalizePhoneDigits(raw?: string): string {
   return raw.replace(/[^0-9+]/g, '');
 }
 
-function formatDurationBadge(seconds?: number): string | null {
+function formatDurationBadge(
+  seconds: number | undefined,
+  lang: UiLanguage
+): string | null {
   if (!seconds || seconds <= 0) return null;
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
+  if (lang === 'en') {
+    if (mins === 0) return `${secs} sec`;
+    return `${mins} min ${secs} sec`;
+  }
   if (mins === 0) return `${secs} dtk`;
   return `${mins} mnt ${secs} dtk`;
 }
 
-function formatScheduleDateTime(timestamp: number): string {
+function formatScheduleDateTime(timestamp: number, lang: UiLanguage): string {
   try {
-    return new Date(timestamp).toLocaleString('id-ID', {
+    return new Date(timestamp).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID', {
       weekday: 'short',
       day: 'numeric',
       month: 'short',
@@ -125,6 +134,7 @@ export function CallsView({
   onClearLocalCallHistory,
   onOpenNewContact,
 }: CallsViewProps) {
+  const { language, isEnglish, t } = useLanguage();
   const now = useNowTick();
   const [subTab, setSubTab] = useState<CallsSubTab>('phone');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -241,7 +251,7 @@ export function CallsView({
             savedContact.nickname?.trim() ||
             savedContact.originalName ||
             savedContact.phoneNumber ||
-            'Kontak SMessaging',
+            t.common.smessagingContact,
           peerAvatarColor: thread?.avatarColor || pickAvatarColor(contactUid),
           phoneNumber: savedContact.phoneNumber,
           isOnline: Boolean(thread?.isOnline),
@@ -266,9 +276,9 @@ export function CallsView({
     }
 
     return Array.from(map.values()).sort((a, b) =>
-      a.peerName.localeCompare(b.peerName, 'id-ID')
+      a.peerName.localeCompare(b.peerName, isEnglish ? 'en-US' : 'id-ID')
     );
-  }, [connectionMode, directoryUsers, threads, contacts, profile.id]);
+  }, [connectionMode, directoryUsers, threads, contacts, profile.id, isEnglish, t.common.smessagingContact]);
 
   const peerMap = useMemo(() => {
     const m = new Map<string, CallPeerTarget>();
@@ -375,7 +385,11 @@ export function CallsView({
 
     const newItem: ScheduledCallEntry = {
       id: `sched_${Date.now()}`,
-      title: scheduleTitle.trim() || `Panggilan dengan ${peer.peerName}`,
+      title:
+        scheduleTitle.trim() ||
+        (isEnglish
+          ? `Call with ${peer.peerName}`
+          : `Panggilan dengan ${peer.peerName}`),
       peerId: peer.peerId,
       peerName: peer.peerName,
       peerAvatarColor: peer.peerAvatarColor,
@@ -422,7 +436,9 @@ export function CallsView({
       return;
     }
     setKeypadNotice(
-      'Nomor belum terdaftar pada kontak aktif SMessaging. Pilih kontak dari daftar untuk memulai panggilan.'
+      isEnglish
+        ? 'Number not found in active SMessaging contacts. Pick a contact from your list to start a call.'
+        : 'Nomor belum terdaftar pada kontak aktif SMessaging. Pilih kontak dari daftar untuk memulai panggilan.'
     );
   };
 
@@ -431,10 +447,10 @@ export function CallsView({
     label: string;
     icon: typeof Phone;
   }> = [
-    { key: 'phone', label: 'Telepon', icon: Phone },
-    { key: 'schedule', label: 'Jadwal', icon: Calendar },
-    { key: 'keypad', label: 'Keypad', icon: Grid3X3 },
-    { key: 'favorites', label: 'Favorit', icon: Heart },
+    { key: 'phone', label: t.calls.tabPhone, icon: Phone },
+    { key: 'schedule', label: t.calls.tabSchedule, icon: Calendar },
+    { key: 'keypad', label: t.calls.tabKeypad, icon: Grid3X3 },
+    { key: 'favorites', label: t.calls.tabFavorites, icon: Heart },
   ];
 
   return (
@@ -443,10 +459,12 @@ export function CallsView({
       <div className="flex items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2.5">
         <div>
           <h1 className="font-display text-lg font-extrabold text-[#0A2540]">
-            Panggilan
+            {t.calls.title}
           </h1>
           <p className="text-[11px] text-[#52667A]">
-            Panggilan suara &amp; video HD SMessaging
+            {isEnglish
+              ? 'SMessaging HD voice & video calls'
+              : 'Panggilan suara & video HD SMessaging'}
           </p>
         </div>
 
@@ -457,8 +475,16 @@ export function CallsView({
               setSearchOpen((prev) => !prev);
               if (searchOpen) setSearchQuery('');
             }}
-            aria-label={searchOpen ? 'Tutup pencarian panggilan' : 'Cari panggilan'}
-            title="Cari Panggilan"
+            aria-label={
+              searchOpen
+                ? isEnglish
+                  ? 'Close call search'
+                  : 'Tutup pencarian panggilan'
+                : isEnglish
+                  ? 'Search calls'
+                  : 'Cari panggilan'
+            }
+            title={t.calls.searchLabel}
             className={`flex h-9.5 w-9.5 items-center justify-center rounded-full transition-colors ${
               searchOpen
                 ? 'bg-[#E0F2FE] text-[#0099E5]'
@@ -471,8 +497,8 @@ export function CallsView({
           <button
             type="button"
             onClick={() => setNewCallPickerOpen(true)}
-            aria-label="Mulai panggilan baru"
-            title="Panggilan Baru"
+            aria-label={isEnglish ? 'Start new call' : 'Mulai panggilan baru'}
+            title={t.calls.newCallButton}
             className="flex h-9.5 w-9.5 items-center justify-center rounded-full text-[#0A2540] transition-colors hover:bg-sky-50"
           >
             <PhoneCall className="h-4.5 w-4.5 text-[#0099E5]" aria-hidden="true" />
@@ -493,14 +519,19 @@ export function CallsView({
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari riwayat atau kontak panggilan..."
+              aria-label={t.calls.searchLabel}
+              placeholder={
+                isEnglish
+                  ? 'Search call history or contacts...'
+                  : 'Cari riwayat atau kontak panggilan...'
+              }
               className="min-h-[40px] w-full rounded-full bg-[#F4FAFF] pr-9 pl-10 text-sm text-[#0A2540] ring-1 ring-sky-200/70 placeholder:text-[#52667A]/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/35"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Hapus pencarian"
+                aria-label={t.chats.clearSearch}
                 className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-sky-100"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -511,7 +542,7 @@ export function CallsView({
 
         <div
           role="tablist"
-          aria-label="Sub-tab Panggilan"
+          aria-label={t.calls.subTabListLabel}
           className="grid grid-cols-4 gap-1 rounded-2xl bg-[#F4FAFF] p-1"
         >
           {subTabs.map((tab) => {
@@ -551,7 +582,7 @@ export function CallsView({
             <div className="flex items-center justify-between px-4 pt-3 pb-1.5">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
-                  Terbaru
+                  {isEnglish ? 'Recent' : 'Terbaru'}
                 </span>
                 <button
                   type="button"
@@ -562,7 +593,7 @@ export function CallsView({
                       : 'border-slate-200 bg-white text-[#52667A] hover:bg-slate-50'
                   }`}
                 >
-                  {missedOnly ? 'Tak Terjawab' : 'Semua'}
+                  {missedOnly ? t.calls.statusMissed : t.chats.filterAll}
                 </button>
               </div>
 
@@ -572,7 +603,7 @@ export function CallsView({
                   onClick={onClearLocalCallHistory}
                   className="text-[11px] font-semibold text-[#0099E5] hover:underline"
                 >
-                  Bersihkan Lokal
+                  {isEnglish ? 'Clear Local' : 'Bersihkan Lokal'}
                 </button>
               )}
             </div>
@@ -584,13 +615,19 @@ export function CallsView({
                 </div>
                 <p className="mt-3 text-sm font-semibold text-[#0A2540]">
                   {searchQuery
-                    ? 'Riwayat panggilan tidak ditemukan'
+                    ? isEnglish
+                      ? 'No matching calls found'
+                      : 'Riwayat panggilan tidak ditemukan'
                     : missedOnly
-                      ? 'Tidak ada panggilan tak terjawab'
-                      : 'Belum ada riwayat panggilan'}
+                      ? isEnglish
+                        ? 'No missed calls'
+                        : 'Tidak ada panggilan tak terjawab'
+                      : t.calls.emptyHistory}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-[#52667A]">
-                  Tekan tombol panggilan baru di pojok kanan bawah atau pilih ikon suara/video dari daftar kontak Anda.
+                  {isEnglish
+                    ? 'Tap the new call button at the bottom right or select a voice/video icon from your contacts.'
+                    : 'Tekan tombol panggilan baru di pojok kanan bawah atau pilih ikon suara/video dari daftar kontak Anda.'}
                 </p>
                 <button
                   type="button"
@@ -598,7 +635,7 @@ export function CallsView({
                   className="btn-sk-primary mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white"
                 >
                   <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Mulai Panggilan Baru</span>
+                  <span>{isEnglish ? 'Start New Call' : 'Mulai Panggilan Baru'}</span>
                 </button>
               </div>
             ) : (
@@ -611,7 +648,7 @@ export function CallsView({
                     resolvedPeer?.peerName ||
                     contacts[entry.peerId]?.nickname?.trim() ||
                     entry.peerName;
-                  const durationLabel = formatDurationBadge(entry.durationSeconds);
+                  const durationLabel = formatDurationBadge(entry.durationSeconds, language);
 
                   const callTarget: CallPeerTarget = resolvedPeer ?? {
                     peerId: entry.peerId,
@@ -661,19 +698,19 @@ export function CallsView({
                             )}
                             <span className="truncate">
                               {entry.status === 'missed'
-                                ? 'Tak terjawab'
+                                ? t.calls.statusMissed
                                 : entry.status === 'rejected'
-                                  ? 'Ditolak'
+                                  ? t.calls.statusRejected
                                   : entry.direction === 'outgoing'
-                                    ? 'Keluar'
-                                    : 'Masuk'}
+                                    ? t.calls.statusOutgoing
+                                    : t.calls.statusIncoming}
                               {' · '}
-                              {entry.callType === 'video' ? 'Video' : 'Suara'}
+                              {entry.callType === 'video' ? t.calls.typeVideo : t.calls.typeAudio}
                               {durationLabel ? ` (${durationLabel})` : ''}
                             </span>
                             <span aria-hidden="true">·</span>
                             <span className="shrink-0 tabular-nums">
-                              {formatThreadTimestamp(entry.startedAt, now)}
+                              {formatThreadTimestamp(entry.startedAt, now, language)}
                             </span>
                           </div>
                         </div>
@@ -684,8 +721,8 @@ export function CallsView({
                         <button
                           type="button"
                           onClick={() => onStartCallWithPeer(callTarget, 'audio')}
-                          aria-label={`Panggilan suara ke ${displayName}`}
-                          title="Panggilan Suara"
+                          aria-label={t.calls.voiceCallToAria(displayName)}
+                          title={t.common.voiceCall}
                           className="flex h-9.5 w-9.5 items-center justify-center rounded-full text-[#0099E5] transition-colors hover:bg-sky-50"
                         >
                           <Phone className="h-4.5 w-4.5" aria-hidden="true" />
@@ -693,8 +730,8 @@ export function CallsView({
                         <button
                           type="button"
                           onClick={() => onStartCallWithPeer(callTarget, 'video')}
-                          aria-label={`Panggilan video ke ${displayName}`}
-                          title="Panggilan Video"
+                          aria-label={t.calls.videoCallToAria(displayName)}
+                          title={t.common.videoCall}
                           className="flex h-9.5 w-9.5 items-center justify-center rounded-full text-[#0099E5] transition-colors hover:bg-sky-50"
                         >
                           <Video className="h-4.5 w-4.5" aria-hidden="true" />
@@ -714,10 +751,10 @@ export function CallsView({
             <div className="flex items-center justify-between gap-2 rounded-2xl border border-sky-100 bg-[#F4FAFF] p-3.5">
               <div>
                 <p className="text-xs font-bold text-[#0A2540]">
-                  Jadwal Panggilan
+                  {t.calls.scheduleBannerTitle}
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#52667A]">
-                  Atur pengingat panggilan suara atau video bersama tim dan kontak
+                  {t.calls.scheduleBannerBody}
                 </p>
               </div>
               <button
@@ -727,7 +764,7 @@ export function CallsView({
                 className="btn-sk-primary inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
               >
                 <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Buat Jadwal</span>
+                <span>{t.calls.addScheduleButton}</span>
               </button>
             </div>
 
@@ -735,10 +772,12 @@ export function CallsView({
               <div className="rounded-2xl border border-dashed border-sky-200 px-5 py-10 text-center">
                 <Calendar className="mx-auto h-8 w-8 text-[#0099E5]" aria-hidden="true" />
                 <p className="mt-2.5 text-sm font-semibold text-[#0A2540]">
-                  Belum ada jadwal panggilan
+                  {t.calls.emptySchedule}
                 </p>
                 <p className="mt-1 text-xs text-[#52667A]">
-                  Buat jadwal rapat suara atau video untuk memulai panggilan tepat waktu dengan sekali ketuk.
+                  {isEnglish
+                    ? 'Schedule a voice or video call so you can connect right on time with one tap.'
+                    : 'Buat jadwal rapat suara atau video untuk memulai panggilan tepat waktu dengan sekali ketuk.'}
                 </p>
               </div>
             ) : (
@@ -768,11 +807,11 @@ export function CallsView({
                               {item.title}
                             </p>
                             <p className="truncate text-xs text-[#52667A]">
-                              Dengan {item.peerName} ·{' '}
-                              {item.callType === 'video' ? 'Video' : 'Suara'}
+                              {isEnglish ? 'With' : 'Dengan'} {item.peerName} ·{' '}
+                              {item.callType === 'video' ? t.calls.typeVideo : t.calls.typeAudio}
                             </p>
                             <p className="mt-0.5 text-[11px] font-semibold text-[#0099E5] tabular-nums">
-                              {formatScheduleDateTime(item.scheduledFor)}
+                              {formatScheduleDateTime(item.scheduledFor, language)}
                             </p>
                           </div>
                         </div>
@@ -780,7 +819,7 @@ export function CallsView({
                         <button
                           type="button"
                           onClick={() => handleDeleteSchedule(item.id)}
-                          aria-label={`Hapus jadwal ${item.title}`}
+                          aria-label={t.calls.deleteScheduleAria(item.title)}
                           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -798,7 +837,7 @@ export function CallsView({
                           ) : (
                             <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
-                          <span>Mulai Panggilan Sekarang</span>
+                          <span>{t.calls.startCallNow}</span>
                         </button>
                       </div>
                     </div>
@@ -814,7 +853,7 @@ export function CallsView({
           <div className="flex flex-col items-center px-5 pt-4 pb-6">
             <div className="mb-3 flex min-h-[54px] w-full items-center justify-between rounded-2xl border border-sky-100 bg-[#F4FAFF] px-4 py-2">
               <span className="min-w-0 flex-1 truncate text-center font-mono text-xl font-bold tracking-wider text-[#0A2540] tabular-nums">
-                {dialInput || 'Ketik nomor telepon...'}
+                {dialInput || t.calls.keypadPlaceholder}
               </span>
               {dialInput && (
                 <button
@@ -823,7 +862,7 @@ export function CallsView({
                     setKeypadNotice(null);
                     setDialInput((prev) => prev.slice(0, -1));
                   }}
-                  aria-label="Hapus digit"
+                  aria-label={t.calls.keypadDeleteAria}
                   className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#52667A] hover:bg-sky-100 hover:text-[#0A2540]"
                 >
                   <Delete className="h-4.5 w-4.5" aria-hidden="true" />
@@ -858,7 +897,7 @@ export function CallsView({
                       <button
                         type="button"
                         onClick={() => onStartCallWithPeer(peer, 'audio')}
-                        aria-label={`Panggil suara ${peer.peerName}`}
+                        aria-label={t.calls.voiceCallToAria(peer.peerName)}
                         className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E0F2FE] text-[#0099E5]"
                       >
                         <Phone className="h-3.5 w-3.5" aria-hidden="true" />
@@ -866,7 +905,7 @@ export function CallsView({
                       <button
                         type="button"
                         onClick={() => onStartCallWithPeer(peer, 'video')}
-                        aria-label={`Panggil video ${peer.peerName}`}
+                        aria-label={t.calls.videoCallToAria(peer.peerName)}
                         className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E0F2FE] text-[#0099E5]"
                       >
                         <Video className="h-3.5 w-3.5" aria-hidden="true" />
@@ -910,7 +949,7 @@ export function CallsView({
                 className="btn-sk-primary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold text-white shadow-sm"
               >
                 <Phone className="h-4 w-4" aria-hidden="true" />
-                <span>Panggil Suara</span>
+                <span>{t.calls.keypadVoiceBtn}</span>
               </button>
               <button
                 type="button"
@@ -918,7 +957,7 @@ export function CallsView({
                 className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[#0A2540] px-4 text-xs font-semibold text-white shadow-sm hover:bg-[#11365C]"
               >
                 <Video className="h-4 w-4 text-[#00D2FF]" aria-hidden="true" />
-                <span>Panggilan Video</span>
+                <span>{t.calls.keypadVideoBtn}</span>
               </button>
             </div>
           </div>
@@ -929,7 +968,7 @@ export function CallsView({
           <div className="space-y-3 p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
-                Kontak Panggilan Favorit ({favoritePeers.length})
+                {t.calls.favoritesHeader(favoritePeers.length)}
               </span>
               <button
                 type="button"
@@ -937,7 +976,7 @@ export function CallsView({
                 className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[#BAE6FD] bg-[#E0F2FE]/80 px-3 text-xs font-semibold text-[#0A2540] hover:bg-[#E0F2FE]"
               >
                 <Plus className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
-                <span>Tambah Favorit</span>
+                <span>{t.calls.manageFavoritesBtn}</span>
               </button>
             </div>
 
@@ -945,10 +984,10 @@ export function CallsView({
               <div className="rounded-2xl border border-dashed border-sky-200 px-5 py-10 text-center">
                 <Star className="mx-auto h-8 w-8 text-[#0099E5]" aria-hidden="true" />
                 <p className="mt-2.5 text-sm font-semibold text-[#0A2540]">
-                  Belum ada kontak favorit
+                  {t.calls.emptyFavorites}
                 </p>
                 <p className="mt-1 text-xs text-[#52667A]">
-                  Tambahkan kontak yang sering Anda hubungi untuk panggilan suara atau video lebih cepat.
+                  {t.calls.emptyFavoritesHint}
                 </p>
               </div>
             ) : (
@@ -972,7 +1011,7 @@ export function CallsView({
                           {peer.peerName}
                         </p>
                         <p className="truncate text-xs text-[#52667A]">
-                          {peer.phoneNumber || (peer.isOnline ? 'Online' : 'Offline')}
+                          {peer.phoneNumber || (peer.isOnline ? t.common.online : t.common.offline)}
                         </p>
                       </div>
                     </div>
@@ -981,7 +1020,7 @@ export function CallsView({
                       <button
                         type="button"
                         onClick={() => onStartCallWithPeer(peer, 'audio')}
-                        aria-label={`Panggilan suara ke ${peer.peerName}`}
+                        aria-label={t.calls.voiceCallToAria(peer.peerName)}
                         className="flex h-9 w-9 items-center justify-center rounded-full text-[#0099E5] hover:bg-sky-50"
                       >
                         <Phone className="h-4 w-4" aria-hidden="true" />
@@ -989,7 +1028,7 @@ export function CallsView({
                       <button
                         type="button"
                         onClick={() => onStartCallWithPeer(peer, 'video')}
-                        aria-label={`Panggilan video ke ${peer.peerName}`}
+                        aria-label={t.calls.videoCallToAria(peer.peerName)}
                         className="flex h-9 w-9 items-center justify-center rounded-full text-[#0099E5] hover:bg-sky-50"
                       >
                         <Video className="h-4 w-4" aria-hidden="true" />
@@ -997,7 +1036,7 @@ export function CallsView({
                       <button
                         type="button"
                         onClick={() => toggleFavorite(peer.peerId)}
-                        aria-label={`Hapus ${peer.peerName} dari favorit`}
+                        aria-label={t.calls.removeFavoriteAria(peer.peerName)}
                         className="flex h-9 w-9 items-center justify-center rounded-full text-amber-500 hover:bg-amber-50"
                       >
                         <Star className="h-4 w-4 fill-amber-400" aria-hidden="true" />
@@ -1015,8 +1054,8 @@ export function CallsView({
       <button
         type="button"
         onClick={() => setNewCallPickerOpen(true)}
-        aria-label="Mulai panggilan baru"
-        title="Mulai Panggilan Baru"
+        aria-label={t.calls.newCallButton}
+        title={t.calls.newCallButton}
         className="btn-sk-primary absolute right-4 bottom-4 z-20 flex h-13 w-13 items-center justify-center rounded-2xl text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.4)] transition-transform duration-150 active:scale-[0.97] focus:outline-none focus:ring-2 focus:ring-[#00B4F0] focus:ring-offset-2"
       >
         <PhoneCall className="h-5.5 w-5.5" aria-hidden="true" />
@@ -1027,7 +1066,7 @@ export function CallsView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Pilih kontak untuk panggilan baru"
+          aria-label={t.calls.newCallModalTitle}
           onClick={() => setNewCallPickerOpen(false)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#071D36]/60 p-4 backdrop-blur-xs"
         >
@@ -1039,13 +1078,13 @@ export function CallsView({
               <div className="flex items-center gap-2">
                 <PhoneCall className="h-4.5 w-4.5 text-[#00D2FF]" aria-hidden="true" />
                 <h3 className="font-display text-sm font-bold text-white">
-                  Mulai Panggilan Baru
+                  {t.calls.newCallModalTitle}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setNewCallPickerOpen(false)}
-                aria-label="Tutup"
+                aria-label={t.common.close}
                 className="flex h-8 w-8 items-center justify-center rounded-full text-sky-200 hover:bg-white/10"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -1057,7 +1096,7 @@ export function CallsView({
                 type="search"
                 value={pickerSearch}
                 onChange={(e) => setPickerSearch(e.target.value)}
-                placeholder="Cari kontak tersimpan..."
+                placeholder={isEnglish ? 'Search saved contacts...' : 'Cari kontak tersimpan...'}
                 className="min-h-[40px] min-w-0 flex-1 rounded-full bg-[#F4FAFF] px-4 text-sm text-[#0A2540] ring-1 ring-sky-200/80 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/35"
               />
               {onOpenNewContact && (
@@ -1067,12 +1106,12 @@ export function CallsView({
                     setNewCallPickerOpen(false);
                     onOpenNewContact();
                   }}
-                  aria-label="Tambah kontak baru"
-                  title="Kontak baru"
+                  aria-label={t.calls.addNewContactBtn}
+                  title={t.calls.addNewContactBtn}
                   className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-3 text-xs font-semibold text-[#0A2540] hover:bg-sky-200/70"
                 >
                   <UserPlus className="h-3.5 w-3.5 text-[#0099E5]" aria-hidden="true" />
-                  <span>Baru</span>
+                  <span>{isEnglish ? 'New' : 'Baru'}</span>
                 </button>
               )}
             </div>
@@ -1082,8 +1121,8 @@ export function CallsView({
                 <div className="px-4 py-8 text-center">
                   <p className="text-xs text-[#52667A]">
                     {pickerSearch
-                      ? 'Kontak tidak ditemukan pada daftar tersimpan Anda.'
-                      : 'Belum ada kontak tersimpan yang tersedia untuk dihubungi.'}
+                      ? t.contacts.emptySearch
+                      : t.calls.noCallableContacts}
                   </p>
                   {onOpenNewContact && !pickerSearch && (
                     <button
@@ -1095,7 +1134,7 @@ export function CallsView({
                       className="btn-sk-primary mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white"
                     >
                       <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Tambah Kontak</span>
+                      <span>{t.newDirectChat.addContactBtn}</span>
                     </button>
                   )}
                 </div>
@@ -1119,7 +1158,7 @@ export function CallsView({
                           {peer.peerName}
                         </p>
                         <p className="truncate text-xs text-[#52667A]">
-                          {peer.phoneNumber || (peer.isOnline ? 'Online' : 'Offline')}
+                          {peer.phoneNumber || (peer.isOnline ? t.common.online : t.common.offline)}
                         </p>
                       </div>
                     </div>
@@ -1131,7 +1170,7 @@ export function CallsView({
                           setNewCallPickerOpen(false);
                           onStartCallWithPeer(peer, 'audio');
                         }}
-                        aria-label={`Panggilan suara ke ${peer.peerName}`}
+                        aria-label={t.calls.voiceCallToAria(peer.peerName)}
                         className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E0F2FE] text-[#0099E5] hover:bg-sky-200"
                       >
                         <Phone className="h-4 w-4" aria-hidden="true" />
@@ -1142,7 +1181,7 @@ export function CallsView({
                           setNewCallPickerOpen(false);
                           onStartCallWithPeer(peer, 'video');
                         }}
-                        aria-label={`Panggilan video ke ${peer.peerName}`}
+                        aria-label={t.calls.videoCallToAria(peer.peerName)}
                         className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0A2540] text-[#00D2FF] hover:bg-[#11365C]"
                       >
                         <Video className="h-4 w-4" aria-hidden="true" />
@@ -1170,12 +1209,12 @@ export function CallsView({
           >
             <header className="flex items-center justify-between border-b border-sky-100 bg-[#0A2540] px-4 py-3.5 text-white">
               <h3 className="font-display text-sm font-bold text-white">
-                Jadwalkan Panggilan
+                {t.calls.scheduleModalTitle}
               </h3>
               <button
                 type="button"
                 onClick={() => setScheduleModalOpen(false)}
-                aria-label="Tutup"
+                aria-label={t.common.close}
                 className="flex h-8 w-8 items-center justify-center rounded-full text-sky-200 hover:bg-white/10"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -1185,27 +1224,25 @@ export function CallsView({
             <form onSubmit={handleCreateSchedule} className="space-y-3.5 p-4">
               <div>
                 <label className="block text-xs font-semibold text-[#0A2540]">
-                  Judul / Topik Panggilan
+                  {t.calls.scheduleTopicLabel}
                 </label>
                 <input
                   type="text"
                   maxLength={80}
                   value={scheduleTitle}
                   onChange={(e) => setScheduleTitle(e.target.value)}
-                  placeholder="Misal: Koordinasi Tim Harian"
+                  placeholder={t.calls.scheduleTopicPlaceholder}
                   className="mt-1 min-h-[40px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 text-sm text-[#0A2540] focus:border-[#00B4F0] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[#0A2540]">
-                  Pilih Kontak
+                  {t.calls.schedulePeerLabel}
                 </label>
                 {callablePeers.length === 0 ? (
                   <div className="mt-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
-                    <p>
-                      Belum ada kontak tersimpan. Tambahkan kontak terlebih dahulu sebelum menjadwalkan panggilan.
-                    </p>
+                    <p>{t.calls.scheduleEmptyPeers}</p>
                     {onOpenNewContact && (
                       <button
                         type="button"
@@ -1216,7 +1253,7 @@ export function CallsView({
                         className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#00B4F0] px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-[#009AD0]"
                       >
                         <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        Tambah Kontak Baru
+                        {t.calls.addNewContactBtn}
                       </button>
                     )}
                   </div>
@@ -1238,7 +1275,7 @@ export function CallsView({
 
               <div>
                 <label className="block text-xs font-semibold text-[#0A2540]">
-                  Tanggal &amp; Waktu
+                  {t.calls.scheduleDateTimeLabel}
                 </label>
                 <input
                   type="datetime-local"
@@ -1251,7 +1288,7 @@ export function CallsView({
 
               <div>
                 <span className="block text-xs font-semibold text-[#0A2540]">
-                  Jenis Panggilan
+                  {t.calls.scheduleTypeLabel}
                 </span>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
                   <button
@@ -1264,7 +1301,7 @@ export function CallsView({
                     }`}
                   >
                     <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Panggilan Suara</span>
+                    <span>{t.calls.scheduleVoiceOption}</span>
                   </button>
                   <button
                     type="button"
@@ -1276,7 +1313,7 @@ export function CallsView({
                     }`}
                   >
                     <Video className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Panggilan Video</span>
+                    <span>{t.calls.scheduleVideoOption}</span>
                   </button>
                 </div>
               </div>
@@ -1287,14 +1324,14 @@ export function CallsView({
                   onClick={() => setScheduleModalOpen(false)}
                   className="min-h-[40px] flex-1 rounded-full border border-slate-200 text-xs font-semibold text-[#52667A]"
                 >
-                  Batal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={callablePeers.length === 0}
                   className="btn-sk-primary min-h-[40px] flex-1 rounded-full text-xs font-semibold text-white disabled:opacity-50"
                 >
-                  Simpan Jadwal
+                  {t.calls.scheduleSaveBtn}
                 </button>
               </div>
             </form>
@@ -1316,12 +1353,12 @@ export function CallsView({
           >
             <header className="flex items-center justify-between border-b border-sky-100 bg-[#0A2540] px-4 py-3.5 text-white">
               <h3 className="font-display text-sm font-bold text-white">
-                Kelola Kontak Favorit
+                {t.calls.favoritesModalTitle}
               </h3>
               <button
                 type="button"
                 onClick={() => setAddFavoriteOpen(false)}
-                aria-label="Tutup"
+                aria-label={t.common.close}
                 className="flex h-8 w-8 items-center justify-center rounded-full text-sky-200 hover:bg-white/10"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -1332,7 +1369,7 @@ export function CallsView({
               {callablePeers.length === 0 ? (
                 <div className="px-4 py-8 text-center">
                   <p className="text-xs text-[#52667A]">
-                    Belum ada kontak tersimpan.
+                    {t.contacts.emptyList}
                   </p>
                   {onOpenNewContact && (
                     <button
@@ -1344,7 +1381,7 @@ export function CallsView({
                       className="btn-sk-primary mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white"
                     >
                       <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Tambah Kontak</span>
+                      <span>{t.newDirectChat.addContactBtn}</span>
                     </button>
                   )}
                 </div>
@@ -1370,7 +1407,7 @@ export function CallsView({
                             {peer.peerName}
                           </p>
                           <p className="truncate text-xs text-[#52667A]">
-                            {peer.phoneNumber || 'Kontak SMessaging'}
+                            {peer.phoneNumber || t.common.smessagingContact}
                           </p>
                         </div>
                       </div>
