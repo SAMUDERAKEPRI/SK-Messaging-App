@@ -15,7 +15,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { Fragment } from 'react';
+import {
+  ADMOB_BANNER_UNIT_ID,
+  ADMOB_BANNER_UNIT_NAME,
+} from '../config/admobConfig';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type { PhoneContactsSyncResult } from '../services/phoneContactsService';
 import type {
@@ -47,7 +50,6 @@ import { CallsView, type CallPeerTarget } from './CallsView';
 import { ContactsView } from './ContactsView';
 import { FeaturesHubView } from './FeaturesHubView';
 import type { HelpAboutModalTopic } from './HelpAndAboutModals';
-import { NativeSponsoredAdCard } from './NativeSponsoredAdCard';
 import { StatusView } from './StatusView';
 
 export type MainNavTab = 'chats' | 'contacts' | 'calls' | 'status' | 'features';
@@ -161,10 +163,6 @@ export function ChatSidebar({
   const now = useNowTick();
 
   const filteredThreads = filterAndSortThreads(threads, messages, searchQuery, filter);
-  const nativeSlotInsertIndex =
-    filteredThreads.length <= 1
-      ? 0
-      : Math.min(2, Math.max(0, Math.floor(filteredThreads.length / 2) - 1));
   const totalUnread = countTotalUnread(threads);
   const groupCount = countGroupThreads(threads);
   const missedCallCount = callHistory.filter(
@@ -209,6 +207,7 @@ export function ChatSidebar({
             onResetContactName={onResetContactName}
             onRequestDeleteContact={onRequestDeleteContact}
             onStartCallWithPeer={onStartCallWithPeer}
+            onOpenAboutSponsor={() => onOpenHelpTopic('policy')}
           />
         )}
 
@@ -240,40 +239,34 @@ export function ChatSidebar({
         {activeMainTab === 'features' && (
           <FeaturesHubView
             profile={profile}
-            connectionMode={connectionMode}
-            threads={threads}
-            directoryUsers={directoryUsers}
-            contacts={contacts}
-            onSelectThread={(threadId) => {
-              onSelectThread(threadId);
-              onChangeMainTab('chats');
-            }}
-            onSelectContactPeer={async (peer) => {
-              await onSelectContactPeer(peer);
-              onChangeMainTab('chats');
-            }}
-            onSaveContactName={onSaveContactName}
-            onResetContactName={onResetContactName}
-            onRequestDeleteContact={onRequestDeleteContact}
-            onStartCallWithPeer={onStartCallWithPeer}
-            onSwitchToGroupChats={() => {
-              onChangeFilter('group');
-              onChangeMainTab('chats');
-            }}
             onOpenNewChat={onOpenNewChat}
-            onOpenNewContact={onOpenNewContact}
             onOpenSettings={onOpenSettings}
-            onOpenHelpTopic={onOpenHelpTopic}
           />
         )}
 
         {activeMainTab === 'chats' && (
           <div className="relative flex min-h-0 flex-1 flex-col bg-white">
-            {/* Header Chat: BrandWordmark bersih */}
-            <header className="flex min-h-[64px] shrink-0 items-center border-b border-sky-100/80 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-4">
-              <div className="min-w-0 flex-1 overflow-hidden">
-                <BrandWordmark size="sm" showMark showTagline />
+            {/* Header Chat: Teks SMessaging di kiri + slot sponsor ringkas di kanan */}
+            <header className="flex min-h-[60px] shrink-0 items-center justify-between gap-2 border-b border-sky-100/80 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-4">
+              <div className="shrink-0">
+                <BrandWordmark size="sm" />
               </div>
+
+              <button
+                type="button"
+                data-admob-unit-id={ADMOB_BANNER_UNIT_ID}
+                data-admob-unit-name={ADMOB_BANNER_UNIT_NAME}
+                onClick={() => onOpenHelpTopic('policy')}
+                aria-label="Info Sponsor resmi SMessaging"
+                className="inline-flex min-h-[32px] max-w-[185px] shrink-0 items-center gap-1.5 rounded-full border border-sky-200/90 bg-gradient-to-r from-[#F4FAFF] to-[#E0F2FE]/80 px-2.5 py-1 text-left transition-colors hover:border-[#00B4F0] hover:bg-[#E0F2FE]"
+              >
+                <span className="inline-flex shrink-0 items-center rounded-md bg-white px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide text-[#0369A1] ring-1 ring-sky-200/80">
+                  Iklan
+                </span>
+                <span className="truncate text-[11px] font-semibold text-[#0A2540]">
+                  Info Sponsor
+                </span>
+              </button>
             </header>
 
             {/* Bilah pencarian kapsul + chip filter dengan jarak lega dari header */}
@@ -374,7 +367,7 @@ export function ChatSidebar({
                 </div>
               ) : (
                 <ul role="list" className="divide-y divide-slate-100/80">
-                  {filteredThreads.map((thread, index) => {
+                  {filteredThreads.map((thread) => {
                     const isSelected = thread.id === activeThreadId;
                     const lastMessage = getLastMessageForThread(messages, thread.id);
                     const isOwnLast = Boolean(
@@ -395,8 +388,7 @@ export function ChatSidebar({
                         : thread.lastMessageText ?? thread.subtitle ?? 'Belum ada pesan';
 
                     return (
-                      <Fragment key={thread.id}>
-                      <li>
+                      <li key={thread.id}>
                         <button
                           type="button"
                           onClick={() => onSelectThread(thread.id)}
@@ -482,14 +474,6 @@ export function ChatSidebar({
                           </div>
                         </button>
                       </li>
-                      {index === nativeSlotInsertIndex && (
-                        <li key="admob-native-sponsored-slot" role="presentation">
-                          <NativeSponsoredAdCard
-                            onOpenAboutSponsor={() => onOpenHelpTopic('policy')}
-                          />
-                        </li>
-                      )}
-                      </Fragment>
                     );
                   })}
                 </ul>

@@ -41,6 +41,7 @@ import {
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
 import { Avatar } from './Avatar';
 import type { CallPeerTarget } from './CallsView';
+import { NativeSponsoredAdCard } from './NativeSponsoredAdCard';
 import { loadContactAliasMap } from './NewContactModal';
 
 interface ContactsViewProps {
@@ -70,6 +71,7 @@ interface ContactsViewProps {
     threadId?: string
   ) => void;
   onStartCallWithPeer: (target: CallPeerTarget, callType: CallType) => void;
+  onOpenAboutSponsor?: () => void;
 }
 
 interface ResolvedContactRow {
@@ -104,6 +106,7 @@ export function ContactsView({
   onResetContactName,
   onRequestDeleteContact,
   onStartCallWithPeer,
+  onOpenAboutSponsor,
 }: ContactsViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [syncResultBanner, setSyncResultBanner] = useState<{
@@ -448,7 +451,7 @@ export function ContactsView({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-white">
       {/* Header Kontak */}
-      <div className="flex items-center justify-between gap-2 border-b border-sky-100 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
         <div className="min-w-0">
           <h1 className="font-display truncate text-lg font-extrabold text-[#0A2540]">
             Kontak
@@ -505,7 +508,7 @@ export function ContactsView({
       )}
 
       {/* Bilah Pencarian Kontak & Tombol Sinkronkan Kontak HP */}
-      <div className="space-y-2 border-b border-sky-100 px-4 py-2.5">
+      <div className="shrink-0 space-y-2 border-b border-sky-100 px-4 py-2.5">
         <div className="relative">
           <Search
             className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#52667A]"
@@ -563,7 +566,7 @@ export function ContactsView({
       </div>
 
       {/* Daftar Kontak Milik Akun Sendiri */}
-      <div className="custom-scrollbar flex-1 overflow-y-auto pb-20">
+      <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-20">
         {listError && (
           <div
             role="alert"
@@ -572,6 +575,10 @@ export function ContactsView({
             {listError}
           </div>
         )}
+
+        <div className="pt-1">
+          <NativeSponsoredAdCard onOpenAboutSponsor={onOpenAboutSponsor} />
+        </div>
 
         {/* Hasil Penemuan Nomor Telepon Terdaftar di SMessaging */}
         {connectionMode === 'firebase' &&

@@ -298,7 +298,7 @@ export function sanitizeContactSubtitle(value?: string | null): string | undefin
   if (/^anggota\s+redaksi$/i.test(trimmed)) {
     return undefined;
   }
-  return trimmed;
+  return trimmed.replace(/\bSK[\s-]?Messaging\b/gi, 'SMessaging');
 }
 
 export function combineContactFullName(

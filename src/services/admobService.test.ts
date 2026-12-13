@@ -15,7 +15,7 @@ test('admobConfig exposes official SMessaging AdMob IDs and production flag', ()
   assert.equal(ADMOB_TEST_MODE, false);
 });
 
-test('shouldShowAdMobBanner shows banner ONLY on Chat List or Settings and hides in chat/calls/admin', () => {
+test('shouldShowAdMobBanner shows banner ONLY on Chat List and hides in settings/chat/calls/admin', () => {
   const base = {
     isAdminRoute: false,
     isAuthenticated: true,
@@ -31,7 +31,8 @@ test('shouldShowAdMobBanner shows banner ONLY on Chat List or Settings and hides
   };
 
   assert.equal(shouldShowAdMobBanner(base), true);
-  assert.equal(shouldShowAdMobBanner({ ...base, settingsOpen: true, mobileView: 'chat' }), true);
+  assert.equal(shouldShowAdMobBanner({ ...base, settingsOpen: true, mobileView: 'chat' }), false);
+  assert.equal(shouldShowAdMobBanner({ ...base, settingsOpen: true, mobileView: 'list' }), false);
 
   assert.equal(shouldShowAdMobBanner({ ...base, mobileView: 'chat' }), false);
   assert.equal(shouldShowAdMobBanner({ ...base, hasActiveCall: true }), false);

@@ -3932,7 +3932,6 @@ export default function App() {
             void syncWebPushToken(state.session.userId);
           }
         }}
-        reserveBottomBannerSpace={showAdMobBanner}
         onRequestResetData={() => setConfirmAction('reset')}
         onRequestLogout={() => setConfirmAction('logout')}
       />

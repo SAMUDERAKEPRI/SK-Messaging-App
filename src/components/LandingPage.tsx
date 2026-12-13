@@ -476,7 +476,7 @@ const LANDING_COPY: Record<
         'SMessaging — Platform Komunikasi Real-Time Resmi PT Media Samudera Kepri (v1.0.0 Build 1). Pengguna dapat mengirimkan masukan, laporan kendala, atau pertanyaan pendaftaran langsung ke tim dukungan resmi.',
       helpP2Before:
         'Setelah masuk ke aplikasi Web atau Android, Anda juga dapat membuka menu ',
-      helpP2Highlight: 'Profil & Pengaturan → Bantuan & Masukan',
+      helpP2Highlight: 'Profil & Pengaturan → Bantuan, Info & Legal',
       helpP2After: ' untuk panduan penggunaan dan pelaporan kendala.',
       helpBetaContactLabel: 'Kontak Resmi Dukungan & Administrasi:',
       helpOpenWeb: 'Buka Aplikasi Web',
@@ -669,7 +669,7 @@ const LANDING_COPY: Record<
         'SMessaging — Official Real-Time Communication Platform by PT Media Samudera Kepri (v1.0.0 Build 1). Users can send feedback, issue reports, or registration inquiries directly to our official support team.',
       helpP2Before:
         'Once signed in to SMessaging Web or Android, you can also open ',
-      helpP2Highlight: 'Profile & Settings → Help & Feedback',
+      helpP2Highlight: 'Profile & Settings → Help, Info & Legal',
       helpP2After: ' for user guides and the issue reporting form.',
       helpBetaContactLabel: 'Official Support & Administration Contacts:',
       helpOpenWeb: 'Open Web App',

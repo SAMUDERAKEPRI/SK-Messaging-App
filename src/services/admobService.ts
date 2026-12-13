@@ -27,7 +27,7 @@ export function shouldShowAdMobBanner(
   if (ctx.hasActiveCall || ctx.hasIncomingCall) return false;
 
   if (ctx.settingsOpen) {
-    return true;
+    return false;
   }
 
   if (ctx.activeMainTab !== 'chats') {

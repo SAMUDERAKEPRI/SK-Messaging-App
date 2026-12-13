@@ -1,7 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import {
   ArrowLeft,
-  BookOpen,
   Bug,
   Check,
   Copy,
@@ -457,7 +456,7 @@ export function HelpAndAboutModals({
                   (isEnglish
                     ? 'Privacy Policy & Terms'
                     : 'Kebijakan Privasi & Ketentuan')}
-                {topic === 'about' && (isEnglish ? 'App Info' : 'Info Aplikasi')}
+                {topic === 'about' && (isEnglish ? 'App Info & Licenses' : 'Info Aplikasi & Lisensi')}
                 {topic === 'licenses' &&
                   (isEnglish ? 'Open-Source Licenses' : 'Lisensi Open-Source')}
               </h3>
@@ -775,13 +774,13 @@ export function HelpAndAboutModals({
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
                   <span>{isEnglish ? 'Official Website' : 'Situs Resmi'}</span>
-                  <a
+                    <a
                     href="https://smessaging.web.id"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="truncate font-mono font-semibold text-[#0099E5] hover:underline"
                   >
-                    https://smessaging.web.id
+                    smessaging.web.id
                   </a>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
@@ -792,7 +791,7 @@ export function HelpAndAboutModals({
                     rel="noopener noreferrer"
                     className="truncate font-mono font-semibold text-[#0099E5] hover:underline"
                   >
-                    https://app.smessaging.web.id
+                    app.smessaging.web.id
                   </a>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
@@ -824,23 +823,47 @@ export function HelpAndAboutModals({
                 </span>
               </a>
 
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => onSelectTopic('licenses')}
-                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full border border-sky-200 bg-[#F4FAFF] px-4 py-2 text-xs font-semibold text-[#0A2540] transition-colors hover:bg-sky-100"
-                >
-                  <BookOpen className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
-                  <span>{isEnglish ? 'Licenses' : 'Lisensi'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectTopic('policy')}
-                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#52667A] transition-colors hover:bg-slate-50"
-                >
-                  <Lock className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
-                  <span>{isEnglish ? 'Privacy & Terms' : 'Privasi & Ketentuan'}</span>
-                </button>
+              <button
+                type="button"
+                onClick={() => onSelectTopic('policy')}
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#52667A] transition-colors hover:bg-slate-50"
+              >
+                <Lock className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
+                <span>{isEnglish ? 'Privacy Policy & Terms' : 'Kebijakan Privasi & Ketentuan'}</span>
+              </button>
+
+              <div className="space-y-2.5 pt-2 text-left">
+                <div className="flex items-center gap-2">
+                  <FileCode2 className="h-4 w-4 shrink-0 text-[#0099E5]" aria-hidden="true" />
+                  <h4 className="text-xs font-bold tracking-wide text-[#0A2540] uppercase">
+                    {isEnglish ? 'Open-Source Licenses' : 'Lisensi Open-Source'}
+                  </h4>
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#52667A]">
+                  {isEnglish
+                    ? 'SMessaging uses the following third-party open-source packages:'
+                    : 'SMessaging dibangun menggunakan pustaka dan komponen open-source pihak ketiga berikut:'}
+                </p>
+                <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-sky-100 bg-white">
+                  {OPEN_SOURCE_LICENSES.map((pkg) => (
+                    <div key={pkg.name} className="p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#0A2540]">
+                          {pkg.name}{' '}
+                          <span className="font-normal text-[#52667A] tabular-nums">
+                            v{pkg.version}
+                          </span>
+                        </p>
+                        <span className="shrink-0 rounded-full bg-[#E0F2FE] px-2 py-0.5 text-[10px] font-bold text-[#0A2540]">
+                          {pkg.license}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#52667A]">
+                        {pkg.summary}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}

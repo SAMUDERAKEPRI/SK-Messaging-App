@@ -37,8 +37,8 @@ export function NativeSponsoredAdCard({
           <p className="mt-1.5 truncate text-xs font-bold text-[#0A2540]">
             Promosi Resmi Mitra SMessaging
           </p>
-          <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-[#475569]">
-            Slot sponsor resmi untuk menjaga layanan pesan dan panggilan SMessaging tetap gratis bagi seluruh pengguna.
+          <p className="mt-0.5 text-[11px] leading-snug text-[#475569]">
+            Slot sponsor resmi agar layanan pesan &amp; panggilan tetap gratis.
           </p>
 
           {onOpenAboutSponsor && (

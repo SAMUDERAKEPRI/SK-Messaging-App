@@ -122,6 +122,10 @@ test('sanitizeContactSubtitle menghapus label warisan Anggota Redaksi PT Media S
     sanitizeContactSubtitle('Product Lead · Batam'),
     'Product Lead · Batam'
   );
+  assert.equal(
+    sanitizeContactSubtitle('Aktif di SK Messaging · PT Media Samudera Kepri'),
+    'Aktif di SMessaging · PT Media Samudera Kepri'
+  );
 });
 
 test('combineContactFullName menggabungkan nama depan dan belakang dengan rapi serta mendukung deteksi kode negara', () => {
