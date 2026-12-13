@@ -3883,7 +3883,7 @@ export default function App() {
             adEligibility={{
               homeBanner: homeBannerEligible,
               updatesNative: updatesNativeEligible,
-              globalBanner: globalBannerEligible,
+              globalBanner: globalBannerEligible && !settingsOpen,
             }}
           />
         </div>

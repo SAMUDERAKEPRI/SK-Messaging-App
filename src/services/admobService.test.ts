@@ -7,6 +7,7 @@ import {
   ADMOB_GLOBAL_BANNER_UNIT_ID,
   ADMOB_NATIVE_UNIT_ID,
   ADMOB_TEST_MODE,
+  USE_TEST_ADS,
 } from '../config/admobConfig';
 import {
   admobService,
@@ -50,6 +51,7 @@ test('admobConfig exposes all 3 official SMessaging AdMob IDs and production fla
     ADMOB_AD_UNITS.global_banner.unitName,
     'SMessaging Banner Global'
   );
+  assert.equal(USE_TEST_ADS, false);
   assert.equal(ADMOB_TEST_MODE, false);
 });
 

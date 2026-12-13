@@ -410,18 +410,28 @@ class AdMobService {
         });
       });
 
-      await extAdMob.addListener(BannerAdPluginEvents.FailedToLoad, () => {
-        const slotKey = this.currentNativeBannerSlot;
-        this.currentNativeBannerUnitId = null;
-        this.currentNativeBannerPosition = null;
-        this.currentNativeBannerMargin = null;
-        this.lastKnownBannerHeight = 0;
-        if (slotKey) {
-          this.failedCooldownUntil[slotKey] =
-            Date.now() + FAILED_RETRY_COOLDOWN_MS;
-          this.handleNativeAdFailed(slotKey);
+      await extAdMob.addListener(
+        BannerAdPluginEvents.FailedToLoad,
+        (err?: { code?: number; message?: string }) => {
+          const slotKey = this.currentNativeBannerSlot;
+          this.currentNativeBannerUnitId = null;
+          this.currentNativeBannerPosition = null;
+          this.currentNativeBannerMargin = null;
+          this.lastKnownBannerHeight = 0;
+          console.warn('[SMessaging AdMob] Banner gagal dimuat:', {
+            slotKey,
+            adUnitId: slotKey ? ADMOB_AD_UNITS[slotKey].adUnitId : null,
+            code: err?.code,
+            message: err?.message,
+            testMode: ADMOB_TEST_MODE,
+          });
+          if (slotKey) {
+            this.failedCooldownUntil[slotKey] =
+              Date.now() + FAILED_RETRY_COOLDOWN_MS;
+            this.handleNativeAdFailed(slotKey);
+          }
         }
-      });
+      );
 
       await extAdMob.addListener(BannerAdPluginEvents.AdImpression, () => {
         // Iklan banner tampil ke layar.
@@ -457,7 +467,13 @@ class AdMobService {
 
         await extAdMob.addListener(
           NativeAdPluginEvents.FailedToLoad as never,
-          ((info: { feedId?: string; sessionId?: string; slotKey?: string }) => {
+          ((info: {
+            feedId?: string;
+            sessionId?: string;
+            slotKey?: string;
+            code?: number;
+            message?: string;
+          }) => {
             if (
               info?.feedId !== NATIVE_FEED_ID ||
               info?.sessionId !== this.nativeFeedSessionId ||
@@ -465,6 +481,13 @@ class AdMobService {
             ) {
               return;
             }
+            console.warn('[SMessaging AdMob] Native ad gagal dimuat:', {
+              slotKey: 'updates_native',
+              adUnitId: ADMOB_AD_UNITS.updates_native.adUnitId,
+              code: info?.code,
+              message: info?.message,
+              testMode: ADMOB_TEST_MODE,
+            });
             this.nativeAdState = 'failed';
             this.failedCooldownUntil.updates_native =
               Date.now() + FAILED_RETRY_COOLDOWN_MS;
@@ -481,7 +504,8 @@ class AdMobService {
           }) as never
         );
       }
-    } catch {
+    } catch (err) {
+      console.warn('[SMessaging AdMob] Gagal memasang listener native:', err);
       this.pluginListenersBound = false;
     }
   }
@@ -596,14 +620,18 @@ class AdMobService {
     this.initPromise = (async () => {
       try {
         const mod = await this.loadPlugin();
-        if (!mod?.AdMob) return false;
+        if (!mod?.AdMob) {
+          console.warn('[SMessaging AdMob] Plugin @capacitor-community/admob tidak tersedia.');
+          return false;
+        }
         await this.bindNativePluginListeners(mod);
         await mod.AdMob.initialize({
           initializeForTesting: ADMOB_TEST_MODE,
         });
         this.initialized = true;
         return true;
-      } catch {
+      } catch (err) {
+        console.warn('[SMessaging AdMob] Gagal menginisialisasi AdMob SDK:', err);
         return false;
       } finally {
         this.initPromise = null;
@@ -732,7 +760,8 @@ class AdMobService {
 
     try {
       await extAdMob.updateNativeAdPlacements?.(batch);
-    } catch {
+    } catch (err) {
+      console.warn('[SMessaging AdMob] Gagal menyinkronkan posisi Native Ad:', err);
       this.lastNativePlacementSignature = '';
     }
   }
@@ -939,7 +968,12 @@ class AdMobService {
 
       try {
         await mod.AdMob.showBanner(options);
-      } catch {
+      } catch (err) {
+        console.warn('[SMessaging AdMob] showBanner gagal:', {
+          slotKey: desiredSlot,
+          adUnitId: unitId,
+          error: err,
+        });
         this.currentNativeBannerUnitId = null;
         this.currentNativeBannerPosition = null;
         this.currentNativeBannerMargin = null;
@@ -954,6 +988,7 @@ class AdMobService {
     if (desiredSlot === 'updates_native') {
       const extAdMob = mod.AdMob as ExtendedAdMobPlugin;
       if (typeof extAdMob.startNativeAdFeed !== 'function' || typeof extAdMob.loadNativeAd !== 'function') {
+        console.warn('[SMessaging AdMob] API Native Ad (@capacitor-community/admob) tidak tersedia di runtime ini.');
         return;
       }
 
@@ -968,7 +1003,8 @@ class AdMobService {
           this.nativeFeedSessionId = sessionId;
           this.nativeAdState = 'idle';
           this.lastNativePlacementSignature = '';
-        } catch {
+        } catch (err) {
+          console.warn('[SMessaging AdMob] startNativeAdFeed gagal:', err);
           this.nativeFeedStarted = false;
           this.nativeFeedSessionId = '';
           this.failedCooldownUntil.updates_native =
@@ -995,7 +1031,11 @@ class AdMobService {
             isTesting: ADMOB_TEST_MODE,
             style: NATIVE_CARD_STYLE,
           });
-        } catch {
+        } catch (err) {
+          console.warn('[SMessaging AdMob] loadNativeAd gagal:', {
+            adUnitId: ADMOB_AD_UNITS.updates_native.adUnitId,
+            error: err,
+          });
           if (this.nativeFeedSessionId === activeSession) {
             this.nativeAdState = 'failed';
             this.failedCooldownUntil.updates_native =

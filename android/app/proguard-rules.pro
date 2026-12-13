@@ -19,3 +19,22 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Capacitor core & plugin bridge (@PluginMethod / @CapacitorPlugin reflection)
+-keep class com.getcapacitor.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod <methods>;
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# @capacitor-community/admob & native ad WebView overlay engine
+-keep class com.getcapacitor.community.admob.** { *; }
+-keep class io.github.webview_native_ui.** { *; }
+
+# Google Mobile Ads SDK & User Messaging Platform (UMP)
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.ump.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-dontwarn com.google.android.gms.ads.**
+
