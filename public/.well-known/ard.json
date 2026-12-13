@@ -1,16 +1,22 @@
 {
-  "name": "SMessaging",
-  "description": "Platform komunikasi real-time resmi PT Media Samudera Kepri",
-  "url": "https://smessaging.web.id/",
-  "provider": {
-    "name": "PT Media Samudera Kepri",
-    "url": "https://smessaging.web.id/"
+  "specVersion": "0.91",
+  "host": {
+    "displayName": "SMessaging — PT Media Samudera Kepri",
+    "identifier": "smessaging.web.id"
   },
-  "resources": [
+  "entries": [
     {
-      "name": "SMessaging Web App",
-      "url": "https://app.smessaging.web.id/",
-      "type": "web_application"
+      "identifier": "urn:air:smessaging.web.id:content:llms",
+      "displayName": "SMessaging Official Information",
+      "type": "text/markdown",
+      "url": "https://smessaging.web.id/llms.txt",
+      "representativeQueries": [
+        "What is SMessaging by PT Media Samudera Kepri?",
+        "Where can I open the SMessaging web app and official portal?"
+      ],
+      "trustManifest": {
+        "identity": "smessaging.web.id"
+      }
     }
   ]
 }
