@@ -111,7 +111,7 @@ export const DEFAULT_APP_CONFIG: AppGlobalConfig = {
   allowRegistration: true,
   registrationMode: 'manual_verified',
   maintenanceMode: false,
-  apkVersionLabel: 'v1.0.0 (Build 1)',
+  apkVersionLabel: 'v1.1 (Build 2)',
   apkDownloadUrl: SMESSAGING_ANDROID_APK_URL,
   sponsorConfig: DEFAULT_SPONSOR_CONFIG,
 };
@@ -192,7 +192,9 @@ function parseAppConfig(data: Record<string, unknown>): AppGlobalConfig {
       ? rawApkUrl
       : SMESSAGING_ANDROID_APK_URL;
   const apkVersionLabel =
-    typeof data.apkVersionLabel === 'string' && data.apkVersionLabel.trim()
+    typeof data.apkVersionLabel === 'string' &&
+    data.apkVersionLabel.trim() &&
+    data.apkVersionLabel.trim() !== 'v1.0.0 (Build 1)'
       ? data.apkVersionLabel.trim().slice(0, 80)
       : DEFAULT_APP_CONFIG.apkVersionLabel;
 
@@ -305,7 +307,7 @@ export async function updateAppGlobalConfig(next: {
       next.apkVersionLabel ??
       current.apkVersionLabel ??
       DEFAULT_APP_CONFIG.apkVersionLabel ??
-      'v1.0.0 (Build 1)'
+      'v1.1 (Build 2)'
     )
       .trim()
       .slice(0, 80);
@@ -660,7 +662,7 @@ export function subscribeFeedbackForAdmin(
                 : 'Masukan SMessaging',
             details: typeof d.details === 'string' ? d.details : '',
             appVersion:
-              typeof d.appVersion === 'string' ? d.appVersion : '1.0.0',
+              typeof d.appVersion === 'string' ? d.appVersion : '1.1 (Build 2)',
             platform: typeof d.platform === 'string' ? d.platform : 'Web',
             createdAt: toIsoString(d.createdAt ?? d.createdAtClient),
           };

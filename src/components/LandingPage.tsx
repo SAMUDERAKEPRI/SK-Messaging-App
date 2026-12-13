@@ -312,9 +312,9 @@ const LANDING_COPY: Record<
       description:
         'Aplikasi komunikasi real-time untuk obrolan individu, koordinasi grup tim, pengelolaan kontak pribadi, serta panggilan suara dan video HD di Android maupun peramban Web.',
       ctaWeb: 'Buka Aplikasi Web',
-      ctaAndroid: 'Unduh APK Android v1.0.0',
+      ctaAndroid: 'Unduh APK Android v1.1',
       directWebLinkLabel: 'Akses langsung app.smessaging.web.id',
-      releaseLinkLabel: 'Halaman Rilis Resmi GitHub v1.0.0',
+      releaseLinkLabel: 'Halaman Rilis Resmi GitHub v1.1',
       metaSummary: `${SMESSAGING_OPERATOR_FULL} · NIB ${SMESSAGING_LEGAL_NIB} · PSE ${SMESSAGING_LEGAL_PSE}`,
     },
     demo: {
@@ -410,14 +410,14 @@ const LANDING_COPY: Record<
       eyebrow: '05. Akses Resmi & Unduhan Aplikasi',
       title: 'Gunakan SMessaging di Perangkat Anda',
       subtitle:
-        'Pilih aplikasi Android v1.0.0 maupun Web App resmi sesuai kebutuhan aktivitas harian Anda.',
+        'Pilih aplikasi Android v1.1 maupun Web App resmi sesuai kebutuhan aktivitas harian Anda.',
       androidBadge: 'Rilis Resmi · Android APK',
       androidTitle: 'SMessaging untuk Android',
       androidDescBefore: 'Aplikasi ringan dan responsif dengan ID paket ',
       androidDescAfter:
         '. Dilengkapi notifikasi pesan & panggilan instan serta koneksi HTTPS aman.',
-      androidDownloadBtn: 'Unduh APK Android v1.0.0',
-      androidReleaseLink: 'Lihat Rilis Resmi GitHub v1.0.0',
+      androidDownloadBtn: 'Unduh APK Android v1.1',
+      androidReleaseLink: 'Lihat Rilis Resmi GitHub v1.1',
       androidCta: 'Panduan Instalasi APK',
       webBadge: 'Aplikasi Web Resmi',
       webTitle: 'SMessaging Web',
@@ -442,7 +442,7 @@ const LANDING_COPY: Record<
       labelLegality: 'Legalitas Terdaftar',
       legalityValue: `NIB ${SMESSAGING_LEGAL_NIB} | Terdaftar PSE Lingkup Privat: ${SMESSAGING_LEGAL_PSE}`,
       ctaOpenWebBeta: 'Buka Aplikasi Web',
-      ctaDownloadBetaRelease: 'Unduh APK Android v1.0.0',
+      ctaDownloadBetaRelease: 'Unduh APK Android v1.1',
       ctaDirectApk: `Unduh Langsung Berkas ${SMESSAGING_ANDROID_APK_FILENAME}`,
       supportTitle: 'Kontak & Dukungan Resmi',
       supportDesc:
@@ -463,18 +463,18 @@ const LANDING_COPY: Record<
       webContinue: 'Lanjutkan ke Web App',
       cancel: 'Batal',
       apkTitle: 'Unduh SMessaging Android',
-      apkMeta: 'ID Paket: com.samuderakepri.messaging · v1.0.0 (Build 1)',
+      apkMeta: 'ID Paket: com.samuderakepri.messaging · v1.1 (Build 2)',
       apkGuideTitle: 'Panduan Instalasi Cepat:',
       apkStep1:
-        '1. Unduh berkas APK resmi SMessaging v1.0.0 melalui tombol unduh langsung atau halaman GitHub Release.',
+        '1. Unduh berkas APK resmi SMessaging v1.1 melalui tombol unduh langsung atau halaman GitHub Release.',
       apkStep2:
         '2. Masuk dengan akun terdaftar Anda untuk langsung tersinkronisasi dengan versi Web.',
-      apkReleaseLink: 'Buka Halaman GitHub Release v1.0.0',
+      apkReleaseLink: 'Buka Halaman GitHub Release v1.1',
       apkUseWeb: 'Gunakan Versi Web Sekarang',
       close: 'Tutup',
       helpTitle: 'Pusat Bantuan & Dukungan Resmi',
       helpP1:
-        'SMessaging — Platform Komunikasi Real-Time Resmi PT Media Samudera Kepri (v1.0.0 Build 1). Pengguna dapat mengirimkan masukan, laporan kendala, atau pertanyaan pendaftaran langsung ke tim dukungan resmi.',
+        'SMessaging — Platform Komunikasi Real-Time Resmi PT Media Samudera Kepri (v1.1 Build 2). Pengguna dapat mengirimkan masukan, laporan kendala, atau pertanyaan pendaftaran langsung ke tim dukungan resmi.',
       helpP2Before:
         'Setelah masuk ke aplikasi Web atau Android, Anda juga dapat membuka menu ',
       helpP2Highlight: 'Profil & Pengaturan → Bantuan, Info & Legal',
@@ -505,9 +505,9 @@ const LANDING_COPY: Record<
       description:
         'Real-time communication app for direct chats, team group coordination, personal contact management, and HD voice & video calls on Android and Web browsers.',
       ctaWeb: 'Open Web App',
-      ctaAndroid: 'Download Android APK v1.0.0',
+      ctaAndroid: 'Download Android APK v1.1',
       directWebLinkLabel: 'Direct URL: app.smessaging.web.id',
-      releaseLinkLabel: 'Official GitHub Release v1.0.0',
+      releaseLinkLabel: 'Official GitHub Release v1.1',
       metaSummary: `${SMESSAGING_OPERATOR_FULL} · NIB ${SMESSAGING_LEGAL_NIB} · PSE ${SMESSAGING_LEGAL_PSE}`,
     },
     demo: {
@@ -603,14 +603,14 @@ const LANDING_COPY: Record<
       eyebrow: '05. Official Access & App Downloads',
       title: 'Use SMessaging on Your Devices',
       subtitle:
-        'Choose the Android v1.0.0 app or official Web App to match your daily communication workflow.',
+        'Choose the Android v1.1 app or official Web App to match your daily communication workflow.',
       androidBadge: 'Official Release · Android APK',
       androidTitle: 'SMessaging for Android',
       androidDescBefore: 'Lightweight, responsive app with package ID ',
       androidDescAfter:
         '. Includes instant message & call notifications and secure HTTPS connectivity.',
-      androidDownloadBtn: 'Download Android APK v1.0.0',
-      androidReleaseLink: 'View Official GitHub Release v1.0.0',
+      androidDownloadBtn: 'Download Android APK v1.1',
+      androidReleaseLink: 'View Official GitHub Release v1.1',
       androidCta: 'APK Installation Guide',
       webBadge: 'Official Web App',
       webTitle: 'SMessaging Web',
@@ -635,7 +635,7 @@ const LANDING_COPY: Record<
       labelLegality: 'Legal Registration',
       legalityValue: `NIB ${SMESSAGING_LEGAL_NIB} | Private PSE Registered: ${SMESSAGING_LEGAL_PSE}`,
       ctaOpenWebBeta: 'Open Web App',
-      ctaDownloadBetaRelease: 'Download Android APK v1.0.0',
+      ctaDownloadBetaRelease: 'Download Android APK v1.1',
       ctaDirectApk: `Direct Download ${SMESSAGING_ANDROID_APK_FILENAME}`,
       supportTitle: 'Official Support & Contacts',
       supportDesc:
@@ -656,18 +656,18 @@ const LANDING_COPY: Record<
       webContinue: 'Continue to Web App',
       cancel: 'Cancel',
       apkTitle: 'Download SMessaging Android',
-      apkMeta: 'Package ID: com.samuderakepri.messaging · v1.0.0 (Build 1)',
+      apkMeta: 'Package ID: com.samuderakepri.messaging · v1.1 (Build 2)',
       apkGuideTitle: 'Quick Installation Guide:',
       apkStep1:
-        '1. Download the official SMessaging v1.0.0 APK via direct download or the GitHub Release page.',
+        '1. Download the official SMessaging v1.1 APK via direct download or the GitHub Release page.',
       apkStep2:
         '2. Sign in with your registered account to sync instantly with the Web app.',
-      apkReleaseLink: 'Open GitHub Release v1.0.0 Page',
+      apkReleaseLink: 'Open GitHub Release v1.1 Page',
       apkUseWeb: 'Use Web Version Now',
       close: 'Close',
       helpTitle: 'SMessaging Help & Official Support',
       helpP1:
-        'SMessaging — Official Real-Time Communication Platform by PT Media Samudera Kepri (v1.0.0 Build 1). Users can send feedback, issue reports, or registration inquiries directly to our official support team.',
+        'SMessaging — Official Real-Time Communication Platform by PT Media Samudera Kepri (v1.1 Build 2). Users can send feedback, issue reports, or registration inquiries directly to our official support team.',
       helpP2Before:
         'Once signed in to SMessaging Web or Android, you can also open ',
       helpP2Highlight: 'Profile & Settings → Help, Info & Legal',

@@ -769,8 +769,8 @@ export function ProfileSettingsDrawer({
                     </p>
                     <p className="text-xs text-[#52667A]">
                       {isEnglish
-                        ? 'Version 1.0.0 (Build 1), app profile, & open-source licenses'
-                        : 'Versi 1.0.0 (Build 1), profil aplikasi, & lisensi open-source'}
+                        ? 'Version 1.1 (Build 2), app profile, & open-source licenses'
+                        : 'Versi 1.1 (Build 2), profil aplikasi, & lisensi open-source'}
                     </p>
                   </div>
                 </span>
@@ -839,7 +839,7 @@ export function ProfileSettingsDrawer({
           >
             <BrandWordmark size="md" showMark showTagline />
             <p className="mt-2.5 text-xs leading-relaxed text-[#52667A] tabular-nums">
-              SMessaging · PT Media Samudera Kepri · v1.0.0 (Build 1)
+              SMessaging · PT Media Samudera Kepri · v1.1 (Build 2)
             </p>
           </button>
         </div>

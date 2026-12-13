@@ -73,7 +73,9 @@ export function FeaturesHubView({
     : SMESSAGING_ANDROID_APK_URL;
   const resolvedVersionLabel = apkVersionLabel?.trim() || '';
   const apkDisplayTitle =
-    resolvedVersionLabel && resolvedVersionLabel !== 'v1.0.0 (Build 1)'
+    resolvedVersionLabel &&
+    resolvedVersionLabel !== 'v1.0.0 (Build 1)' &&
+    resolvedVersionLabel !== 'v1.1 (Build 2)'
       ? isEnglish
         ? `Download Android APK (${resolvedVersionLabel})`
         : `Unduh APK Android (${resolvedVersionLabel})`

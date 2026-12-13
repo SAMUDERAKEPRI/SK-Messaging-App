@@ -585,7 +585,7 @@ function mapFeedbackDoc(id: string, data: DocumentData): FeedbackEntry {
     reporterUid: typeof data.reporterUid === 'string' ? data.reporterUid : undefined,
     reporterName:
       typeof data.reporterName === 'string' ? data.reporterName : 'Pengguna SMessaging',
-    appVersion: typeof data.appVersion === 'string' ? data.appVersion : '1.0.0 (Build 1)',
+    appVersion: typeof data.appVersion === 'string' ? data.appVersion : '1.1 (Build 2)',
     platform: typeof data.platform === 'string' ? data.platform : 'Web',
     syncedToFirebase: true,
   };
@@ -640,7 +640,7 @@ export async function submitFeedbackFirestore(
     kind: entry.kind === 'suggestion' ? 'suggestion' : 'bug',
     title: entry.title.trim().slice(0, 80) || 'Masukan SMessaging',
     details: entry.details.trim().slice(0, 1000) || '-',
-    appVersion: (entry.appVersion || '1.0.0 (Build 1)').trim().slice(0, 40),
+    appVersion: (entry.appVersion || '1.1 (Build 2)').trim().slice(0, 40),
     platform: (entry.platform || 'Web').trim().slice(0, 40),
     createdAtClient: (entry.createdAt || new Date().toISOString()).slice(0, 64),
     createdAt: serverTimestamp(),

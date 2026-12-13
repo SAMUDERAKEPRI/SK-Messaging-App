@@ -339,7 +339,7 @@ export function AdminOperatorPage({
     () => appConfig.sponsorConfig ?? DEFAULT_SPONSOR_CONFIG
   );
   const [apkVersionDraft, setApkVersionDraft] = useState(
-    () => appConfig.apkVersionLabel ?? DEFAULT_APP_CONFIG.apkVersionLabel ?? 'v1.0.0 (Build 1)'
+    () => appConfig.apkVersionLabel ?? DEFAULT_APP_CONFIG.apkVersionLabel ?? 'v1.1 (Build 2)'
   );
   const [apkUrlDraft, setApkUrlDraft] = useState(
     () => appConfig.apkDownloadUrl ?? SMESSAGING_ANDROID_APK_URL
@@ -377,7 +377,7 @@ export function AdminOperatorPage({
   useEffect(() => {
     setSponsorDraft(appConfig.sponsorConfig ?? DEFAULT_SPONSOR_CONFIG);
     setApkVersionDraft(
-      appConfig.apkVersionLabel ?? DEFAULT_APP_CONFIG.apkVersionLabel ?? 'v1.0.0 (Build 1)'
+      appConfig.apkVersionLabel ?? DEFAULT_APP_CONFIG.apkVersionLabel ?? 'v1.1 (Build 2)'
     );
     setApkUrlDraft(appConfig.apkDownloadUrl ?? SMESSAGING_ANDROID_APK_URL);
   }, [appConfig]);
@@ -1052,7 +1052,7 @@ export function AdminOperatorPage({
   const handleResetApkConfig = async () => {
     setFeedback(null);
     setSavingConfig(true);
-    const defaultLabel = DEFAULT_APP_CONFIG.apkVersionLabel || 'v1.0.0 (Build 1)';
+    const defaultLabel = DEFAULT_APP_CONFIG.apkVersionLabel || 'v1.1 (Build 2)';
     setApkVersionDraft(defaultLabel);
     setApkUrlDraft(SMESSAGING_ANDROID_APK_URL);
     try {
@@ -3574,7 +3574,7 @@ export function AdminOperatorPage({
                         maxLength={80}
                         value={apkVersionDraft}
                         onChange={(e) => setApkVersionDraft(e.target.value)}
-                        placeholder="v1.0.0 (Build 1)"
+                        placeholder="v1.1 (Build 2)"
                         className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
                       />
                     </div>
