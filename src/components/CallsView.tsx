@@ -46,8 +46,8 @@ import type {
   ScheduledCallEntry,
   UserProfile,
 } from '../types/messaging';
+import { admobService } from '../services/admobService';
 import { formatThreadTimestamp, pickAvatarColor } from '../utils/validation';
-import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
 
 export interface CallPeerTarget {
@@ -71,7 +71,6 @@ interface CallsViewProps {
   onStartCallWithPeer: (target: CallPeerTarget, callType: CallType) => void;
   onClearLocalCallHistory?: () => void;
   onOpenNewContact?: () => void;
-  adEligible?: boolean;
 }
 
 type CallsSubTab = 'phone' | 'schedule' | 'keypad' | 'favorites';
@@ -135,7 +134,6 @@ export function CallsView({
   onStartCallWithPeer,
   onClearLocalCallHistory,
   onOpenNewContact,
-  adEligible = false,
 }: CallsViewProps) {
   const { language, isEnglish, t } = useLanguage();
   const now = useNowTick();
@@ -174,6 +172,16 @@ export function CallsView({
   useRegisterBackOverlay(newCallPickerOpen, () => setNewCallPickerOpen(false));
   useRegisterBackOverlay(scheduleModalOpen, () => setScheduleModalOpen(false));
   useRegisterBackOverlay(addFavoriteOpen, () => setAddFavoriteOpen(false));
+
+  const hasCallsModalOpen = Boolean(
+    newCallPickerOpen || scheduleModalOpen || addFavoriteOpen
+  );
+  useEffect(() => {
+    admobService.setOverlaySuppression('calls_modal', hasCallsModalOpen);
+    return () => {
+      admobService.setOverlaySuppression('calls_modal', false);
+    };
+  }, [hasCallsModalOpen]);
 
   useEffect(() => {
     setScheduledCalls(loadScheduledCalls(profile.id));
@@ -579,12 +587,6 @@ export function CallsView({
 
       {/* Konten Sub-Tab */}
       <div className="custom-scrollbar flex-1 overflow-y-auto pb-24">
-        <AdMobSlot
-          slotKey="global_banner"
-          page="calls"
-          eligible={adEligible}
-          className="mx-4 mt-2.5"
-        />
 
         {/* SUB-TAB 1: TELEPON (Daftar Riwayat Panggilan Terbaru) */}
         {subTab === 'phone' && (

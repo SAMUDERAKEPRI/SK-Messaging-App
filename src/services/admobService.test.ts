@@ -224,6 +224,18 @@ test('shouldShowGlobalBanner shows ONLY on Contacts, Calls, Features, and Profil
   assert.equal(getActiveAdMobSlotKey({ ...BASE_CONTEXT, activeMainTab: 'status' }), 'updates_native');
   assert.equal(getActiveAdMobSlotKey({ ...BASE_CONTEXT, activeMainTab: 'contacts' }), 'global_banner');
   assert.equal(getActiveAdMobSlotKey({ ...BASE_CONTEXT, mobileView: 'chat' }), null);
+  assert.equal(
+    getActiveAdMobSlotKey({ ...BASE_CONTEXT, hasBlockingModal: true }),
+    null
+  );
+  assert.equal(
+    resolveAdMobActivePage({
+      ...BASE_CONTEXT,
+      activeMainTab: 'status',
+      hasBlockingModal: true,
+    }),
+    'hidden'
+  );
 });
 
 test('admobService slots default to hidden/zero height until loaded and reset on fail/close', () => {
@@ -243,14 +255,20 @@ test('admobService slots default to hidden/zero height until loaded and reset on
   assert.equal(admobService.getSlotState('home_banner').eligible, false);
   assert.equal(admobService.getSlotState('global_banner').eligible, false);
 
+  // Overlay suppression hides active slot cleanly and restores on release
+  admobService.setOverlaySuppression('status_overlay', true);
+  assert.equal(admobService.getSlotState('updates_native').eligible, false);
+  admobService.setOverlaySuppression('status_overlay', false);
+  assert.equal(admobService.getSlotState('updates_native').eligible, true);
+
   admobService.handleNativeAdLoaded({
     slotKey: 'updates_native',
     headline: 'Test Ad',
-    height: 120,
+    height: 320,
   });
   const loadedUpdates = admobService.getSlotState('updates_native');
   assert.equal(loadedUpdates.loaded, true);
-  assert.equal(loadedUpdates.height, 120);
+  assert.equal(loadedUpdates.height, 320);
 
   admobService.handleNativeAdFailed('updates_native');
   const failedUpdates = admobService.getSlotState('updates_native');
@@ -269,6 +287,12 @@ test('admobService is safe no-op in non-native Node/browser environments', async
   assert.equal(initOk, false);
   const shown = await admobService.showBottomBanner();
   assert.equal(shown, false);
+  admobService.reportBannerMargin('home_banner', 64);
+  admobService.reportBannerMargin('global_banner', 60);
+  admobService.reportNativePlacement('updates_native', {
+    rect: { x: 16, y: 200, width: 328, height: 320 },
+    clipRect: { x: 16, y: 200, width: 328, height: 320 },
+  });
   await admobService.hideBanner();
   await admobService.removeBanner();
 });

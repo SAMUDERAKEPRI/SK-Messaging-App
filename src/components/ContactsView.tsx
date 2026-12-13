@@ -40,7 +40,6 @@ import {
   validateContactName,
 } from '../utils/validation';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
-import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
 import type { CallPeerTarget } from './CallsView';
 import { loadContactAliasMap } from './NewContactModal';
@@ -72,7 +71,6 @@ interface ContactsViewProps {
     threadId?: string
   ) => void;
   onStartCallWithPeer: (target: CallPeerTarget, callType: CallType) => void;
-  adEligible?: boolean;
 }
 
 interface ResolvedContactRow {
@@ -107,7 +105,6 @@ export function ContactsView({
   onResetContactName,
   onRequestDeleteContact,
   onStartCallWithPeer,
-  adEligible = false,
 }: ContactsViewProps) {
   const { language, isEnglish, t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
@@ -590,13 +587,6 @@ export function ContactsView({
             </span>
           </button>
         )}
-
-        <AdMobSlot
-          slotKey="global_banner"
-          page="contacts"
-          eligible={adEligible}
-          className="mt-1"
-        />
       </div>
 
       {/* Daftar Kontak Milik Akun Sendiri */}

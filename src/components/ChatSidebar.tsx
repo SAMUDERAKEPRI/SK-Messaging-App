@@ -216,7 +216,6 @@ export function ChatSidebar({
             onResetContactName={onResetContactName}
             onRequestDeleteContact={onRequestDeleteContact}
             onStartCallWithPeer={onStartCallWithPeer}
-            adEligible={adEligibility.globalBanner}
           />
         )}
 
@@ -231,7 +230,6 @@ export function ChatSidebar({
             onStartCallWithPeer={onStartCallWithPeer}
             onClearLocalCallHistory={onClearLocalCallHistory}
             onOpenNewContact={onOpenNewContact}
-            adEligible={adEligibility.globalBanner}
           />
         )}
 
@@ -254,25 +252,27 @@ export function ChatSidebar({
             apkDownloadUrl={appConfig?.apkDownloadUrl}
             onOpenNewChat={onOpenNewChat}
             onOpenSettings={onOpenSettings}
-            adEligible={adEligibility.globalBanner}
           />
         )}
 
         {activeMainTab === 'chats' && (
           <div className="relative flex min-h-0 flex-1 flex-col bg-white">
-            {/* Header Chat: Judul SMessaging utuh di kiri + SMessaging_Home_Banner di kanan */}
-            <header className="flex min-h-[60px] shrink-0 items-center justify-between gap-2 border-b border-sky-100/80 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-4">
+            {/* Header Chat: Judul SMessaging utuh di kiri */}
+            <header
+              data-chat-header="true"
+              className="flex min-h-[60px] shrink-0 items-center justify-between gap-2 border-b border-sky-100/80 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-4"
+            >
               <div className="shrink-0 whitespace-nowrap">
                 <BrandWordmark size="sm" />
               </div>
-
-              <AdMobSlot
-                slotKey="home_banner"
-                page="chats_list"
-                eligible={adEligibility.homeBanner}
-                compact
-              />
             </header>
+
+            <AdMobSlot
+              slotKey="home_banner"
+              page="chats_list"
+              eligible={adEligibility.homeBanner}
+              className="shrink-0 border-b border-sky-100/70 bg-white"
+            />
 
             {/* Bilah pencarian kapsul + chip filter dengan jarak lega dari header */}
             <div className="shrink-0 space-y-3 border-b border-sky-100 bg-white px-4 pt-3.5 pb-3.5">
@@ -499,8 +499,28 @@ export function ChatSidebar({
         )}
       </div>
 
+      {/* Dock Banner Global di atas bilah navigasi bawah (hanya untuk Kontak, Panggilan, Fitur) */}
+      <AdMobSlot
+        slotKey="global_banner"
+        page={
+          activeMainTab === 'contacts' ||
+          activeMainTab === 'calls' ||
+          activeMainTab === 'features'
+            ? activeMainTab
+            : 'hidden'
+        }
+        eligible={
+          adEligibility.globalBanner &&
+          (activeMainTab === 'contacts' ||
+            activeMainTab === 'calls' ||
+            activeMainTab === 'features')
+        }
+        className="shrink-0 border-t border-sky-100 bg-white"
+      />
+
       {/* Bilah navigasi bawah 5-tab: Chat, Kontak, Panggilan, Pembaruan, Fitur */}
       <nav
+        data-bottom-tab-bar="true"
         aria-label={t.nav.mainNavLabel}
         className="grid min-h-[3.75rem] shrink-0 grid-cols-5 border-t border-sky-100 bg-white px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
       >

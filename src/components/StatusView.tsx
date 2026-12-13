@@ -48,6 +48,7 @@ import type {
   UserProfile,
   UserStatusItem,
 } from '../types/messaging';
+import { admobService } from '../services/admobService';
 import { formatThreadTimestamp } from '../utils/validation';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
 import { AdMobSlot } from './AdMobSlot';
@@ -152,6 +153,14 @@ export function StatusView({
   });
   useRegisterBackOverlay(composerMode !== null, () => setComposerMode(null));
   useRegisterBackOverlay(Boolean(viewerFeed), () => setViewerFeed(null));
+
+  const hasStatusOverlay = Boolean(composerMode !== null || viewerFeed !== null);
+  useEffect(() => {
+    admobService.setOverlaySuppression('status_overlay', hasStatusOverlay);
+    return () => {
+      admobService.setOverlaySuppression('status_overlay', false);
+    };
+  }, [hasStatusOverlay]);
 
   useEffect(() => {
     setOwnStatuses(loadActiveUserStatuses(profile.id));
@@ -884,7 +893,7 @@ export function StatusView({
         <AdMobSlot
           slotKey="updates_native"
           page="updates"
-          eligible={adEligible}
+          eligible={adEligible && !hasStatusOverlay}
         />
 
         {/* Bagian 2: Panel Bagikan status */}

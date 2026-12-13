@@ -3388,6 +3388,14 @@ export default function App() {
   const isMaintenanceBlocked = Boolean(
     appConfig.maintenanceMode && state.profile?.role !== 'admin'
   );
+  const hasBlockingModal = Boolean(
+    confirmAction ||
+      deleteTarget ||
+      directHelpTopic ||
+      newChatOpen ||
+      newContactOpen ||
+      manageModalFocus
+  );
   const adPlacementContext: AdMobPlacementContext = {
     isAdminRoute: adminRouteActive,
     isAuthenticated: Boolean(state.session && state.profile),
@@ -3401,6 +3409,7 @@ export default function App() {
     isDesktopViewport,
     hasActiveThreadOpen: Boolean(activeThread),
     isKeyboardOpen,
+    hasBlockingModal,
   };
   const homeBannerEligible = shouldShowHomeBanner(adPlacementContext);
   const updatesNativeEligible = shouldShowUpdatesNativeAd(adPlacementContext);
@@ -3608,7 +3617,6 @@ export default function App() {
   useEffect(() => {
     if (!isNativeMobile) return;
     void admobService.initialize();
-    void admobService.removeBanner();
   }, [isNativeMobile]);
 
   useEffect(() => {

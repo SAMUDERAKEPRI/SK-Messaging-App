@@ -37,6 +37,7 @@ import type {
   UserAppPreferences,
   UserProfile,
 } from '../types/messaging';
+import { admobService } from '../services/admobService';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
 import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
@@ -151,6 +152,16 @@ export function ProfileSettingsDrawer({
   }, [open, modalTopic, onClose]);
 
   useRegisterBackOverlay(open && modalTopic !== null, () => setModalTopic(null));
+
+  useEffect(() => {
+    admobService.setOverlaySuppression(
+      'settings_modal',
+      Boolean(open && modalTopic !== null)
+    );
+    return () => {
+      admobService.setOverlaySuppression('settings_modal', false);
+    };
+  }, [open, modalTopic]);
 
   if (!open) return null;
 
@@ -825,12 +836,6 @@ export function ProfileSettingsDrawer({
             </button>
           </section>
 
-          <AdMobSlot
-            slotKey="global_banner"
-            page="settings"
-            eligible={open && adEligible}
-          />
-
           <button
             type="button"
             onClick={() => setModalTopic('about')}
@@ -843,6 +848,13 @@ export function ProfileSettingsDrawer({
             </p>
           </button>
         </div>
+
+        <AdMobSlot
+          slotKey="global_banner"
+          page="settings"
+          eligible={open && adEligible && modalTopic === null}
+          className="shrink-0 border-t border-sky-100 bg-white pb-[env(safe-area-inset-bottom)]"
+        />
 
         <HelpAndAboutModals
           topic={modalTopic}

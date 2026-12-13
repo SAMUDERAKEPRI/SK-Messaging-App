@@ -187,8 +187,10 @@ function parseAppConfig(data: Record<string, unknown>): AppGlobalConfig {
   );
   const rawApkUrl =
     typeof data.apkDownloadUrl === 'string' ? data.apkDownloadUrl.trim().slice(0, 500) : '';
+  const LEGACY_V1_APK_URL =
+    'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.0.0/SMessaging-v1.0.0-build1.apk';
   const safeApkUrl =
-    rawApkUrl && /^https:\/\//i.test(rawApkUrl)
+    rawApkUrl && /^https:\/\//i.test(rawApkUrl) && rawApkUrl !== LEGACY_V1_APK_URL
       ? rawApkUrl
       : SMESSAGING_ANDROID_APK_URL;
   const apkVersionLabel =
