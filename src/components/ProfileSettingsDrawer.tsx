@@ -38,6 +38,7 @@ import type {
   UserProfile,
 } from '../types/messaging';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
+import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
 import { HelpAndAboutModals, type HelpAboutModalTopic } from './HelpAndAboutModals';
@@ -58,6 +59,7 @@ interface ProfileSettingsDrawerProps {
   onRequestResetData: () => void;
   onRequestLogout: () => void;
   onNotificationPermissionSynced?: (state: NotificationPermissionState) => void;
+  adEligible?: boolean;
 }
 
 export function ProfileSettingsDrawer({
@@ -71,6 +73,7 @@ export function ProfileSettingsDrawer({
   onRequestResetData,
   onRequestLogout,
   onNotificationPermissionSynced,
+  adEligible = false,
 }: ProfileSettingsDrawerProps) {
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
@@ -821,6 +824,12 @@ export function ProfileSettingsDrawer({
               <ChevronRight className="h-4 w-4 text-rose-400" aria-hidden="true" />
             </button>
           </section>
+
+          <AdMobSlot
+            slotKey="global_banner"
+            page="settings"
+            eligible={open && adEligible}
+          />
 
           <button
             type="button"

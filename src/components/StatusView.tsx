@@ -50,6 +50,7 @@ import type {
 } from '../types/messaging';
 import { formatThreadTimestamp } from '../utils/validation';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
+import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
 
 interface StatusViewProps {
@@ -65,6 +66,7 @@ interface StatusViewProps {
     statusSummary: string;
     replyText: string;
   }) => Promise<void> | void;
+  adEligible?: boolean;
 }
 
 const TEXT_STATUS_BACKGROUNDS = [
@@ -107,6 +109,7 @@ export function StatusView({
   directoryUsers,
   contacts,
   onReplyToStatus,
+  adEligible = false,
 }: StatusViewProps) {
   const now = useNowTick();
   const { language, isEnglish, t } = useLanguage();
@@ -877,6 +880,12 @@ export function StatusView({
             )}
           </div>
         </section>
+
+        <AdMobSlot
+          slotKey="updates_native"
+          page="updates"
+          eligible={adEligible}
+        />
 
         {/* Bagian 2: Panel Bagikan status */}
         <section

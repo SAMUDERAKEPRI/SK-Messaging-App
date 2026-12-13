@@ -123,6 +123,12 @@ export interface AppTranslations {
     modalTransparencyBody: string;
     modalOpenPolicy: string;
   };
+  admob: {
+    adBadge: string;
+    sponsoredLabel: string;
+    defaultCta: string;
+    openAdAria: (label: string) => string;
+  };
   contacts: {
     title: string;
     countSubtitle: (count: number) => string;
@@ -869,6 +875,12 @@ const ID_TRANSLATIONS: AppTranslations = {
     modalTransparencyBody:
       'Iklan disajikan terpisah dari ruang obrolan privat dan mematuhi Kebijakan Privasi SMessaging serta standar penayangan yang aman.',
     modalOpenPolicy: 'Baca Kebijakan Privasi & Ketentuan',
+  },
+  admob: {
+    adBadge: 'Iklan',
+    sponsoredLabel: 'Bersponsor',
+    defaultCta: 'Selengkapnya',
+    openAdAria: (label) => `Buka iklan ${label}`,
   },
   contacts: {
     title: 'Kontak',
@@ -1679,6 +1691,12 @@ const EN_TRANSLATIONS: AppTranslations = {
     modalTransparencyBody:
       'Sponsored content stays separated from private chat rooms and follows the SMessaging Privacy Policy and safe ad standards.',
     modalOpenPolicy: 'Read Privacy Policy & Terms',
+  },
+  admob: {
+    adBadge: 'Ad',
+    sponsoredLabel: 'Sponsored',
+    defaultCta: 'Learn More',
+    openAdAria: (label) => `Open ad ${label}`,
   },
   contacts: {
     title: 'Contacts',

@@ -25,7 +25,13 @@ import {
   getAppConfigOnce,
   subscribeAppConfig,
 } from './services/adminService';
-import { admobService, shouldShowAdMobBanner } from './services/admobService';
+import {
+  admobService,
+  shouldShowGlobalBanner,
+  shouldShowHomeBanner,
+  shouldShowUpdatesNativeAd,
+  type AdMobPlacementContext,
+} from './services/admobService';
 import {
   configureCallAudioRouting,
   resetCallAudioRouting,
@@ -3378,24 +3384,28 @@ export default function App() {
       : null;
 
   const isNativeMobile = Capacitor.isNativePlatform();
+  const isKeyboardOpen = keyboardViewportHeight !== null;
   const isMaintenanceBlocked = Boolean(
     appConfig.maintenanceMode && state.profile?.role !== 'admin'
   );
-  const showAdMobBanner =
-    isNativeMobile &&
-    shouldShowAdMobBanner({
-      isAdminRoute: adminRouteActive,
-      isAuthenticated: Boolean(state.session && state.profile),
-      accountStatus: state.profile?.status,
-      isMaintenanceBlocked,
-      hasActiveCall: Boolean(activeCall),
-      hasIncomingCall: Boolean(incomingCallRecord),
-      settingsOpen,
-      activeMainTab,
-      mobileView,
-      isDesktopViewport,
-      hasActiveThreadOpen: Boolean(activeThread),
-    });
+  const adPlacementContext: AdMobPlacementContext = {
+    isAdminRoute: adminRouteActive,
+    isAuthenticated: Boolean(state.session && state.profile),
+    accountStatus: state.profile?.status,
+    isMaintenanceBlocked,
+    hasActiveCall: Boolean(activeCall),
+    hasIncomingCall: Boolean(incomingCallRecord),
+    settingsOpen,
+    activeMainTab,
+    mobileView,
+    isDesktopViewport,
+    hasActiveThreadOpen: Boolean(activeThread),
+    isKeyboardOpen,
+  };
+  const homeBannerEligible = shouldShowHomeBanner(adPlacementContext);
+  const updatesNativeEligible = shouldShowUpdatesNativeAd(adPlacementContext);
+  const globalBannerEligible = shouldShowGlobalBanner(adPlacementContext);
+  const adPlacementKey = JSON.stringify(adPlacementContext);
 
   const lastExitPromptAtRef = useRef<number | null>(null);
   const backExitTimerRef = useRef<number | null>(null);
@@ -3598,24 +3608,18 @@ export default function App() {
   useEffect(() => {
     if (!isNativeMobile) return;
     void admobService.initialize();
+    void admobService.removeBanner();
   }, [isNativeMobile]);
 
   useEffect(() => {
-    if (!isNativeMobile) return;
-    if (showAdMobBanner) {
-      void admobService.showBottomBanner();
-    } else {
-      void admobService.hideBanner();
-    }
-  }, [isNativeMobile, showAdMobBanner]);
+    admobService.syncPlacementState(JSON.parse(adPlacementKey) as AdMobPlacementContext);
+  }, [adPlacementKey]);
 
   const backExitToastOverlay = backExitToastVisible ? (
     <div
       role="status"
       aria-live="polite"
-      className={`pointer-events-none fixed inset-x-0 z-[90] flex justify-center px-4 ${
-        showAdMobBanner ? 'bottom-[74px]' : 'bottom-6'
-      }`}
+      className="pointer-events-none fixed inset-x-0 bottom-6 z-[90] flex justify-center px-4"
     >
       <div className="rounded-full bg-[#0A2540]/92 px-4 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-sm">
         {tApp.backExitToast}
@@ -3724,9 +3728,7 @@ export default function App() {
           ? { height: `${keyboardViewportHeight}px` }
           : undefined
       }
-      className={`flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F4FAFF] text-[#0A2540] ${
-        showAdMobBanner ? 'pb-[60px]' : ''
-      }`}
+      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F4FAFF] text-[#0A2540]"
     >
       {(state.networkState !== 'online' || networkNotice) && (
         <div
@@ -3870,7 +3872,11 @@ export default function App() {
             isSyncingPhoneContacts={isSyncingPhoneContacts}
             onSyncPhoneContacts={handleSyncPhoneContacts}
             onOpenSettings={() => setSettingsOpen(true)}
-            onOpenHelpTopic={(topic) => setDirectHelpTopic(topic)}
+            adEligibility={{
+              homeBanner: homeBannerEligible,
+              updatesNative: updatesNativeEligible,
+              globalBanner: globalBannerEligible,
+            }}
           />
         </div>
 
@@ -4004,6 +4010,7 @@ export default function App() {
         }}
         onRequestResetData={() => setConfirmAction('reset')}
         onRequestLogout={() => setConfirmAction('logout')}
+        adEligible={globalBannerEligible}
       />
 
       {directHelpTopic && (

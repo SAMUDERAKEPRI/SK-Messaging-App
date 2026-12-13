@@ -5,13 +5,11 @@ import {
   Check,
   Copy,
   Download,
-  ExternalLink,
   FileCode2,
   HelpCircle,
   Info,
   Lightbulb,
   Lock,
-  Megaphone,
   MessageSquarePlus,
   PhoneCall,
   Send,
@@ -48,7 +46,6 @@ export type HelpAboutModalTopic =
   | 'policy'
   | 'about'
   | 'licenses'
-  | 'sponsor'
   | null;
 
 interface HelpAndAboutModalsProps {
@@ -217,7 +214,7 @@ export function HelpAndAboutModals({
   onSelectTopic,
   onClose,
 }: HelpAndAboutModalsProps) {
-  const { isEnglish: ctxIsEnglish, t } = useLanguage();
+  const { isEnglish: ctxIsEnglish } = useLanguage();
   const english = isEnglish !== undefined ? isEnglish : ctxIsEnglish;
   const [policyTab, setPolicyTab] = useState<'privacy' | 'terms'>('privacy');
   const [feedbackKind, setFeedbackKind] = useState<'bug' | 'suggestion'>('bug');
@@ -293,17 +290,6 @@ export function HelpAndAboutModals({
       : resolvedApkUrl.split('/').pop()?.split('?')[0] ||
         SMESSAGING_ANDROID_APK_FILENAME;
   const isDirectApkFile = /\.apk($|\?)/i.test(resolvedApkUrl);
-
-  const sponsorConfig = appConfig?.sponsorConfig;
-  const customSponsorTitle = sponsorConfig?.title?.trim() || '';
-  const customSponsorDesc = sponsorConfig?.description?.trim() || '';
-  const customSponsorCtaLabel =
-    sponsorConfig?.ctaLabel?.trim() ||
-    (english ? 'Visit Partner' : 'Kunjungi Mitra');
-  const rawSponsorUrl = sponsorConfig?.ctaUrl?.trim() || '';
-  const safeSponsorCtaUrl = /^https?:\/\//i.test(rawSponsorUrl)
-    ? rawSponsorUrl
-    : '';
 
   const handleSubmitFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -506,7 +492,6 @@ export function HelpAndAboutModals({
               {topic === 'policy' && <Lock className="h-4.5 w-4.5 shrink-0 text-[#00D2FF]" aria-hidden="true" />}
               {topic === 'about' && <Info className="h-4.5 w-4.5 shrink-0 text-[#00D2FF]" aria-hidden="true" />}
               {topic === 'licenses' && <FileCode2 className="h-4.5 w-4.5 shrink-0 text-[#00D2FF]" aria-hidden="true" />}
-              {topic === 'sponsor' && <Megaphone className="h-4.5 w-4.5 shrink-0 text-[#00D2FF]" aria-hidden="true" />}
               <h3
                 id="help-about-modal-title"
                 className="font-display truncate text-base font-bold text-white"
@@ -520,7 +505,6 @@ export function HelpAndAboutModals({
                 {topic === 'about' && (english ? 'App Info & Licenses' : 'Info Aplikasi & Lisensi')}
                 {topic === 'licenses' &&
                   (english ? 'Open-Source Licenses' : 'Lisensi Open-Source')}
-                {topic === 'sponsor' && t.sponsor.modalTitle}
               </h3>
             </div>
           </div>
@@ -963,84 +947,6 @@ export function HelpAndAboutModals({
                   </div>
                 ))}
               </div>
-            </div>
-          )}
-
-          {topic === 'sponsor' && (
-            <div className="space-y-4">
-              {(customSponsorTitle || customSponsorDesc || safeSponsorCtaUrl) && (
-                <div className="rounded-2xl border border-sky-200 bg-gradient-to-br from-[#F4FAFF] to-[#ECFEFF]/70 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-bold text-[#0369A1]">
-                      <Megaphone className="h-3 w-3" aria-hidden="true" />
-                      <span>{t.sponsor.adBadge}</span>
-                    </span>
-                    <span className="text-[11px] font-medium text-[#52667A]">
-                      {t.sponsor.verifiedPartner}
-                    </span>
-                  </div>
-                  <h4 className="mt-2.5 text-sm font-bold text-[#0A2540]">
-                    {customSponsorTitle || t.sponsor.title}
-                  </h4>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#52667A]">
-                    {customSponsorDesc || t.sponsor.description}
-                  </p>
-                  {safeSponsorCtaUrl && (
-                    <a
-                      href={safeSponsorCtaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-sk-primary mt-3 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white"
-                    >
-                      <span>{customSponsorCtaLabel}</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-              )}
-
-              <div className="rounded-2xl border border-sky-100 bg-[#F4FAFF] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-[10px] font-bold text-[#0369A1]">
-                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                    <span>{t.sponsor.modalBadge}</span>
-                  </span>
-                  <span className="text-[11px] font-medium text-[#52667A]">
-                    {t.sponsor.modalSubtitle}
-                  </span>
-                </div>
-                <h4 className="mt-2.5 text-sm font-bold text-[#0A2540]">
-                  {t.sponsor.modalHeadline}
-                </h4>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#52667A]">
-                  {t.sponsor.modalBody1}
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-[#52667A]">
-                  {t.sponsor.modalBody2}
-                </p>
-                <p className="mt-2.5 text-[11px] font-semibold text-[#0A2540]">
-                  {t.sponsor.modalPublisherLabel}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-sky-100 bg-white p-4">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#0A2540]">
-                  <Lock className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
-                  <span>{t.sponsor.modalTransparencyTitle}</span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#52667A]">
-                  {t.sponsor.modalTransparencyBody}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onSelectTopic('policy')}
-                className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#0099E5] transition-colors hover:bg-sky-50"
-              >
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t.sponsor.modalOpenPolicy}</span>
-              </button>
             </div>
           )}
         </div>

@@ -15,10 +15,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {
-  ADMOB_BANNER_UNIT_ID,
-  ADMOB_BANNER_UNIT_NAME,
-} from '../config/admobConfig';
 import { useLanguage } from '../i18n/LanguageContext';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type { PhoneContactsSyncResult } from '../services/phoneContactsService';
@@ -46,12 +42,12 @@ import {
   formatFullDateTime,
   formatThreadTimestamp,
 } from '../utils/validation';
+import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
 import { CallsView, type CallPeerTarget } from './CallsView';
 import { ContactsView } from './ContactsView';
 import { FeaturesHubView } from './FeaturesHubView';
-import type { HelpAboutModalTopic } from './HelpAndAboutModals';
 import { StatusView } from './StatusView';
 
 export type MainNavTab = 'chats' | 'contacts' | 'calls' | 'status' | 'features';
@@ -103,7 +99,11 @@ interface ChatSidebarProps {
   isSyncingPhoneContacts?: boolean;
   onSyncPhoneContacts?: () => Promise<PhoneContactsSyncResult>;
   onOpenSettings: () => void;
-  onOpenHelpTopic: (topic: HelpAboutModalTopic) => void;
+  adEligibility?: {
+    homeBanner: boolean;
+    updatesNative: boolean;
+    globalBanner: boolean;
+  };
 }
 
 function SidebarStatusIcon({ status }: { status: MessageStatus }) {
@@ -162,7 +162,11 @@ export function ChatSidebar({
   isSyncingPhoneContacts,
   onSyncPhoneContacts,
   onOpenSettings,
-  onOpenHelpTopic,
+  adEligibility = {
+    homeBanner: false,
+    updatesNative: false,
+    globalBanner: false,
+  },
 }: ChatSidebarProps) {
   const now = useNowTick();
   const { language, t } = useLanguage();
@@ -212,8 +216,7 @@ export function ChatSidebar({
             onResetContactName={onResetContactName}
             onRequestDeleteContact={onRequestDeleteContact}
             onStartCallWithPeer={onStartCallWithPeer}
-            sponsorConfig={appConfig?.sponsorConfig}
-            onOpenAboutSponsor={() => onOpenHelpTopic('sponsor')}
+            adEligible={adEligibility.globalBanner}
           />
         )}
 
@@ -228,6 +231,7 @@ export function ChatSidebar({
             onStartCallWithPeer={onStartCallWithPeer}
             onClearLocalCallHistory={onClearLocalCallHistory}
             onOpenNewContact={onOpenNewContact}
+            adEligible={adEligibility.globalBanner}
           />
         )}
 
@@ -239,6 +243,7 @@ export function ChatSidebar({
             directoryUsers={directoryUsers}
             contacts={contacts}
             onReplyToStatus={onReplyToStatus}
+            adEligible={adEligibility.updatesNative}
           />
         )}
 
@@ -249,34 +254,24 @@ export function ChatSidebar({
             apkDownloadUrl={appConfig?.apkDownloadUrl}
             onOpenNewChat={onOpenNewChat}
             onOpenSettings={onOpenSettings}
+            adEligible={adEligibility.globalBanner}
           />
         )}
 
         {activeMainTab === 'chats' && (
           <div className="relative flex min-h-0 flex-1 flex-col bg-white">
-            {/* Header Chat: Teks SMessaging di kiri + slot sponsor ringkas di kanan */}
+            {/* Header Chat: Judul SMessaging utuh di kiri + SMessaging_Home_Banner di kanan */}
             <header className="flex min-h-[60px] shrink-0 items-center justify-between gap-2 border-b border-sky-100/80 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-4">
-              <div className="shrink-0">
+              <div className="shrink-0 whitespace-nowrap">
                 <BrandWordmark size="sm" />
               </div>
 
-              {appConfig?.sponsorConfig?.enabled !== false && (
-                <button
-                  type="button"
-                  data-admob-unit-id={ADMOB_BANNER_UNIT_ID}
-                  data-admob-unit-name={ADMOB_BANNER_UNIT_NAME}
-                  onClick={() => onOpenHelpTopic('sponsor')}
-                  aria-label={t.chats.sponsorPillAria}
-                  className="inline-flex min-h-[32px] max-w-[185px] shrink-0 items-center gap-1.5 rounded-full border border-sky-200/90 bg-gradient-to-r from-[#F4FAFF] to-[#E0F2FE]/80 px-2.5 py-1 text-left transition-colors hover:border-[#00B4F0] hover:bg-[#E0F2FE]"
-                >
-                  <span className="inline-flex shrink-0 items-center rounded-md bg-white px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide text-[#0369A1] ring-1 ring-sky-200/80">
-                    {t.chats.sponsorPillAd}
-                  </span>
-                  <span className="truncate text-[11px] font-semibold text-[#0A2540]">
-                    {appConfig?.sponsorConfig?.pillLabel?.trim() || t.chats.sponsorPillLabel}
-                  </span>
-                </button>
-              )}
+              <AdMobSlot
+                slotKey="home_banner"
+                page="chats_list"
+                eligible={adEligibility.homeBanner}
+                compact
+              />
             </header>
 
             {/* Bilah pencarian kapsul + chip filter dengan jarak lega dari header */}

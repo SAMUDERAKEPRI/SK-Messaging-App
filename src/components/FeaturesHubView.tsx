@@ -16,12 +16,14 @@ import {
 } from '../config/appLinks';
 import { useLanguage } from '../i18n/LanguageContext';
 import type { UserProfile } from '../types/messaging';
+import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
 
 interface FeaturesHubViewProps {
   profile: UserProfile;
   apkVersionLabel?: string;
   apkDownloadUrl?: string;
+  adEligible?: boolean;
   onOpenNewChat: () => void;
   onOpenSettings: () => void;
 }
@@ -57,6 +59,7 @@ export function FeaturesHubView({
   profile,
   apkVersionLabel,
   apkDownloadUrl,
+  adEligible = false,
   onOpenNewChat,
   onOpenSettings,
 }: FeaturesHubViewProps) {
@@ -319,6 +322,12 @@ export function FeaturesHubView({
             )}
           </div>
         </section>
+
+        <AdMobSlot
+          slotKey="global_banner"
+          page="features"
+          eligible={adEligible}
+        />
       </div>
     </div>
   );

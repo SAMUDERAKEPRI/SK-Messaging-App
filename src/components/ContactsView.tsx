@@ -25,7 +25,6 @@ import type {
   ChatThread,
   ConnectionMode,
   ContactEntry,
-  SponsorConfig,
   UserProfile,
 } from '../types/messaging';
 import {
@@ -41,9 +40,9 @@ import {
   validateContactName,
 } from '../utils/validation';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
+import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
 import type { CallPeerTarget } from './CallsView';
-import { NativeSponsoredAdCard } from './NativeSponsoredAdCard';
 import { loadContactAliasMap } from './NewContactModal';
 
 interface ContactsViewProps {
@@ -73,8 +72,7 @@ interface ContactsViewProps {
     threadId?: string
   ) => void;
   onStartCallWithPeer: (target: CallPeerTarget, callType: CallType) => void;
-  sponsorConfig?: SponsorConfig;
-  onOpenAboutSponsor?: () => void;
+  adEligible?: boolean;
 }
 
 interface ResolvedContactRow {
@@ -109,8 +107,7 @@ export function ContactsView({
   onResetContactName,
   onRequestDeleteContact,
   onStartCallWithPeer,
-  sponsorConfig,
-  onOpenAboutSponsor,
+  adEligible = false,
 }: ContactsViewProps) {
   const { language, isEnglish, t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
@@ -593,6 +590,13 @@ export function ContactsView({
             </span>
           </button>
         )}
+
+        <AdMobSlot
+          slotKey="global_banner"
+          page="contacts"
+          eligible={adEligible}
+          className="mt-1"
+        />
       </div>
 
       {/* Daftar Kontak Milik Akun Sendiri */}
@@ -605,13 +609,6 @@ export function ContactsView({
             {listError}
           </div>
         )}
-
-        <div className="pt-1">
-          <NativeSponsoredAdCard
-            sponsorConfig={sponsorConfig}
-            onOpenAboutSponsor={onOpenAboutSponsor}
-          />
-        </div>
 
         {/* Hasil Penemuan Nomor Telepon Terdaftar di SMessaging */}
         {connectionMode === 'firebase' &&
