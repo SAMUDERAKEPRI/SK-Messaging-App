@@ -1,29 +1,28 @@
 import {
   ArrowLeft,
-  ChevronDown,
   Lock,
   Mail,
-  Phone,
-  Search,
   ShieldAlert,
   ShieldCheck,
   User,
   UserPlus,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { getCountryDisplayName } from '../data/countryCodes';
+import type { LegalDocumentType } from '../data/legalDocuments';
+import { useLanguage } from '../i18n/LanguageContext';
 import { isFirebaseConfigured, missingFirebaseEnvVars } from '../lib/firebase';
 import { authService } from '../services/authService';
 import type { AppGlobalConfig, AuthSession, UserProfile } from '../types/messaging';
 import { normalizePhoneNumber } from '../utils/phoneUtils';
 import {
-  COUNTRY_CODES,
+  detectCountryCodeForPhoneInput,
   validateEmailInput,
   validatePhoneInput,
 } from '../utils/validation';
-import { useLanguage } from '../i18n/LanguageContext';
-import type { LegalDocumentType } from '../data/legalDocuments';
 import { BrandWordmark } from './BrandLogo';
+import { InternationalPhoneField } from './InternationalPhoneField';
 import { LegalDocumentModalContent } from './LegalDocumentView';
 
 interface AuthGateScreenProps {
@@ -34,10 +33,33 @@ interface AuthGateScreenProps {
 
 type AuthTab = 'login' | 'register';
 
+function GoogleGlyph() {
+  return (
+    <svg className="h-4.5 w-4.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.51 5.51 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.65Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.3a7.21 7.21 0 0 1 0-4.6V6.6H1.28a12 12 0 0 0 0 10.8l4-3.1Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.76 0 3.34.6 4.58 1.79l3.44-3.44C17.94 1.19 15.23 0 12 0A12 12 0 0 0 1.28 6.6l4 3.1C6.23 6.86 8.88 4.75 12 4.75Z"
+      />
+    </svg>
+  );
+}
+
 /**
  * Layar masuk & pendaftaran anggota baru SMessaging — Global Connection:
- * - Tab "Masuk": Email & Kata Sandi
- * - Tab "Daftar Anggota Baru": Nama Lengkap, Email, Nomor Telepon / WhatsApp wajib diisi, dan Kata Sandi
+ * - Tab "Masuk": Email & Kata Sandi + Google Sign-In
+ * - Tab "Daftar Akun": Nama Lengkap, Email, Nomor Telepon / WhatsApp Global E.164, dan Kata Sandi
  */
 export function AuthGateScreen({
   appConfig,
@@ -53,14 +75,18 @@ export function AuthGateScreen({
   const [fullName, setFullName] = useState<string>('');
   const [registerEmail, setRegisterEmail] = useState<string>('');
   const [countryCode, setCountryCode] = useState<string>('+62');
-  const [countryPickerOpen, setCountryPickerOpen] = useState<boolean>(false);
-  const [countrySearch, setCountrySearch] = useState<string>('');
   const [phoneInput, setPhoneInput] = useState<string>('');
   const [registerPassword, setRegisterPassword] = useState<string>('');
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [legalModalType, setLegalModalType] = useState<LegalDocumentType | null>(null);
+
+  const isRegistrationOpen =
+    appConfig.allowRegistration && appConfig.registrationMode !== 'closed';
+  const isAutoVerifiedMode =
+    appConfig.registrationMode === 'auto_after_email_verification';
 
   useEffect(() => {
     if (!legalModalType) return;
@@ -72,22 +98,6 @@ export function AuthGateScreen({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [legalModalType]);
-
-  const selectedCountry = useMemo(
-    () => COUNTRY_CODES.find((c) => c.code === countryCode) ?? COUNTRY_CODES[0],
-    [countryCode]
-  );
-
-  const filteredCountries = useMemo(() => {
-    const q = countrySearch.trim().toLowerCase();
-    if (!q) return COUNTRY_CODES;
-    return COUNTRY_CODES.filter(
-      (item) =>
-        item.code.toLowerCase().includes(q) ||
-        item.label.toLowerCase().includes(q) ||
-        item.short.toLowerCase().includes(q)
-    );
-  }, [countrySearch]);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,11 +133,30 @@ export function AuthGateScreen({
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    setErrorMessage(null);
+    setIsGoogleSubmitting(true);
+    try {
+      const result = await authService.signInWithGoogle();
+      onAuthenticated(result.session, result.profile);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to sign in with Google.'
+            : 'Gagal masuk menggunakan akun Google.'
+      );
+    } finally {
+      setIsGoogleSubmitting(false);
+    }
+  };
+
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    if (!appConfig.allowRegistration) {
+    if (!isRegistrationOpen) {
       setErrorMessage(t.auth.errorRegistrationClosed);
       return;
     }
@@ -152,6 +181,12 @@ export function AuthGateScreen({
 
     const standardizedPhone =
       normalizePhoneNumber(phoneCheck.normalized, countryCode) || phoneCheck.normalized;
+    const resolvedCountryCode = detectCountryCodeForPhoneInput(
+      countryCode,
+      standardizedPhone
+    );
+    const resolvedCountryName =
+      getCountryDisplayName(resolvedCountryCode, language) ?? resolvedCountryCode;
 
     if (registerPassword.length < 6) {
       setErrorMessage(t.auth.errorPasswordMin);
@@ -164,6 +199,8 @@ export function AuthGateScreen({
         displayName: cleanedName,
         email: emailCheck.normalized,
         phoneNumber: standardizedPhone,
+        countryCode: resolvedCountryCode,
+        countryName: resolvedCountryName,
         password: registerPassword,
       });
       onAuthenticated(result.session, result.profile);
@@ -179,6 +216,8 @@ export function AuthGateScreen({
       setIsSubmitting(false);
     }
   };
+
+  const busy = isSubmitting || isGoogleSubmitting;
 
   return (
     <div className="bg-hero-gradient flex min-h-[100dvh] w-full flex-col justify-between overflow-x-hidden px-4 py-6 text-[#0A2540] sm:px-8 sm:py-8">
@@ -211,12 +250,13 @@ export function AuthGateScreen({
               <p className="mt-1.5 text-sm text-[#475569]">
                 {activeTab === 'login'
                   ? t.auth.subtitle
-                  : t.auth.pendingNotice}
+                  : isAutoVerifiedMode
+                    ? t.auth.autoVerifiedNotice
+                    : t.auth.pendingNotice}
               </p>
             </div>
           </div>
 
-          {/* 3 Langkah Ringkas untuk Pengguna Umum */}
           <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-sky-100 bg-[#F4FAFF] p-2.5 text-center">
             <div className="rounded-xl bg-white px-2 py-2 shadow-2xs">
               <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-[#0369A1]">
@@ -231,7 +271,7 @@ export function AuthGateScreen({
                 2
               </span>
               <p className="mt-1 text-[11px] font-semibold text-[#0A2540]">
-                {isEnglish ? 'Verify Access' : 'Verifikasi Akses'}
+                {isEnglish ? 'Verify Email' : 'Verifikasi Email'}
               </p>
             </div>
             <div className="rounded-xl bg-white px-2 py-2 shadow-2xs">
@@ -280,7 +320,7 @@ export function AuthGateScreen({
               type="button"
               role="tab"
               aria-selected={activeTab === 'login'}
-              disabled={isSubmitting}
+              disabled={busy}
               onClick={() => {
                 setActiveTab('login');
                 setErrorMessage(null);
@@ -297,7 +337,7 @@ export function AuthGateScreen({
               type="button"
               role="tab"
               aria-selected={activeTab === 'register'}
-              disabled={isSubmitting}
+              disabled={busy}
               onClick={() => {
                 setActiveTab('register');
                 setErrorMessage(null);
@@ -334,7 +374,7 @@ export function AuthGateScreen({
                     placeholder={t.auth.loginEmailPlaceholder}
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    disabled={isSubmitting}
+                    disabled={busy}
                     className="min-h-[46px] w-full rounded-2xl border border-sky-200 bg-white pr-3.5 pl-10 text-sm text-[#0A2540] placeholder:text-slate-600 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
                   />
                 </div>
@@ -360,7 +400,7 @@ export function AuthGateScreen({
                     placeholder={t.auth.loginPasswordPlaceholder}
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
-                    disabled={isSubmitting}
+                    disabled={busy}
                     className="min-h-[46px] w-full rounded-2xl border border-sky-200 bg-white pr-3.5 pl-10 text-sm text-[#0A2540] placeholder:text-slate-600 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
                   />
                 </div>
@@ -377,7 +417,7 @@ export function AuthGateScreen({
 
               <button
                 type="submit"
-                disabled={isSubmitting || !isFirebaseConfigured}
+                disabled={busy || !isFirebaseConfigured}
                 className="btn-sk-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <span>{isSubmitting ? t.auth.submittingLogin : t.auth.submitLogin}</span>
@@ -385,7 +425,7 @@ export function AuthGateScreen({
             </form>
           ) : (
             <form onSubmit={(e) => void handleRegisterSubmit(e)} className="mt-5 space-y-3.5">
-              {!appConfig.allowRegistration && (
+              {!isRegistrationOpen && (
                 <div
                   role="status"
                   className="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900"
@@ -415,7 +455,7 @@ export function AuthGateScreen({
                     placeholder={t.auth.fullNamePlaceholder}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    disabled={isSubmitting || !appConfig.allowRegistration}
+                    disabled={busy || !isRegistrationOpen}
                     className="min-h-[46px] w-full rounded-2xl border border-sky-200 bg-white pr-3.5 pl-10 text-sm text-[#0A2540] placeholder:text-slate-600 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:bg-slate-50"
                   />
                 </div>
@@ -441,116 +481,21 @@ export function AuthGateScreen({
                     placeholder={t.auth.registerEmailPlaceholder}
                     value={registerEmail}
                     onChange={(e) => setRegisterEmail(e.target.value)}
-                    disabled={isSubmitting || !appConfig.allowRegistration}
+                    disabled={busy || !isRegistrationOpen}
                     className="min-h-[46px] w-full rounded-2xl border border-sky-200 bg-white pr-3.5 pl-10 text-sm text-[#0A2540] placeholder:text-slate-600 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:bg-slate-50"
                   />
                 </div>
               </div>
 
-              <div className="relative">
-                <label
-                  htmlFor="auth-register-phone"
-                  className="block text-sm font-medium text-[#0A2540]"
-                >
-                  {t.auth.phoneLabel}
-                </label>
-                <div className="mt-1.5 flex gap-2">
-                  <button
-                    type="button"
-                    disabled={isSubmitting || !appConfig.allowRegistration}
-                    onClick={() => setCountryPickerOpen((prev) => !prev)}
-                    aria-expanded={countryPickerOpen}
-                    className="inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-2xl border border-sky-200 bg-[#F4FAFF] px-3 text-sm font-semibold text-[#0A2540] transition-colors hover:bg-sky-50 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:opacity-60"
-                  >
-                    <span className="sr-only">
-                      {isEnglish ? 'Select phone country code: ' : 'Pilih kode negara telepon: '}
-                    </span>
-                    <span>{selectedCountry.short} </span>
-                    <span className="text-[#0369A1]">{selectedCountry.code}</span>
-                    <ChevronDown className="h-3.5 w-3.5 text-[#475569]" aria-hidden="true" />
-                  </button>
-                  <div className="relative min-w-0 flex-1">
-                    <Phone
-                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#52667A]"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="auth-register-phone"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      required
-                      placeholder="0812 3456 7890"
-                      value={phoneInput}
-                      onChange={(e) => setPhoneInput(e.target.value)}
-                      disabled={isSubmitting || !appConfig.allowRegistration}
-                      className="min-h-[46px] w-full rounded-2xl border border-sky-200 bg-white pr-3.5 pl-10 text-sm text-[#0A2540] placeholder:text-slate-600 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:bg-slate-50"
-                    />
-                  </div>
-                </div>
-                {phoneInput.trim() && (
-                  <p className="mt-1 text-[11px] text-[#475569]">
-                    {isEnglish ? 'Standard account format:' : 'Format standar akun:'}{' '}
-                    <span className="font-semibold text-[#0369A1]">
-                      {normalizePhoneNumber(phoneInput, countryCode) || phoneInput.trim()}
-                    </span>
-                  </p>
-                )}
-
-                {countryPickerOpen && (
-                  <div className="absolute right-0 left-0 z-30 mt-2 overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-xl">
-                    <div className="border-b border-sky-100 bg-[#F4FAFF] p-2">
-                      <div className="relative">
-                        <Search
-                          className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#52667A]"
-                          aria-hidden="true"
-                        />
-                        <input
-                          type="search"
-                          value={countrySearch}
-                          onChange={(e) => setCountrySearch(e.target.value)}
-                          placeholder={
-                            isEnglish
-                              ? 'Search country or code (+62, +65, +1)...'
-                              : 'Cari negara atau kode (+62, +65, +1)...'
-                          }
-                          className="min-h-[36px] w-full rounded-xl border border-sky-200 bg-white pr-3 pl-8 text-xs text-[#0A2540] placeholder:text-slate-600 focus:border-[#00B4F0] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                    <ul className="custom-scrollbar max-h-44 divide-y divide-slate-100 overflow-y-auto">
-                      {filteredCountries.length === 0 ? (
-                        <li className="px-3.5 py-3 text-center text-xs text-[#52667A]">
-                          {isEnglish ? 'Country code not found' : 'Kode negara tidak ditemukan'}
-                        </li>
-                      ) : (
-                        filteredCountries.map((item) => (
-                          <li key={item.code}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCountryCode(item.code);
-                                setCountryPickerOpen(false);
-                                setCountrySearch('');
-                              }}
-                              className={`flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-sky-50 ${
-                                item.code === countryCode
-                                  ? 'bg-[#E0F2FE] font-bold text-[#0A2540]'
-                                  : 'text-[#0A2540]'
-                              }`}
-                            >
-                              <span>{item.label}</span>
-                              <span className="font-mono text-[11px] text-[#52667A]">
-                                {item.short}
-                              </span>
-                            </button>
-                          </li>
-                        ))
-                      )}
-                    </ul>
-                  </div>
-                )}
-              </div>
+              <InternationalPhoneField
+                id="auth-register-phone"
+                label={t.auth.phoneLabel}
+                countryCode={countryCode}
+                phoneInput={phoneInput}
+                disabled={busy || !isRegistrationOpen}
+                onChangeCountryCode={setCountryCode}
+                onChangePhoneInput={setPhoneInput}
+              />
 
               <div>
                 <label
@@ -572,7 +517,7 @@ export function AuthGateScreen({
                     placeholder={t.auth.registerPasswordPlaceholder}
                     value={registerPassword}
                     onChange={(e) => setRegisterPassword(e.target.value)}
-                    disabled={isSubmitting || !appConfig.allowRegistration}
+                    disabled={busy || !isRegistrationOpen}
                     className="min-h-[46px] w-full rounded-2xl border border-sky-200 bg-white pr-3.5 pl-10 text-sm text-[#0A2540] placeholder:text-slate-600 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:bg-slate-50"
                   />
                 </div>
@@ -589,9 +534,7 @@ export function AuthGateScreen({
 
               <button
                 type="submit"
-                disabled={
-                  isSubmitting || !isFirebaseConfigured || !appConfig.allowRegistration
-                }
+                disabled={busy || !isFirebaseConfigured || !isRegistrationOpen}
                 className="btn-sk-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_30px_-6px_rgba(0,180,240,0.35)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <UserPlus className="h-4 w-4" aria-hidden="true" />
@@ -601,6 +544,26 @@ export function AuthGateScreen({
               </button>
             </form>
           )}
+
+          <div className="my-4 flex items-center gap-3">
+            <div className="h-px flex-1 bg-sky-100" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              {t.auth.orDivider}
+            </span>
+            <div className="h-px flex-1 bg-sky-100" />
+          </div>
+
+          <button
+            type="button"
+            disabled={busy || !isFirebaseConfigured}
+            onClick={() => void handleGoogleSignIn()}
+            className="flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-[#0A2540] shadow-2xs transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <GoogleGlyph />
+            <span>
+              {isGoogleSubmitting ? t.auth.submittingGoogle : t.auth.continueWithGoogle}
+            </span>
+          </button>
 
           <div className="mt-5 space-y-2 border-t border-sky-100 pt-4 text-center text-[11px] font-medium text-[#475569]">
             <div className="flex items-center justify-center gap-1.5">

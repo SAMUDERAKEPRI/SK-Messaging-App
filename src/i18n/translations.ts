@@ -10,6 +10,16 @@ export function getStoredUiLanguage(): UiLanguage {
     if (primary === 'en' || primary === 'id') return primary;
     const secondary = window.localStorage.getItem(PUBLIC_LANG_STORAGE_KEY_MIRROR);
     if (secondary === 'en' || secondary === 'id') return secondary;
+    const navLang =
+      'navigator' in window && window.navigator
+        ? window.navigator.language ||
+          (Array.isArray(window.navigator.languages)
+            ? window.navigator.languages[0]
+            : undefined)
+        : undefined;
+    if (typeof navLang === 'string' && navLang.trim()) {
+      return navLang.toLowerCase().startsWith('id') ? 'id' : 'en';
+    }
   } catch {
     // Abaikan jika akses localStorage dibatasi oleh peramban.
   }
@@ -251,6 +261,10 @@ export interface AppTranslations {
     cameraPermissionError: string;
     sampleStatus1: string;
     sampleStatus2: string;
+    announcementSectionTitle: string;
+    announcementOfficialBadge: string;
+    announcementTypeWarning: string;
+    announcementTypeRelease: string;
   };
   features: {
     title: string;
@@ -641,7 +655,15 @@ export interface AppTranslations {
     registerEmailPlaceholder: string;
     rememberNotice: string;
     pendingNotice: string;
+    autoVerifiedNotice: string;
     registrationClosedBanner: string;
+    orDivider: string;
+    continueWithGoogle: string;
+    submittingGoogle: string;
+    searchCountryPlaceholder: string;
+    customCountryCodeBtn: string;
+    customCountryCodePlaceholder: string;
+    noCountryFound: string;
     termsPrefix: string;
     termsLink: string;
     privacyBetween: string;
@@ -665,19 +687,36 @@ export interface AppTranslations {
     badgeMaintenance: string;
     badgeSuspended: string;
     badgePending: string;
+    badgeEmailVerify: string;
+    badgeCompletePhone: string;
     titleMaintenance: string;
     titleSuspended: string;
     titlePending: string;
+    titleEmailVerify: string;
+    titleCompletePhone: string;
     descMaintenance: string;
     descSuspended: string;
     descPending: string;
+    descEmailVerify: (email: string) => string;
+    descCompletePhone: string;
     accountSummaryTitle: string;
     accountNameLabel: string;
+    accountEmailLabel: string;
     accountStatusLabel: string;
     statusSuspended: string;
     statusPending: string;
+    statusEmailUnverified: string;
     refreshBtn: string;
     refreshingBtn: string;
+    checkEmailVerifiedBtn: string;
+    checkingEmailVerifiedBtn: string;
+    resendEmailBtn: string;
+    resendEmailCooldownBtn: (seconds: number) => string;
+    resendEmailSuccess: string;
+    emailStillUnverifiedNotice: string;
+    emailVerifiedActiveNotice: string;
+    savePhoneBtn: string;
+    savingPhoneBtn: string;
     logoutBtn: string;
   };
   app: {
@@ -972,6 +1011,10 @@ const ID_TRANSLATIONS: AppTranslations = {
     cameraPermissionError: 'Izin kamera ditolak atau kamera sedang dipakai aplikasi lain.',
     sampleStatus1: 'Siap terhubung dengan rekan dan tim hari ini melalui SMessaging.',
     sampleStatus2: 'Pembaruan status teks cepat berlaku selama 24 jam penuh.',
+    announcementSectionTitle: 'Pengumuman Resmi SMessaging',
+    announcementOfficialBadge: 'Info Resmi',
+    announcementTypeWarning: 'Pemberitahuan',
+    announcementTypeRelease: 'Rilis Baru',
   },
   features: {
     title: 'Fitur',
@@ -1395,9 +1438,18 @@ const ID_TRANSLATIONS: AppTranslations = {
     registerEmailPlaceholder: 'nama@email.com',
     rememberNotice: 'Sesi autentikasi tetap aman tersimpan di perangkat Anda.',
     pendingNotice:
-      'Akun baru yang mendaftar akan diverifikasi terlebih dahulu oleh pengelola sebelum aktif.',
+      'Akun baru wajib memverifikasi email dan disetujui oleh pengelola sebelum aktif.',
+    autoVerifiedNotice:
+      'Setelah memverifikasi email asli dan nomor WhatsApp/HP, akun Anda akan aktif otomatis.',
     registrationClosedBanner:
       'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola. Silakan masuk jika Anda sudah memiliki akun.',
+    orDivider: 'atau',
+    continueWithGoogle: 'Lanjutkan dengan Google',
+    submittingGoogle: 'Menghubungkan Google...',
+    searchCountryPlaceholder: 'Cari negara atau kode (+62, +1, +65)...',
+    customCountryCodeBtn: 'Masukkan Kode Negara Lain',
+    customCountryCodePlaceholder: 'Contoh: +852',
+    noCountryFound: 'Negara tidak ditemukan. Gunakan tombol kode kustom di bawah.',
     termsPrefix: 'Dengan melanjutkan, Anda menyetujui ',
     termsLink: 'Syarat & Ketentuan',
     privacyBetween: ' serta ',
@@ -1408,7 +1460,7 @@ const ID_TRANSLATIONS: AppTranslations = {
     submittingLogin: 'Memverifikasi...',
     submittingRegister: 'Mendaftarkan akun...',
     errorFullNameMin: 'Nama lengkap wajib diisi minimal 2 karakter.',
-    errorPhoneInvalid: 'Masukkan nomor telepon / WhatsApp yang valid.',
+    errorPhoneInvalid: 'Masukkan nomor telepon / WhatsApp internasional yang valid.',
     errorEmailInvalid: 'Format alamat email tidak valid.',
     errorPasswordMin: 'Kata sandi minimal 6 karakter.',
     errorLoginRequired: 'Masukkan email dan kata sandi terlebih dahulu.',
@@ -1421,22 +1473,42 @@ const ID_TRANSLATIONS: AppTranslations = {
     badgeMaintenance: 'Pemeliharaan Sistem',
     badgeSuspended: 'Akun Ditangguhkan',
     badgePending: 'Menunggu Persetujuan',
+    badgeEmailVerify: 'Verifikasi Email',
+    badgeCompletePhone: 'Lengkapi Nomor Telepon',
     titleMaintenance: 'SMessaging Sedang Pemeliharaan',
     titleSuspended: 'Akses Akun Ditangguhkan',
     titlePending: 'Akun Anda Sedang Ditinjau',
+    titleEmailVerify: 'Verifikasi Alamat Email Anda',
+    titleCompletePhone: 'Lengkapi Nomor HP / WhatsApp',
     descMaintenance:
       'Kami sedang melakukan pemeliharaan terjadwal untuk menjaga stabilitas layanan. Silakan periksa kembali beberapa saat lagi.',
     descSuspended:
       'Akun Anda sementara ditangguhkan oleh pengelola. Hubungi admin PT Media Samudera Kepri untuk informasi lebih lanjut.',
     descPending:
       'Terima kasih telah mendaftar di SMessaging. Akun Anda menunggu aktivasi dari pengelola sebelum dapat mengakses obrolan.',
+    descEmailVerify: (email) =>
+      `Kami telah mengirimkan tautan verifikasi asli ke ${email}. Buka kotak masuk atau folder spam Anda, klik tautan verifikasi, lalu tekan tombol cek ulang di bawah.`,
+    descCompletePhone:
+      'Untuk terhubung dengan kontak global di SMessaging, masukkan nomor HP / WhatsApp internasional Anda (format E.164).',
     accountSummaryTitle: 'Informasi Akun',
     accountNameLabel: 'Nama Pengguna',
+    accountEmailLabel: 'Email Terdaftar',
     accountStatusLabel: 'Status Saat Ini',
     statusSuspended: 'Ditangguhkan',
     statusPending: 'Menunggu Aktivasi',
+    statusEmailUnverified: 'Menunggu Verifikasi Email',
     refreshBtn: 'Periksa Status Sekarang',
     refreshingBtn: 'Memeriksa...',
+    checkEmailVerifiedBtn: 'Saya Sudah Verifikasi / Cek Ulang',
+    checkingEmailVerifiedBtn: 'Memeriksa Verifikasi...',
+    resendEmailBtn: 'Kirim Ulang Email Verifikasi',
+    resendEmailCooldownBtn: (seconds) => `Kirim Ulang (${seconds} dtk)`,
+    resendEmailSuccess: 'Email verifikasi baru telah dikirim. Periksa kotak masuk atau spam Anda.',
+    emailStillUnverifiedNotice:
+      'Email belum terverifikasi di server. Pastikan Anda sudah mengklik tautan dari email SMessaging.',
+    emailVerifiedActiveNotice: 'Email terverifikasi! Mempersiapkan akun Anda...',
+    savePhoneBtn: 'Simpan Nomor & Lanjutkan',
+    savingPhoneBtn: 'Menyimpan...',
     logoutBtn: 'Keluar dari Akun',
   },
   app: {
@@ -1749,6 +1821,10 @@ const EN_TRANSLATIONS: AppTranslations = {
     cameraPermissionError: 'Camera permission denied or currently in use by another app.',
     sampleStatus1: 'Ready to connect with colleagues and friends today via SMessaging.',
     sampleStatus2: 'Quick text status updates stay visible for a full 24 hours.',
+    announcementSectionTitle: 'Official SMessaging Announcements',
+    announcementOfficialBadge: 'Official',
+    announcementTypeWarning: 'Notice',
+    announcementTypeRelease: 'New Release',
   },
   features: {
     title: 'Features',
@@ -2172,9 +2248,18 @@ const EN_TRANSLATIONS: AppTranslations = {
     registerEmailPlaceholder: 'name@email.com',
     rememberNotice: 'Your sign-in session remains securely saved on this device.',
     pendingNotice:
-      'Newly registered accounts require operator verification before becoming active.',
+      'Newly registered accounts require email verification and operator approval before becoming active.',
+    autoVerifiedNotice:
+      'Once your email and international phone/WhatsApp number are verified, your account activates automatically.',
     registrationClosedBanner:
       'New member registration is temporarily paused by the administrator. Please sign in if you already have an account.',
+    orDivider: 'or',
+    continueWithGoogle: 'Continue with Google',
+    submittingGoogle: 'Connecting Google...',
+    searchCountryPlaceholder: 'Search country or code (+62, +1, +65)...',
+    customCountryCodeBtn: 'Enter Custom Country Code',
+    customCountryCodePlaceholder: 'Example: +852',
+    noCountryFound: 'No country found. Use the custom code button below.',
     termsPrefix: 'By continuing, you agree to the official SMessaging ',
     termsLink: 'Terms of Service',
     privacyBetween: ' and ',
@@ -2185,7 +2270,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     submittingLogin: 'Verifying...',
     submittingRegister: 'Creating account...',
     errorFullNameMin: 'Full name must be at least 2 characters.',
-    errorPhoneInvalid: 'Please enter a valid phone / WhatsApp number.',
+    errorPhoneInvalid: 'Please enter a valid international phone / WhatsApp number.',
     errorEmailInvalid: 'Invalid email address format.',
     errorPasswordMin: 'Password must be at least 6 characters.',
     errorLoginRequired: 'Please enter both email and password.',
@@ -2198,22 +2283,42 @@ const EN_TRANSLATIONS: AppTranslations = {
     badgeMaintenance: 'System Maintenance',
     badgeSuspended: 'Account Suspended',
     badgePending: 'Pending Approval',
+    badgeEmailVerify: 'Email Verification',
+    badgeCompletePhone: 'Complete Phone Number',
     titleMaintenance: 'SMessaging Under Maintenance',
     titleSuspended: 'Account Access Suspended',
     titlePending: 'Your Account Is Under Review',
+    titleEmailVerify: 'Verify Your Email Address',
+    titleCompletePhone: 'Complete Your Phone / WhatsApp Number',
     descMaintenance:
       'We are performing scheduled maintenance to keep the service reliable. Please check back shortly.',
     descSuspended:
       'Your account is temporarily suspended by the administrator. Contact PT Media Samudera Kepri support for assistance.',
     descPending:
       'Thank you for registering with SMessaging. Your account is awaiting administrator approval before chat access is enabled.',
+    descEmailVerify: (email) =>
+      `We sent a verification link to ${email}. Open your inbox or spam folder, click the link, then tap Check Again below.`,
+    descCompletePhone:
+      'To connect with contacts globally on SMessaging, enter your international Phone / WhatsApp number (E.164 format).',
     accountSummaryTitle: 'Account Details',
     accountNameLabel: 'Display Name',
+    accountEmailLabel: 'Registered Email',
     accountStatusLabel: 'Current Status',
     statusSuspended: 'Suspended',
     statusPending: 'Pending Activation',
+    statusEmailUnverified: 'Awaiting Email Verification',
     refreshBtn: 'Check Status Now',
     refreshingBtn: 'Checking...',
+    checkEmailVerifiedBtn: "I've Verified / Check Again",
+    checkingEmailVerifiedBtn: 'Checking Verification...',
+    resendEmailBtn: 'Resend Verification Email',
+    resendEmailCooldownBtn: (seconds) => `Resend (${seconds}s)`,
+    resendEmailSuccess: 'A new verification email has been sent. Please check your inbox or spam folder.',
+    emailStillUnverifiedNotice:
+      'Your email is not verified yet. Please click the verification link in the email we sent.',
+    emailVerifiedActiveNotice: 'Email verified! Preparing your account...',
+    savePhoneBtn: 'Save Number & Continue',
+    savingPhoneBtn: 'Saving...',
     logoutBtn: 'Sign Out',
   },
   app: {

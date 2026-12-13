@@ -1,7 +1,10 @@
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   onAuthStateChanged,
+  sendEmailVerification,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
   type Unsubscribe,
@@ -17,6 +20,7 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
+import { getCountryDisplayName } from '../data/countryCodes';
 import { getStoredUiLanguage, type UiLanguage } from '../i18n/translations';
 import {
   auth,
@@ -32,9 +36,10 @@ import type {
   UserProfile,
   UserRole,
 } from '../types/messaging';
-import { normalizePhoneNumber } from '../utils/phoneUtils';
+import { isValidNormalizedPhone, normalizePhoneNumber } from '../utils/phoneUtils';
 import {
   deriveDisplayNameFromIdentity,
+  detectCountryCodeForPhoneInput,
   pickAvatarColor,
   sanitizeContactSubtitle,
 } from '../utils/validation';
@@ -49,7 +54,15 @@ export interface RegisterEmailPayload {
   displayName: string;
   email: string;
   phoneNumber: string;
+  countryCode?: string;
+  countryName?: string;
   password: string;
+}
+
+export interface CompletePhonePayload {
+  phoneNumber: string;
+  countryCode?: string;
+  countryName?: string;
 }
 
 function normalizeRole(value: unknown): UserRole {
@@ -59,6 +72,16 @@ function normalizeRole(value: unknown): UserRole {
 function normalizeStatus(value: unknown): UserAccountStatus {
   if (value === 'active' || value === 'suspended') return value;
   return 'pending';
+}
+
+function normalizeProvider(value: unknown, user?: User | null): 'email' | 'google' | 'anonymous' {
+  if (value === 'google' || value === 'anonymous' || value === 'email') {
+    return value;
+  }
+  const hasGoogle = user?.providerData?.some((p) => p?.providerId === 'google.com');
+  if (hasGoogle) return 'google';
+  if (user?.isAnonymous) return 'anonymous';
+  return 'email';
 }
 
 function toIsoString(value: unknown): string | undefined {
@@ -76,10 +99,21 @@ export function deriveProfileFromFirebaseUser(
   overrides?: Partial<
     Pick<
       UserProfile,
-      'displayName' | 'bio' | 'avatarColor' | 'photoURL' | 'phoneNumber' | 'role' | 'status'
+      | 'displayName'
+      | 'bio'
+      | 'avatarColor'
+      | 'photoURL'
+      | 'phoneNumber'
+      | 'role'
+      | 'status'
+      | 'authProvider'
+      | 'emailVerified'
+      | 'countryCode'
+      | 'countryName'
     >
   >
 ): AuthResult {
+  const provider = normalizeProvider(overrides?.authProvider, user);
   const fallbackName =
     user.displayName?.trim() ||
     (user.email ? deriveDisplayNameFromIdentity('email', user.email) : '') ||
@@ -99,6 +133,10 @@ export function deriveProfileFromFirebaseUser(
     ? normalizePhoneNumber(normalizedPhone).slice(0, 24) || undefined
     : undefined;
 
+  const detectedCountryCode =
+    overrides?.countryCode?.trim() ||
+    (normalizedPhone ? detectCountryCodeForPhoneInput('+62', normalizedPhone) : undefined);
+
   const profile: UserProfile = {
     id: user.uid,
     displayName,
@@ -112,7 +150,22 @@ export function deriveProfileFromFirebaseUser(
     status: overrides?.status ?? 'pending',
     isOnline: true,
     lastSeenAt: new Date().toISOString(),
-    authProvider: 'email',
+    authProvider: provider,
+    emailVerified:
+      overrides?.emailVerified !== undefined
+        ? overrides.emailVerified
+        : Boolean(user.emailVerified || provider === 'google'),
+    ...(detectedCountryCode ? { countryCode: detectedCountryCode } : {}),
+    ...(overrides?.countryName
+      ? { countryName: overrides.countryName }
+      : detectedCountryCode
+        ? {
+            countryName: getCountryDisplayName(
+              detectedCountryCode,
+              getStoredUiLanguage()
+            ),
+          }
+        : {}),
     createdAt: user.metadata?.creationTime ?? new Date().toISOString(),
   };
 
@@ -160,12 +213,21 @@ export function mapFirebaseAuthError(
         : 'Format alamat email tidak valid.';
     case 'auth/too-many-requests':
       return isEn
-        ? 'Too many login attempts. Please wait a moment before trying again.'
-        : 'Terlalu banyak percobaan login. Silakan tunggu beberapa saat sebelum mencoba lagi.';
+        ? 'Too many attempts. Please wait a moment before trying again.'
+        : 'Terlalu banyak percobaan. Silakan tunggu beberapa saat sebelum mencoba lagi.';
     case 'auth/operation-not-allowed':
       return isEn
-        ? 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication -> Sign-in method).'
-        : 'Metode Email/Kata Sandi belum diaktifkan di Firebase Console (Authentication -> Sign-in method).';
+        ? 'This sign-in method is not yet enabled in Firebase Console (Authentication -> Sign-in method).'
+        : 'Metode autentikasi ini belum diaktifkan di Firebase Console (Authentication -> Sign-in method).';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return isEn
+        ? 'Google sign-in popup was closed before completion.'
+        : 'Jendela masuk Google ditutup sebelum selesai.';
+    case 'auth/popup-blocked':
+      return isEn
+        ? 'Google sign-in popup was blocked by your browser. Please allow popups for this site.'
+        : 'Popup masuk Google diblokir oleh peramban. Izinkan popup untuk situs ini lalu coba lagi.';
     case 'auth/network-request-failed':
       return isEn
         ? 'Unable to reach Firebase authentication service. Please check your internet connection.'
@@ -184,16 +246,37 @@ function mapSnapshotToUserProfile(
   data: Record<string, unknown>,
   fallbackUser?: User | null
 ): UserProfile {
+  const provider = normalizeProvider(data.authProvider, fallbackUser);
   const rawPhone =
-    typeof data.phoneNumber === 'string' && data.phoneNumber.trim()
+    typeof data.phoneNumber === 'string' &&
+    data.phoneNumber.trim() &&
+    data.phoneNumber.trim() !== '+6200000000'
       ? data.phoneNumber.trim()
       : undefined;
   const rawPhoneNormalized =
-    typeof data.phoneNormalized === 'string' && data.phoneNormalized.trim()
+    typeof data.phoneNormalized === 'string' &&
+    data.phoneNormalized.trim() &&
+    data.phoneNormalized.trim() !== '+6200000000'
       ? normalizePhoneNumber(data.phoneNormalized).slice(0, 24)
       : rawPhone
         ? normalizePhoneNumber(rawPhone).slice(0, 24)
         : '';
+
+  const emailVerified =
+    typeof data.emailVerified === 'boolean'
+      ? data.emailVerified || Boolean(fallbackUser?.emailVerified)
+      : fallbackUser
+        ? Boolean(fallbackUser.emailVerified || provider === 'google')
+        : true; // Backward compatibility for legacy active accounts
+
+  const countryCode =
+    typeof data.countryCode === 'string' && data.countryCode.trim()
+      ? data.countryCode.trim()
+      : undefined;
+  const countryName =
+    typeof data.countryName === 'string' && data.countryName.trim()
+      ? data.countryName.trim()
+      : undefined;
 
   return {
     id: uid,
@@ -223,7 +306,10 @@ function mapSnapshotToUserProfile(
     status: normalizeStatus(data.status),
     isOnline: Boolean(data.online ?? true),
     lastSeenAt: toIsoString(data.lastSeen) ?? new Date().toISOString(),
-    authProvider: 'email',
+    authProvider: provider,
+    emailVerified,
+    ...(countryCode ? { countryCode } : {}),
+    ...(countryName ? { countryName } : {}),
     createdAt:
       toIsoString(data.createdAt) ??
       fallbackUser?.metadata?.creationTime ??
@@ -233,11 +319,20 @@ function mapSnapshotToUserProfile(
 
 async function syncUserDocumentToFirestore(
   user: User,
-  registrationData?: { displayName?: string; phoneNumber?: string }
+  registrationData?: {
+    displayName?: string;
+    phoneNumber?: string;
+    countryCode?: string;
+    countryName?: string;
+    authProvider?: 'email' | 'google';
+  }
 ): Promise<UserProfile> {
   const base = deriveProfileFromFirebaseUser(user, {
     displayName: registrationData?.displayName,
     phoneNumber: registrationData?.phoneNumber,
+    countryCode: registrationData?.countryCode,
+    countryName: registrationData?.countryName,
+    authProvider: registrationData?.authProvider,
   });
 
   if (!db) return base.profile;
@@ -245,6 +340,8 @@ async function syncUserDocumentToFirestore(
   const userRef = doc(db, 'users', user.uid);
   const userPath = `users/${user.uid}`;
   const resolvedEmail = (user.email ?? '').trim().toLowerCase().slice(0, 160);
+  const provider = normalizeProvider(registrationData?.authProvider, user);
+  const resolvedEmailVerified = Boolean(user.emailVerified || provider === 'google');
 
   try {
     let snap = null;
@@ -268,6 +365,7 @@ async function syncUserDocumentToFirestore(
       const existing = snap.data() as Record<string, unknown>;
       const role = normalizeRole(existing.role);
       const status = normalizeStatus(existing.status);
+      const existingProvider = normalizeProvider(existing.authProvider, user);
       const rawExistingPhone =
         typeof existing.phoneNumber === 'string' && existing.phoneNumber.trim()
           ? existing.phoneNumber.trim()
@@ -280,15 +378,22 @@ async function syncUserDocumentToFirestore(
         : '';
 
       if (status !== 'active') {
+        const shouldSyncEmailVerified =
+          resolvedEmailVerified && existing.emailVerified !== true;
         await updateDoc(userRef, {
           ...(phoneNormalizedToSave && !existing.phoneNormalized
             ? { phoneNormalized: phoneNormalizedToSave }
             : {}),
+          ...(shouldSyncEmailVerified ? { emailVerified: true } : {}),
           online: true,
           lastSeen: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        return mapSnapshotToUserProfile(user.uid, existing, user);
+        const merged = {
+          ...existing,
+          ...(shouldSyncEmailVerified ? { emailVerified: true } : {}),
+        };
+        return mapSnapshotToUserProfile(user.uid, merged, user);
       }
 
       const resolvedName =
@@ -307,6 +412,14 @@ async function syncUserDocumentToFirestore(
         user.photoURL ??
         (typeof existing.photoURL === 'string' ? existing.photoURL : '')
       ).slice(0, 500);
+      const resolvedCountryCode =
+        typeof existing.countryCode === 'string' && existing.countryCode.trim()
+          ? existing.countryCode.trim().slice(0, 8)
+          : base.profile.countryCode?.slice(0, 8);
+      const resolvedCountryName =
+        typeof existing.countryName === 'string' && existing.countryName.trim()
+          ? existing.countryName.trim().slice(0, 80)
+          : base.profile.countryName?.slice(0, 80);
 
       await updateDoc(userRef, {
         displayName: resolvedName,
@@ -316,7 +429,10 @@ async function syncUserDocumentToFirestore(
         photoURL: resolvedPhotoUrl,
         bio: resolvedBio,
         avatarColor: resolvedColor,
-        authProvider: 'email',
+        authProvider: existingProvider,
+        ...(resolvedEmailVerified ? { emailVerified: true } : {}),
+        ...(resolvedCountryCode ? { countryCode: resolvedCountryCode } : {}),
+        ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
         online: true,
         lastSeen: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -326,20 +442,42 @@ async function syncUserDocumentToFirestore(
         ...base.profile,
         displayName: resolvedName,
         bio: resolvedBio,
-        phoneNumber: normalizedExistingPhone || undefined,
-        ...(phoneNormalizedToSave ? { phoneNormalized: phoneNormalizedToSave } : {}),
+        phoneNumber:
+          normalizedExistingPhone && normalizedExistingPhone !== '+6200000000'
+            ? normalizedExistingPhone
+            : undefined,
+        ...(phoneNormalizedToSave && phoneNormalizedToSave !== '+6200000000'
+          ? { phoneNormalized: phoneNormalizedToSave }
+          : {}),
         email: resolvedEmail || undefined,
         photoURL: resolvedPhotoUrl || undefined,
         avatarColor: resolvedColor,
+        authProvider: existingProvider,
+        emailVerified: resolvedEmailVerified || existing.emailVerified === true,
+        ...(resolvedCountryCode ? { countryCode: resolvedCountryCode } : {}),
+        ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
         role,
         status,
         createdAt: toIsoString(existing.createdAt) ?? base.profile.createdAt,
       };
     }
 
-    const rawPhoneToSave = registrationData?.phoneNumber?.trim() || '+6200000000';
-    const phoneToSave = (normalizePhoneNumber(rawPhoneToSave) || rawPhoneToSave).slice(0, 24);
-    const phoneNormalized = normalizePhoneNumber(phoneToSave).slice(0, 24);
+    const rawPhoneToSave = registrationData?.phoneNumber?.trim() || '';
+    const phoneToSave = rawPhoneToSave
+      ? (normalizePhoneNumber(rawPhoneToSave) || rawPhoneToSave).slice(0, 24)
+      : '';
+    const phoneNormalized = phoneToSave
+      ? normalizePhoneNumber(phoneToSave).slice(0, 24)
+      : '';
+    const resolvedCountryCode =
+      registrationData?.countryCode?.trim().slice(0, 8) ||
+      (phoneToSave ? detectCountryCodeForPhoneInput('+62', phoneToSave) : undefined);
+    const resolvedCountryName =
+      registrationData?.countryName?.trim().slice(0, 80) ||
+      (resolvedCountryCode
+        ? getCountryDisplayName(resolvedCountryCode, getStoredUiLanguage())
+        : undefined);
+
     await setDoc(userRef, {
       uid: user.uid,
       displayName: base.profile.displayName,
@@ -349,7 +487,10 @@ async function syncUserDocumentToFirestore(
       photoURL: (user.photoURL ?? '').slice(0, 500),
       bio: base.profile.bio,
       avatarColor: base.profile.avatarColor,
-      authProvider: 'email',
+      authProvider: provider,
+      emailVerified: resolvedEmailVerified,
+      ...(resolvedCountryCode ? { countryCode: resolvedCountryCode } : {}),
+      ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
       role: 'member',
       status: 'pending',
       online: true,
@@ -360,9 +501,13 @@ async function syncUserDocumentToFirestore(
 
     return {
       ...base.profile,
-      phoneNumber: phoneToSave,
+      phoneNumber: phoneToSave || undefined,
       ...(phoneNormalized ? { phoneNormalized } : {}),
       email: resolvedEmail || undefined,
+      authProvider: provider,
+      emailVerified: resolvedEmailVerified,
+      ...(resolvedCountryCode ? { countryCode: resolvedCountryCode } : {}),
+      ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
       role: 'member',
       status: 'pending',
     };
@@ -447,13 +592,45 @@ export class AuthService {
     if (!isFirebaseConfigured || !db) return null;
     const path = `users/${uid}`;
     try {
+      const currentUser = auth?.currentUser;
+      if (currentUser && currentUser.uid === uid) {
+        try {
+          await currentUser.reload();
+        } catch {
+          // Lanjutkan pembacaan Firestore walaupun reload jaringan Auth gagal sementara.
+        }
+      }
       const snap = await getDoc(doc(db, 'users', uid));
       if (!snap.exists()) return null;
-      return mapSnapshotToUserProfile(
+      const mapped = mapSnapshotToUserProfile(
         uid,
         snap.data() as Record<string, unknown>,
         auth?.currentUser ?? null
       );
+
+      if (
+        mapped.status === 'pending' &&
+        (auth?.currentUser?.emailVerified || mapped.authProvider === 'google') &&
+        isValidNormalizedPhone(mapped.phoneNumber)
+      ) {
+        const appConfig = await getAppConfigOnce();
+        if (appConfig.registrationMode === 'auto_after_email_verification') {
+          await updateDoc(doc(db, 'users', uid), {
+            emailVerified: true,
+            status: 'active',
+            online: true,
+            lastSeen: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          return {
+            ...mapped,
+            emailVerified: true,
+            status: 'active',
+          };
+        }
+      }
+
+      return mapped;
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, path);
     }
@@ -471,48 +648,32 @@ export class AuthService {
     }
   }
 
-  async registerWithEmail(payload: RegisterEmailPayload): Promise<AuthResult> {
-    const { auth: fbAuth } = requireFirebaseServices();
-    const cleanedName = payload.displayName.trim().slice(0, 80);
-    const cleanedEmail = payload.email.trim().toLowerCase();
-    const rawPhone = payload.phoneNumber.trim().slice(0, 24);
-    const normalizedPhone = normalizePhoneNumber(rawPhone).slice(0, 24);
-    const cleanedPhone = normalizedPhone || rawPhone;
-
+  async signInWithGoogle(): Promise<AuthResult> {
+    const { auth: fbAuth, db: fbDb } = requireFirebaseServices();
     const isEn = getStoredUiLanguage() === 'en';
-    if (cleanedName.length < 2) {
-      throw new Error(
-        isEn ? 'Full name must be at least 2 characters.' : 'Nama lengkap minimal 2 karakter.'
-      );
-    }
-    if (cleanedPhone.length < 8) {
-      throw new Error(
-        isEn
-          ? 'Please enter a valid phone / WhatsApp number.'
-          : 'Nomor telepon / WhatsApp wajib diisi dengan format yang valid.'
-      );
-    }
-
-    const appConfig = await getAppConfigOnce();
-    if (!appConfig.allowRegistration) {
-      throw new Error(
-        isEn
-          ? 'New member registration is temporarily paused by the administrator.'
-          : 'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola.'
-      );
-    }
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
 
     const task = (async (): Promise<AuthResult> => {
       try {
-        const cred = await createUserWithEmailAndPassword(
-          fbAuth,
-          cleanedEmail,
-          payload.password
-        );
-        await updateProfile(cred.user, { displayName: cleanedName });
+        const cred = await signInWithPopup(fbAuth, provider);
+        const existingSnap = await getDoc(doc(fbDb, 'users', cred.user.uid));
+        if (!existingSnap.exists()) {
+          const appConfig = await getAppConfigOnce();
+          if (
+            !appConfig.allowRegistration ||
+            appConfig.registrationMode === 'closed'
+          ) {
+            await signOut(fbAuth).catch(() => {});
+            throw new Error(
+              isEn
+                ? 'New member registration is temporarily closed by the administrator.'
+                : 'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola.'
+            );
+          }
+        }
         const profile = await syncUserDocumentToFirestore(cred.user, {
-          displayName: cleanedName,
-          phoneNumber: cleanedPhone,
+          authProvider: 'google',
         });
         const base = deriveProfileFromFirebaseUser(cred.user, profile);
         return { session: base.session, profile };
@@ -528,6 +689,226 @@ export class AuthService {
       if (this.activeRegistrationPromise === task) {
         this.activeRegistrationPromise = null;
       }
+    }
+  }
+
+  async registerWithEmail(payload: RegisterEmailPayload): Promise<AuthResult> {
+    const { auth: fbAuth } = requireFirebaseServices();
+    const cleanedName = payload.displayName.trim().slice(0, 80);
+    const cleanedEmail = payload.email.trim().toLowerCase();
+    const rawPhone = payload.phoneNumber.trim().slice(0, 24);
+    const normalizedPhone = normalizePhoneNumber(
+      rawPhone,
+      payload.countryCode || '+62'
+    ).slice(0, 24);
+    const cleanedPhone = normalizedPhone || rawPhone;
+
+    const isEn = getStoredUiLanguage() === 'en';
+    if (cleanedName.length < 2) {
+      throw new Error(
+        isEn ? 'Full name must be at least 2 characters.' : 'Nama lengkap minimal 2 karakter.'
+      );
+    }
+    if (!isValidNormalizedPhone(cleanedPhone)) {
+      throw new Error(
+        isEn
+          ? 'Please enter a valid international phone / WhatsApp number (E.164).'
+          : 'Nomor telepon / WhatsApp internasional wajib diisi dengan format yang valid.'
+      );
+    }
+
+    const appConfig = await getAppConfigOnce();
+    if (!appConfig.allowRegistration || appConfig.registrationMode === 'closed') {
+      throw new Error(
+        isEn
+          ? 'New member registration is temporarily paused by the administrator.'
+          : 'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola.'
+      );
+    }
+
+    const task = (async (): Promise<AuthResult> => {
+      try {
+        const cred = await createUserWithEmailAndPassword(
+          fbAuth,
+          cleanedEmail,
+          payload.password
+        );
+        await updateProfile(cred.user, { displayName: cleanedName });
+        try {
+          await sendEmailVerification(cred.user);
+        } catch {
+          // Pengguna tetap dapat mengirim ulang email verifikasi dari layar verifikasi.
+        }
+        const profile = await syncUserDocumentToFirestore(cred.user, {
+          displayName: cleanedName,
+          phoneNumber: cleanedPhone,
+          countryCode: payload.countryCode,
+          countryName: payload.countryName,
+          authProvider: 'email',
+        });
+        const base = deriveProfileFromFirebaseUser(cred.user, profile);
+        return { session: base.session, profile };
+      } catch (error) {
+        throw new Error(mapFirebaseAuthError(error));
+      }
+    })();
+
+    this.activeRegistrationPromise = task;
+    try {
+      return await task;
+    } finally {
+      if (this.activeRegistrationPromise === task) {
+        this.activeRegistrationPromise = null;
+      }
+    }
+  }
+
+  async resendVerificationEmail(): Promise<void> {
+    const { auth: fbAuth } = requireFirebaseServices();
+    const user = fbAuth.currentUser;
+    if (!user) {
+      throw new Error('No active authenticated user.');
+    }
+    try {
+      await sendEmailVerification(user);
+    } catch (error) {
+      throw new Error(mapFirebaseAuthError(error));
+    }
+  }
+
+  async checkEmailVerificationAndSync(uid: string): Promise<{
+    verified: boolean;
+    profile: UserProfile | null;
+  }> {
+    const { auth: fbAuth, db: fbDb } = requireFirebaseServices();
+    const user = fbAuth.currentUser;
+    if (!user || user.uid !== uid) {
+      const profile = await this.refreshOwnUserProfile(uid);
+      return {
+        verified: Boolean(profile?.emailVerified),
+        profile,
+      };
+    }
+
+    await user.reload();
+    const isVerified = Boolean(user.emailVerified);
+    if (!isVerified) {
+      const profile = await this.refreshOwnUserProfile(uid);
+      return { verified: false, profile };
+    }
+
+    const path = `users/${uid}`;
+    try {
+      const snap = await getDoc(doc(fbDb, 'users', uid));
+      if (!snap.exists()) {
+        const synced = await syncUserDocumentToFirestore(user);
+        return { verified: true, profile: synced };
+      }
+
+      const existing = snap.data() as Record<string, unknown>;
+      const currentStatus = normalizeStatus(existing.status);
+      const existingPhone =
+        typeof existing.phoneNumber === 'string' ? existing.phoneNumber : '';
+      const appConfig = await getAppConfigOnce();
+      const canAutoActivate =
+        currentStatus === 'pending' &&
+        appConfig.registrationMode === 'auto_after_email_verification' &&
+        isValidNormalizedPhone(existingPhone);
+
+      await updateDoc(doc(fbDb, 'users', uid), {
+        emailVerified: true,
+        ...(canAutoActivate ? { status: 'active' } : {}),
+        online: true,
+        lastSeen: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      const updatedProfile = mapSnapshotToUserProfile(
+        uid,
+        {
+          ...existing,
+          emailVerified: true,
+          ...(canAutoActivate ? { status: 'active' } : {}),
+        },
+        user
+      );
+      return { verified: true, profile: updatedProfile };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  async completePendingPhoneProfile(
+    uid: string,
+    payload: CompletePhonePayload
+  ): Promise<UserProfile> {
+    const { auth: fbAuth, db: fbDb } = requireFirebaseServices();
+    const isEn = getStoredUiLanguage() === 'en';
+    const normalizedPhone = normalizePhoneNumber(
+      payload.phoneNumber,
+      payload.countryCode || '+62'
+    ).slice(0, 24);
+    if (!isValidNormalizedPhone(normalizedPhone)) {
+      throw new Error(
+        isEn
+          ? 'Please enter a valid international phone / WhatsApp number (7–15 digits).'
+          : 'Masukkan nomor telepon / WhatsApp internasional yang valid (7–15 digit).'
+      );
+    }
+
+    const resolvedCountryCode =
+      payload.countryCode?.trim().slice(0, 8) ||
+      detectCountryCodeForPhoneInput('+62', normalizedPhone);
+    const resolvedCountryName =
+      payload.countryName?.trim().slice(0, 80) ||
+      getCountryDisplayName(resolvedCountryCode, getStoredUiLanguage()) ||
+      resolvedCountryCode;
+
+    const path = `users/${uid}`;
+    try {
+      const snap = await getDoc(doc(fbDb, 'users', uid));
+      const existing = snap.exists() ? (snap.data() as Record<string, unknown>) : {};
+      const currentStatus = normalizeStatus(existing.status);
+      const user = fbAuth.currentUser;
+      const isEmailVerified = Boolean(
+        user?.emailVerified ||
+          existing.emailVerified === true ||
+          normalizeProvider(existing.authProvider, user) === 'google'
+      );
+
+      const appConfig = await getAppConfigOnce();
+      const canAutoActivate =
+        currentStatus === 'pending' &&
+        appConfig.registrationMode === 'auto_after_email_verification' &&
+        isEmailVerified;
+
+      await updateDoc(doc(fbDb, 'users', uid), {
+        phoneNumber: normalizedPhone,
+        phoneNormalized: normalizedPhone,
+        countryCode: resolvedCountryCode,
+        countryName: resolvedCountryName,
+        ...(isEmailVerified ? { emailVerified: true } : {}),
+        ...(canAutoActivate ? { status: 'active' } : {}),
+        online: true,
+        lastSeen: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      return mapSnapshotToUserProfile(
+        uid,
+        {
+          ...existing,
+          phoneNumber: normalizedPhone,
+          phoneNormalized: normalizedPhone,
+          countryCode: resolvedCountryCode,
+          countryName: resolvedCountryName,
+          emailVerified: isEmailVerified,
+          ...(canAutoActivate ? { status: 'active' } : {}),
+        },
+        user
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
     }
   }
 
@@ -565,6 +946,9 @@ export class AuthService {
         isOnline: true,
         lastSeenAt: new Date().toISOString(),
         authProvider: 'email',
+        emailVerified: true,
+        countryCode: '+62',
+        countryName: 'Indonesia',
         createdAt: new Date().toISOString(),
       },
     };

@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   FileCode2,
   HelpCircle,
   Info,
@@ -32,7 +33,12 @@ import {
   submitFeedbackFirestore,
   subscribeOwnFeedback,
 } from '../services/firebaseSyncService';
-import type { ConnectionMode, FeedbackEntry, UserProfile } from '../types/messaging';
+import type {
+  AppGlobalConfig,
+  ConnectionMode,
+  FeedbackEntry,
+  UserProfile,
+} from '../types/messaging';
 import { BrandWordmark } from './BrandLogo';
 import { LegalDocumentModalContent } from './LegalDocumentView';
 
@@ -49,6 +55,7 @@ interface HelpAndAboutModalsProps {
   topic: HelpAboutModalTopic;
   profile: UserProfile;
   connectionMode?: ConnectionMode;
+  appConfig?: AppGlobalConfig;
   isEnglish?: boolean;
   onSelectTopic: (topic: HelpAboutModalTopic) => void;
   onClose: () => void;
@@ -205,6 +212,7 @@ export function HelpAndAboutModals({
   topic,
   profile,
   connectionMode = 'simulasi_lokal',
+  appConfig,
   isEnglish,
   onSelectTopic,
   onClose,
@@ -269,7 +277,33 @@ export function HelpAndAboutModals({
   if (!topic) return null;
 
   const platformLabel = Capacitor.isNativePlatform() ? 'Android (Capacitor)' : 'Web';
-  const versionFullLabel = `${APP_VERSION_LABEL} (Build ${APP_BUILD_LABEL})`;
+  const defaultVersionFullLabel = `${APP_VERSION_LABEL} (Build ${APP_BUILD_LABEL})`;
+  const customVersionLabel = appConfig?.apkVersionLabel?.trim() || '';
+  const versionFullLabel =
+    customVersionLabel && customVersionLabel !== 'v1.0.0 (Build 1)'
+      ? customVersionLabel
+      : defaultVersionFullLabel;
+  const rawApkUrl = appConfig?.apkDownloadUrl?.trim() || '';
+  const resolvedApkUrl = /^https:\/\//i.test(rawApkUrl)
+    ? rawApkUrl
+    : SMESSAGING_ANDROID_APK_URL;
+  const resolvedApkFilename =
+    resolvedApkUrl === SMESSAGING_ANDROID_APK_URL
+      ? SMESSAGING_ANDROID_APK_FILENAME
+      : resolvedApkUrl.split('/').pop()?.split('?')[0] ||
+        SMESSAGING_ANDROID_APK_FILENAME;
+  const isDirectApkFile = /\.apk($|\?)/i.test(resolvedApkUrl);
+
+  const sponsorConfig = appConfig?.sponsorConfig;
+  const customSponsorTitle = sponsorConfig?.title?.trim() || '';
+  const customSponsorDesc = sponsorConfig?.description?.trim() || '';
+  const customSponsorCtaLabel =
+    sponsorConfig?.ctaLabel?.trim() ||
+    (english ? 'Visit Partner' : 'Kunjungi Mitra');
+  const rawSponsorUrl = sponsorConfig?.ctaUrl?.trim() || '';
+  const safeSponsorCtaUrl = /^https?:\/\//i.test(rawSponsorUrl)
+    ? rawSponsorUrl
+    : '';
 
   const handleSubmitFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -830,20 +864,20 @@ export function HelpAndAboutModals({
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 py-1.5">
                   <span>{english ? 'Android APK' : 'Unduh APK Android'}</span>
                   <a
-                    href={SMESSAGING_ANDROID_APK_URL}
-                    download={SMESSAGING_ANDROID_APK_FILENAME}
+                    href={resolvedApkUrl}
+                    download={isDirectApkFile ? resolvedApkFilename : undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="truncate font-mono font-semibold text-[#0099E5] hover:underline"
                   >
-                    {SMESSAGING_ANDROID_APK_FILENAME}
+                    {resolvedApkFilename}
                   </a>
                 </div>
               </div>
 
               <a
-                href={SMESSAGING_ANDROID_APK_URL}
-                download={SMESSAGING_ANDROID_APK_FILENAME}
+                href={resolvedApkUrl}
+                download={isDirectApkFile ? resolvedApkFilename : undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-sk-primary flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-xs"
@@ -851,8 +885,8 @@ export function HelpAndAboutModals({
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>
                   {english
-                    ? `Download ${SMESSAGING_ANDROID_APK_FILENAME}`
-                    : `Unduh ${SMESSAGING_ANDROID_APK_FILENAME}`}
+                    ? `Download ${resolvedApkFilename}`
+                    : `Unduh ${resolvedApkFilename}`}
                 </span>
               </a>
 
@@ -934,6 +968,37 @@ export function HelpAndAboutModals({
 
           {topic === 'sponsor' && (
             <div className="space-y-4">
+              {(customSponsorTitle || customSponsorDesc || safeSponsorCtaUrl) && (
+                <div className="rounded-2xl border border-sky-200 bg-gradient-to-br from-[#F4FAFF] to-[#ECFEFF]/70 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-bold text-[#0369A1]">
+                      <Megaphone className="h-3 w-3" aria-hidden="true" />
+                      <span>{t.sponsor.adBadge}</span>
+                    </span>
+                    <span className="text-[11px] font-medium text-[#52667A]">
+                      {t.sponsor.verifiedPartner}
+                    </span>
+                  </div>
+                  <h4 className="mt-2.5 text-sm font-bold text-[#0A2540]">
+                    {customSponsorTitle || t.sponsor.title}
+                  </h4>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#52667A]">
+                    {customSponsorDesc || t.sponsor.description}
+                  </p>
+                  {safeSponsorCtaUrl && (
+                    <a
+                      href={safeSponsorCtaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-sk-primary mt-3 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white"
+                    >
+                      <span>{customSponsorCtaLabel}</span>
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              )}
+
               <div className="rounded-2xl border border-sky-100 bg-[#F4FAFF] p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-[10px] font-bold text-[#0369A1]">

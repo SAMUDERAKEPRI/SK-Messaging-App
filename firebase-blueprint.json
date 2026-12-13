@@ -8,12 +8,15 @@
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
         "email": { "type": "string", "minLength": 3, "maxLength": 160 },
-        "phoneNumber": { "type": "string", "minLength": 8, "maxLength": 24 },
+        "phoneNumber": { "type": "string", "minLength": 0, "maxLength": 24 },
         "phoneNormalized": { "type": "string", "maxLength": 24 },
         "photoURL": { "type": "string", "maxLength": 500 },
         "bio": { "type": "string", "maxLength": 160 },
         "avatarColor": { "type": "string", "maxLength": 64 },
         "authProvider": { "type": "string", "enum": ["email", "google", "anonymous"] },
+        "emailVerified": { "type": "boolean" },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "countryName": { "type": "string", "maxLength": 80 },
         "role": { "type": "string", "enum": ["admin", "member"] },
         "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
         "online": { "type": "boolean" },
@@ -21,7 +24,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "displayName", "email", "phoneNumber", "role", "status", "online", "lastSeen"]
+      "required": ["uid", "displayName", "email", "role", "status", "online", "lastSeen"]
     },
     "Contact": {
       "title": "Contact",
@@ -39,14 +42,34 @@
     },
     "AppConfig": {
       "title": "AppConfig",
-      "description": "Pengaturan global aplikasi untuk membuka/menutup pendaftaran baru dan mode pemeliharaan.",
+      "description": "Pengaturan global aplikasi untuk mode pendaftaran, pemeliharaan, versi APK, dan slot sponsor resmi.",
       "type": "object",
       "properties": {
         "allowRegistration": { "type": "boolean" },
+        "registrationMode": { "type": "string", "enum": ["manual_verified", "auto_after_email_verification", "closed"] },
         "maintenanceMode": { "type": "boolean" },
+        "apkVersionLabel": { "type": "string", "maxLength": 80 },
+        "apkDownloadUrl": { "type": "string", "maxLength": 500 },
+        "sponsorConfig": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["allowRegistration", "maintenanceMode", "updatedAt"]
+    },
+    "GlobalAnnouncement": {
+      "title": "GlobalAnnouncement",
+      "description": "Pengumuman resmi global dari Admin SMessaging yang ditampilkan pada tab Pembaruan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "type": { "type": "string", "enum": ["info", "warning", "release"] },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "body", "type", "active", "createdAt", "updatedAt"]
     },
     "Chat": {
       "title": "Chat",
@@ -253,10 +276,11 @@
             "change_role",
             "delete_user",
             "delete_group",
-            "update_config"
+            "update_config",
+            "manage_announcement"
           ]
         },
-        "targetType": { "type": "string", "enum": ["user", "group", "config"] },
+        "targetType": { "type": "string", "enum": ["user", "group", "config", "announcement"] },
         "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "targetLabel": { "type": "string", "minLength": 1, "maxLength": 160 },
         "details": { "type": "string", "maxLength": 400 },
@@ -325,6 +349,10 @@
     "/admin_audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AdminAuditLog" },
       "description": "Audit log tindakan operator admin SMessaging"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/GlobalAnnouncement" },
+      "description": "Pengumuman resmi global SMessaging yang dikelola Admin"
     }
   }
 }

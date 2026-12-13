@@ -65,7 +65,19 @@ service cloud.firestore {
 
     function isRegistrationOpen() {
       return !exists(/databases/$(database)/documents/settings/app_config) ||
-        get(/databases/$(database)/documents/settings/app_config).data.allowRegistration == true;
+        (
+          get(/databases/$(database)/documents/settings/app_config).data.allowRegistration == true &&
+          (
+            !('registrationMode' in get(/databases/$(database)/documents/settings/app_config).data) ||
+            get(/databases/$(database)/documents/settings/app_config).data.registrationMode != 'closed'
+          )
+        );
+    }
+
+    function isAutoVerifyRegistrationMode() {
+      return exists(/databases/$(database)/documents/settings/app_config) &&
+        'registrationMode' in get(/databases/$(database)/documents/settings/app_config).data &&
+        get(/databases/$(database)/documents/settings/app_config).data.registrationMode == 'auto_after_email_verification';
     }
 
     function isNotInMaintenanceOrAdmin() {
@@ -133,6 +145,9 @@ service cloud.firestore {
         'bio',
         'avatarColor',
         'authProvider',
+        'emailVerified',
+        'countryCode',
+        'countryName',
         'role',
         'status',
         'online',
@@ -151,6 +166,9 @@ service cloud.firestore {
       (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
       (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 64)) &&
       (!('authProvider' in data) || data.authProvider in ['email', 'google', 'anonymous']) &&
+      (!('emailVerified' in data) || data.emailVerified is bool) &&
+      (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8)) &&
+      (!('countryName' in data) || (data.countryName is string && data.countryName.size() <= 80)) &&
       data.online is bool &&
       data.lastSeen is timestamp &&
       (!('createdAt' in data) || data.createdAt is timestamp) &&
@@ -175,11 +193,48 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSponsorConfig(sc) {
+      return sc is map &&
+        sc.keys().hasAll(['enabled', 'pillLabel', 'title', 'description']) &&
+        sc.keys().hasOnly(['enabled', 'pillLabel', 'title', 'description', 'ctaLabel', 'ctaUrl']) &&
+        sc.enabled is bool &&
+        sc.pillLabel is string && sc.pillLabel.size() <= 40 &&
+        sc.title is string && sc.title.size() <= 100 &&
+        sc.description is string && sc.description.size() <= 240 &&
+        (!('ctaLabel' in sc) || (sc.ctaLabel is string && sc.ctaLabel.size() <= 40)) &&
+        (!('ctaUrl' in sc) || (sc.ctaUrl is string && sc.ctaUrl.size() <= 500 && (sc.ctaUrl == '' || sc.ctaUrl.matches('^https?://.*'))));
+    }
+
     function isValidAppConfig(data) {
       return data.keys().hasAll(['allowRegistration', 'maintenanceMode', 'updatedAt']) &&
-        data.keys().hasOnly(['allowRegistration', 'maintenanceMode', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'allowRegistration',
+          'registrationMode',
+          'maintenanceMode',
+          'apkVersionLabel',
+          'apkDownloadUrl',
+          'sponsorConfig',
+          'updatedAt'
+        ]) &&
         data.allowRegistration is bool &&
+        (!('registrationMode' in data) || data.registrationMode in ['manual_verified', 'auto_after_email_verification', 'closed']) &&
         data.maintenanceMode is bool &&
+        (!('apkVersionLabel' in data) || (data.apkVersionLabel is string && data.apkVersionLabel.size() <= 80)) &&
+        (!('apkDownloadUrl' in data) || (data.apkDownloadUrl is string && data.apkDownloadUrl.size() <= 500 && (data.apkDownloadUrl == '' || data.apkDownloadUrl.matches('^https://.*')))) &&
+        (!('sponsorConfig' in data) || isValidSponsorConfig(data.sponsorConfig)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data, announcementId) {
+      return data.keys().hasAll(['id', 'title', 'body', 'type', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'body', 'type', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == announcementId &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 1000 &&
+        data.type in ['info', 'warning', 'release'] &&
+        data.active is bool &&
+        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
@@ -584,9 +639,10 @@ service cloud.firestore {
         'change_role',
         'delete_user',
         'delete_group',
-        'update_config'
+        'update_config',
+        'manage_announcement'
       ] &&
-      data.targetType in ['user', 'group', 'config'] &&
+      data.targetType in ['user', 'group', 'config', 'announcement'] &&
       data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
       data.targetLabel is string && data.targetLabel.size() >= 1 && data.targetLabel.size() <= 160 &&
       (!('details' in data) || (data.details is string && data.details.size() <= 400)) &&
@@ -618,8 +674,11 @@ service cloud.firestore {
         isRegistrationOpen() &&
         'phoneNumber' in incoming() &&
         incoming().phoneNumber is string &&
-        incoming().phoneNumber.size() >= 8 &&
         incoming().phoneNumber.size() <= 24 &&
+        (
+          incoming().authProvider == 'google' ||
+          incoming().phoneNumber.size() >= 7
+        ) &&
         incoming().role == 'member' &&
         incoming().status == 'pending' &&
         incoming().lastSeen == request.time &&
@@ -652,6 +711,9 @@ service cloud.firestore {
               'bio',
               'avatarColor',
               'authProvider',
+              'emailVerified',
+              'countryCode',
+              'countryName',
               'online',
               'lastSeen',
               'updatedAt'
@@ -661,10 +723,46 @@ service cloud.firestore {
             isOwner(userId) &&
             existing().status != 'active' &&
             incoming().role == existing().role &&
-            incoming().status == existing().status &&
             incoming().lastSeen == request.time &&
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['online', 'lastSeen', 'updatedAt'])
+            (
+              (
+                incoming().status == existing().status &&
+                (!('emailVerified' in incoming()) || incoming().emailVerified == existing().emailVerified || request.auth.token.email_verified == true) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'emailVerified',
+                  'phoneNumber',
+                  'phoneNormalized',
+                  'countryCode',
+                  'countryName',
+                  'online',
+                  'lastSeen',
+                  'updatedAt'
+                ])
+              ) ||
+              (
+                existing().status == 'pending' &&
+                incoming().status == 'active' &&
+                incoming().role == 'member' &&
+                isAutoVerifyRegistrationMode() &&
+                request.auth.token.email_verified == true &&
+                'phoneNumber' in incoming() &&
+                incoming().phoneNumber is string &&
+                incoming().phoneNumber.size() >= 7 &&
+                incoming().phoneNumber.size() <= 24 &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status',
+                  'emailVerified',
+                  'phoneNumber',
+                  'phoneNormalized',
+                  'countryCode',
+                  'countryName',
+                  'online',
+                  'lastSeen',
+                  'updatedAt'
+                ])
+              )
+            )
           )
         );
       allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
@@ -1091,6 +1189,28 @@ service cloud.firestore {
         incoming().actorUid == request.auth.uid &&
         incoming().createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // Koleksi pengumuman resmi global SMessaging (dibaca anggota aktif, dikelola Admin)
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) &&
+        isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        (isAdmin() || existing().active == true);
+      allow list: if isActiveUser() &&
+        isNotInMaintenanceOrAdmin() &&
+        (isAdmin() || existing().active == true);
+      allow create: if isAdmin() &&
+        isValidId(announcementId) &&
+        isValidAnnouncement(incoming(), announcementId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(announcementId) &&
+        isValidAnnouncement(incoming(), announcementId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(announcementId);
     }
   }
 }

@@ -19,9 +19,38 @@ export type UserRole = 'admin' | 'member';
 
 export type UserAccountStatus = 'pending' | 'active' | 'suspended';
 
+export type RegistrationMode =
+  | 'manual_verified'
+  | 'auto_after_email_verification'
+  | 'closed';
+
+export interface SponsorConfig {
+  enabled: boolean;
+  pillLabel: string;
+  title: string;
+  description: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+}
+
+export interface GlobalAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  type: 'info' | 'warning' | 'release';
+  active: boolean;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface AppGlobalConfig {
   allowRegistration: boolean;
+  registrationMode: RegistrationMode;
   maintenanceMode: boolean;
+  apkVersionLabel?: string;
+  apkDownloadUrl?: string;
+  sponsorConfig?: SponsorConfig;
   updatedAt?: string;
 }
 
@@ -72,6 +101,9 @@ export interface UserProfile {
   isOnline?: boolean;
   lastSeenAt?: string;
   authProvider?: 'email' | 'google' | 'anonymous';
+  emailVerified?: boolean;
+  countryCode?: string;
+  countryName?: string;
   createdAt: string;
 }
 

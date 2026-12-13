@@ -25,6 +25,7 @@ import type {
   ChatThread,
   ConnectionMode,
   ContactEntry,
+  SponsorConfig,
   UserProfile,
 } from '../types/messaging';
 import {
@@ -72,6 +73,7 @@ interface ContactsViewProps {
     threadId?: string
   ) => void;
   onStartCallWithPeer: (target: CallPeerTarget, callType: CallType) => void;
+  sponsorConfig?: SponsorConfig;
   onOpenAboutSponsor?: () => void;
 }
 
@@ -107,6 +109,7 @@ export function ContactsView({
   onResetContactName,
   onRequestDeleteContact,
   onStartCallWithPeer,
+  sponsorConfig,
   onOpenAboutSponsor,
 }: ContactsViewProps) {
   const { language, isEnglish, t } = useLanguage();
@@ -604,7 +607,10 @@ export function ContactsView({
         )}
 
         <div className="pt-1">
-          <NativeSponsoredAdCard onOpenAboutSponsor={onOpenAboutSponsor} />
+          <NativeSponsoredAdCard
+            sponsorConfig={sponsorConfig}
+            onOpenAboutSponsor={onOpenAboutSponsor}
+          />
         </div>
 
         {/* Hasil Penemuan Nomor Telepon Terdaftar di SMessaging */}

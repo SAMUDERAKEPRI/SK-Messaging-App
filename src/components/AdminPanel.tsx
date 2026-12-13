@@ -180,9 +180,17 @@ export function AdminPanel({
   ) => {
     setFeedback(null);
     setSavingConfig(true);
+    const nextAllowRegistration =
+      field === 'allowRegistration' ? nextValue : appConfig.allowRegistration;
     const nextConfig: AppGlobalConfig = {
-      allowRegistration:
-        field === 'allowRegistration' ? nextValue : appConfig.allowRegistration,
+      ...appConfig,
+      allowRegistration: nextAllowRegistration,
+      registrationMode:
+        field === 'allowRegistration'
+          ? nextValue
+            ? 'manual_verified'
+            : 'closed'
+          : appConfig.registrationMode,
       maintenanceMode:
         field === 'maintenanceMode' ? nextValue : appConfig.maintenanceMode,
       updatedAt: new Date().toISOString(),
@@ -192,6 +200,7 @@ export function AdminPanel({
       if (connectionMode === 'firebase') {
         await updateAppGlobalConfig({
           allowRegistration: nextConfig.allowRegistration,
+          registrationMode: nextConfig.registrationMode,
           maintenanceMode: nextConfig.maintenanceMode,
         });
       } else {

@@ -10,6 +10,7 @@ import {
   getInitials,
   isSamePhoneNumber,
   normalizeComparablePhone,
+  normalizeCountryDialCode,
   normalizePhoneNumber,
   sanitizeContactSubtitle,
   validateContactName,
@@ -18,7 +19,13 @@ import {
   validateOtpCode,
   validatePhoneInput,
 } from './validation';
+import {
+  findCountryByDialCode,
+  getCountryDisplayName,
+  GLOBAL_COUNTRY_CODES,
+} from '../data/countryCodes';
 import { validateFirebaseServerConfig } from '../config/serverConfig';
+import { getStoredUiLanguage } from '../i18n/translations';
 
 test('normalisasi dan validasi nomor telepon Indonesia (+62)', () => {
   assert.equal(normalizePhoneNumber('+62', '0812-3456-7890'), '+6281234567890');
@@ -134,4 +141,63 @@ test('combineContactFullName menggabungkan nama depan dan belakang dengan rapi s
   assert.equal(combineContactFullName('  ', '  '), '');
   assert.equal(detectCountryCodeForPhoneInput('+62', '+6591234567'), '+65');
   assert.equal(detectCountryCodeForPhoneInput('+62', '081234567890'), '+62');
+});
+
+test('GLOBAL_COUNTRY_CODES mendukung 100+ negara dan validasi E.164 lintas kode negara maupun kode kustom', () => {
+  assert.ok(GLOBAL_COUNTRY_CODES.length >= 100);
+  assert.equal(findCountryByDialCode('+65')?.short, 'SG');
+  assert.equal(getCountryDisplayName('+65', 'en'), 'Singapore');
+  assert.equal(getCountryDisplayName('+65', 'id'), 'Singapura');
+  assert.equal(normalizeCountryDialCode('44'), '+44');
+  assert.equal(normalizeCountryDialCode('abc'), '+62');
+
+  const sg = validatePhoneInput('+65', '9123 4567', 'en');
+  assert.equal(sg.valid, true);
+  assert.equal(sg.normalized, '+6591234567');
+
+  const us = validatePhoneInput('+1', '(415) 555-0199', 'en');
+  assert.equal(us.valid, true);
+  assert.equal(us.normalized, '+14155550199');
+
+  const uk = validatePhoneInput('+44', '07700 900077', 'en');
+  assert.equal(uk.valid, true);
+  assert.equal(uk.normalized, '+447700900077');
+
+  const custom = validatePhoneInput('+358', '040 1234567', 'en');
+  assert.equal(custom.valid, true);
+  assert.equal(custom.normalized, '+358401234567');
+
+  const tooLong = validatePhoneInput('+62', '81234567890123456', 'en');
+  assert.equal(tooLong.valid, false);
+  assert.match(tooLong.error ?? '', /7 to 15/i);
+});
+
+test('getStoredUiLanguage mendeteksi bahasa peramban otomatis saat belum tersimpan di localStorage', () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  try {
+    (globalThis as { window?: unknown }).window = {
+      localStorage: { getItem: () => null },
+      navigator: { language: 'en-US' },
+    };
+    assert.equal(getStoredUiLanguage(), 'en');
+
+    (globalThis as { window?: unknown }).window = {
+      localStorage: { getItem: () => null },
+      navigator: { language: 'id-ID' },
+    };
+    assert.equal(getStoredUiLanguage(), 'id');
+
+    (globalThis as { window?: unknown }).window = {
+      localStorage: { getItem: () => 'en' },
+      navigator: { language: 'id-ID' },
+    };
+    assert.equal(getStoredUiLanguage(), 'en');
+
+    (globalThis as { window?: unknown }).window = {
+      localStorage: { getItem: () => null },
+    };
+    assert.equal(getStoredUiLanguage(), 'id');
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
 });

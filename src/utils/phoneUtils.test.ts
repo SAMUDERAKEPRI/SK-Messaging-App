@@ -7,6 +7,7 @@ import {
   looksLikePhoneQuery,
   matchesPhoneSearch,
   normalizePhoneNumber,
+  toWhatsAppWaMeUrl,
 } from './phoneUtils';
 
 test('normalizePhoneNumber menyeragamkan format nomor Indonesia dan internasional', () => {
@@ -29,8 +30,17 @@ test('isSamePhoneNumber dan isValidNormalizedPhone membandingkan lintas format d
   assert.equal(isSamePhoneNumber('+6591234567', '+6291234567'), false);
 
   assert.equal(isValidNormalizedPhone('+6281234567890'), true);
+  assert.equal(isValidNormalizedPhone('+447700900077'), true);
   assert.equal(isValidNormalizedPhone('+62812'), false);
+  assert.equal(isValidNormalizedPhone('+1234567890123456'), false);
   assert.equal(isValidNormalizedPhone('081234567890'), false);
+});
+
+test('toWhatsAppWaMeUrl menghasilkan tautan wa.me yang aman dari nomor E.164', () => {
+  assert.equal(toWhatsAppWaMeUrl('+62 812-3456-7890'), 'https://wa.me/6281234567890');
+  assert.equal(toWhatsAppWaMeUrl('+6591234567'), 'https://wa.me/6591234567');
+  assert.equal(toWhatsAppWaMeUrl('123'), null);
+  assert.equal(toWhatsAppWaMeUrl(undefined), null);
 });
 
 test('matchesPhoneSearch dan looksLikePhoneQuery mendukung pencarian 08..., 628..., maupun +628...', () => {

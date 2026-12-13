@@ -1,3 +1,7 @@
+import {
+  GLOBAL_COUNTRY_CODES,
+  SORTED_GLOBAL_COUNTRY_CODES,
+} from '../data/countryCodes';
 import type { UiLanguage } from '../i18n/translations';
 import {
   isSamePhoneNumber as isSamePhoneUtil,
@@ -6,27 +10,10 @@ import {
 
 /**
  * Fungsi utilitas murni untuk validasi identitas, format nomor telepon,
- * inisial avatar, dan format waktu lokal Indonesia.
+ * inisial avatar, dan format waktu lokal Indonesia & global.
  */
 
-export const COUNTRY_CODES = [
-  { code: '+62', label: 'Indonesia (+62)', short: 'ID' },
-  { code: '+60', label: 'Malaysia (+60)', short: 'MY' },
-  { code: '+65', label: 'Singapura (+65)', short: 'SG' },
-  { code: '+61', label: 'Australia (+61)', short: 'AU' },
-  { code: '+66', label: 'Thailand (+66)', short: 'TH' },
-  { code: '+63', label: 'Filipina (+63)', short: 'PH' },
-  { code: '+81', label: 'Jepang (+81)', short: 'JP' },
-  { code: '+82', label: 'Korea Selatan (+82)', short: 'KR' },
-  { code: '+86', label: 'Tiongkok (+86)', short: 'CN' },
-  { code: '+91', label: 'India (+91)', short: 'IN' },
-  { code: '+44', label: 'Inggris (+44)', short: 'GB' },
-  { code: '+1', label: 'Amerika Serikat / Kanada (+1)', short: 'US' },
-  { code: '+971', label: 'Uni Emirat Arab (+971)', short: 'AE' },
-  { code: '+966', label: 'Arab Saudi (+966)', short: 'SA' },
-  { code: '+49', label: 'Jerman (+49)', short: 'DE' },
-  { code: '+33', label: 'Prancis (+33)', short: 'FR' },
-] as const;
+export const COUNTRY_CODES = GLOBAL_COUNTRY_CODES;
 
 const AVATAR_PALETTES = [
   'bg-[#0A2540] text-white',
@@ -73,13 +60,31 @@ export function normalizePhoneNumber(countryCode: string, rawInput: string): str
   return `${trimmedCode}${localDigits}`;
 }
 
+export function normalizeCountryDialCode(rawCode: string): string {
+  const digits = rawCode.replace(/[^\d]/g, '').slice(0, 4);
+  return digits ? `+${digits}` : '+62';
+}
+
 export function validatePhoneInput(
   countryCode: string,
   rawInput: string,
   lang: UiLanguage = 'id'
 ): { valid: boolean; normalized: string; error?: string } {
-  const normalized = normalizePhoneNumber(countryCode, rawInput);
-  const localDigits = normalized.slice(countryCode.length).replace(/[^\d]/g, '');
+  const cleanCodeDigits = countryCode.replace(/[^\d]/g, '');
+  if (cleanCodeDigits.length < 1 || cleanCodeDigits.length > 4) {
+    return {
+      valid: false,
+      normalized: '',
+      error:
+        lang === 'en'
+          ? 'Please enter a valid country code (e.g. +62, +1, +44).'
+          : 'Masukkan kode negara yang valid (contoh: +62, +1, +44).',
+    };
+  }
+  const cleanCountryCode = `+${cleanCodeDigits}`;
+  const normalized = normalizePhoneNumber(cleanCountryCode, rawInput);
+  const totalDigits = normalized.replace(/[^\d]/g, '');
+  const localDigits = normalized.slice(cleanCountryCode.length).replace(/[^\d]/g, '');
 
   if (!rawInput.trim()) {
     return {
@@ -91,14 +96,14 @@ export function validatePhoneInput(
           : 'Masukkan nomor telepon terlebih dahulu.',
     };
   }
-  if (localDigits.length < 8 || localDigits.length > 13) {
+  if (totalDigits.length < 7 || totalDigits.length > 15 || localDigits.length < 4) {
     return {
       valid: false,
       normalized,
       error:
         lang === 'en'
-          ? 'Phone number must contain 8 to 13 digits after the country code.'
-          : 'Nomor telepon harus terdiri dari 8 hingga 13 digit setelah kode negara.',
+          ? 'International phone number must contain 7 to 15 total digits (E.164 format).'
+          : 'Nomor telepon internasional harus terdiri dari 7 hingga 15 digit total (format E.164).',
     };
   }
   return { valid: true, normalized };
@@ -384,17 +389,13 @@ export function combineContactFullName(
     .slice(0, 80);
 }
 
-const SORTED_COUNTRY_CODES = [...COUNTRY_CODES].sort(
-  (a, b) => b.code.length - a.code.length
-);
-
 export function detectCountryCodeForPhoneInput(
   fallbackCountryCode: string,
   rawInput: string
 ): string {
   const compact = rawInput.trim().replace(/[\s()-]/g, '');
   if (!compact.startsWith('+')) return fallbackCountryCode;
-  const matched = SORTED_COUNTRY_CODES.find((item) =>
+  const matched = SORTED_GLOBAL_COUNTRY_CODES.find((item) =>
     compact.startsWith(item.code)
   );
   return matched ? matched.code : fallbackCountryCode;

@@ -3690,6 +3690,12 @@ export default function App() {
           profile={state.profile}
           reason={state.profile.status === 'suspended' ? 'suspended' : 'pending'}
           onRefreshStatus={handleRefreshOwnStatus}
+          onProfileUpdated={(updatedProfile) =>
+            setState((prev) => ({
+              ...prev,
+              profile: updatedProfile,
+            }))
+          }
           onLogout={handleConfirmLogout}
         />
         {backExitToastOverlay}
@@ -3834,6 +3840,7 @@ export default function App() {
             onChangeMainTab={setActiveMainTab}
             profile={state.profile}
             connectionMode={state.serverConfig.mode}
+            appConfig={appConfig}
             threads={state.threads}
             messages={state.messages}
             directoryUsers={directoryUsers}
@@ -4005,6 +4012,7 @@ export default function App() {
             topic={directHelpTopic}
             profile={state.profile}
             connectionMode={state.serverConfig.mode}
+            appConfig={appConfig}
             isEnglish={(preferences.language ?? 'id') === 'en'}
             onSelectTopic={(topic) => setDirectHelpTopic(topic)}
             onClose={() => setDirectHelpTopic(null)}

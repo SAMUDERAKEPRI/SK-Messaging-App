@@ -20,6 +20,8 @@ import { Avatar } from './Avatar';
 
 interface FeaturesHubViewProps {
   profile: UserProfile;
+  apkVersionLabel?: string;
+  apkDownloadUrl?: string;
   onOpenNewChat: () => void;
   onOpenSettings: () => void;
 }
@@ -53,12 +55,32 @@ async function copyTextSafe(text: string): Promise<boolean> {
 
 export function FeaturesHubView({
   profile,
+  apkVersionLabel,
+  apkDownloadUrl,
   onOpenNewChat,
   onOpenSettings,
 }: FeaturesHubViewProps) {
-  const { t } = useLanguage();
+  const { isEnglish, t } = useLanguage();
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+
+  const trimmedApkUrl = apkDownloadUrl?.trim() || '';
+  const resolvedApkUrl = /^https:\/\//i.test(trimmedApkUrl)
+    ? trimmedApkUrl
+    : SMESSAGING_ANDROID_APK_URL;
+  const resolvedVersionLabel = apkVersionLabel?.trim() || '';
+  const apkDisplayTitle =
+    resolvedVersionLabel && resolvedVersionLabel !== 'v1.0.0 (Build 1)'
+      ? isEnglish
+        ? `Download Android APK (${resolvedVersionLabel})`
+        : `Unduh APK Android (${resolvedVersionLabel})`
+      : t.features.downloadApkTitle;
+  const apkDisplayFilename =
+    resolvedApkUrl === SMESSAGING_ANDROID_APK_URL
+      ? SMESSAGING_ANDROID_APK_FILENAME
+      : resolvedApkUrl.split('/').pop()?.split('?')[0] ||
+        SMESSAGING_ANDROID_APK_FILENAME;
+  const isDirectApkFile = /\.apk($|\?)/i.test(resolvedApkUrl);
 
   const handleCopyOfficialUrl = async (url: string) => {
     const ok = await copyTextSafe(url);
@@ -241,16 +263,16 @@ export function FeaturesHubView({
                 <Smartphone className="h-4 w-4 shrink-0 text-[#0099E5]" aria-hidden="true" />
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-[#52667A]">
-                    {t.features.downloadApkTitle}
+                    {apkDisplayTitle}
                   </p>
                   <a
-                    href={SMESSAGING_ANDROID_APK_URL}
-                    download={SMESSAGING_ANDROID_APK_FILENAME}
+                    href={resolvedApkUrl}
+                    download={isDirectApkFile ? apkDisplayFilename : undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="block font-mono text-[11.5px] font-bold break-all text-[#0A2540] hover:text-[#0099E5] hover:underline"
                   >
-                    {SMESSAGING_ANDROID_APK_FILENAME}
+                    {apkDisplayFilename}
                   </a>
                 </div>
               </div>
@@ -258,22 +280,22 @@ export function FeaturesHubView({
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => void handleCopyOfficialUrl(SMESSAGING_ANDROID_APK_URL)}
-                  aria-label={t.features.copyLinkAria(t.features.downloadApkTitle)}
+                  onClick={() => void handleCopyOfficialUrl(resolvedApkUrl)}
+                  aria-label={t.features.copyLinkAria(apkDisplayTitle)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 text-[#52667A] hover:bg-sky-50 hover:text-[#0099E5]"
                 >
-                  {copiedUrl === SMESSAGING_ANDROID_APK_URL ? (
+                  {copiedUrl === resolvedApkUrl ? (
                     <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
                 </button>
                 <a
-                  href={SMESSAGING_ANDROID_APK_URL}
-                  download={SMESSAGING_ANDROID_APK_FILENAME}
+                  href={resolvedApkUrl}
+                  download={isDirectApkFile ? apkDisplayFilename : undefined}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={t.features.openLinkAria(t.features.downloadApkTitle)}
+                  aria-label={t.features.openLinkAria(apkDisplayTitle)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-100 text-[#0099E5] hover:bg-sky-50"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />

@@ -2,6 +2,8 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  BadgeCheck,
+  Bell,
   Bug,
   Check,
   CheckCircle2,
@@ -9,42 +11,57 @@ import {
   Clock,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
+  Globe,
   Inbox,
   LayoutDashboard,
   Lightbulb,
   Lock,
   LogOut,
   Mail,
+  Megaphone,
   Menu,
+  MessageCircle,
   MessageSquareOff,
   Phone,
+  Plus,
   Search,
   Settings2,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
   SlidersHorizontal,
+  Smartphone,
+  Sparkles,
   Trash2,
   UserCheck,
   UserX,
   Users,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { SMESSAGING_ANDROID_APK_URL } from '../config/appLinks';
+import { findCountryByDialCode } from '../data/countryCodes';
 import { auth, firebaseConfig, isFirebaseConfigured } from '../lib/firebase';
 import {
   buildAdminCsv,
+  createGlobalAnnouncement,
+  DEFAULT_APP_CONFIG,
+  DEFAULT_SPONSOR_CONFIG,
   deleteFeedbackAsAdmin,
+  deleteGlobalAnnouncement,
   deleteGroupAsAdmin,
   deleteUserAccountAsAdmin,
   recordAdminAuditLog,
   subscribeAdminAuditLogs,
+  subscribeAllAnnouncementsForAdmin,
   subscribeAllGroupsForAdmin,
   subscribeAllUsersForAdmin,
   subscribeFeedbackForAdmin,
+  toggleGlobalAnnouncement,
   updateAppGlobalConfig,
   updateUserRoleAndStatus,
   type AdminAuditAction,
@@ -54,14 +71,19 @@ import {
   type AdminUserRecord,
 } from '../services/adminService';
 import { authService } from '../services/authService';
+import { playMessageNotificationSound } from '../services/notificationSound';
 import type {
   AppGlobalConfig,
   AuthSession,
+  GlobalAnnouncement,
+  RegistrationMode,
+  SponsorConfig,
   UserAccountStatus,
   UserProfile,
   UserRole,
 } from '../types/messaging';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
+import { toWhatsAppWaMeUrl } from '../utils/phoneUtils';
 import { formatFullDateTime } from '../utils/validation';
 import { Avatar } from './Avatar';
 import { BrandMark } from './BrandLogo';
@@ -82,6 +104,7 @@ type OperatorSection =
   | 'accounts'
   | 'groups'
   | 'reports'
+  | 'sponsor'
   | 'settings'
   | 'audit';
 
@@ -100,7 +123,7 @@ const SECTION_META: Record<
   },
   queue: {
     title: 'Antrean Verifikasi Akun',
-    subtitle: 'Tinjau pendaftar baru sebelum diberi akses penuh ke obrolan dan panggilan.',
+    subtitle: 'Tinjau pendaftar baru beserta verifikasi email, kode negara, dan kontak WhatsApp.',
   },
   accounts: {
     title: 'Direktori Pengguna',
@@ -114,9 +137,13 @@ const SECTION_META: Record<
     title: 'Laporan & Masukan Pengguna',
     subtitle: 'Tindak lanjuti laporan kendala teknis dan saran produk dari pengguna aplikasi.',
   },
+  sponsor: {
+    title: 'Manajemen Sponsor',
+    subtitle: 'Atur teks, status tayang, dan tautan banner sponsor resmi di header Chat dan tab Kontak.',
+  },
   settings: {
     title: 'Pengaturan Platform',
-    subtitle: 'Kontrol pembukaan registrasi, mode pemeliharaan global, dan identitas kepatuhan.',
+    subtitle: 'Kontrol mode registrasi, pengumuman global, rilis APK Android, dan mode pemeliharaan.',
   },
   audit: {
     title: 'Log Audit Operator',
@@ -162,6 +189,11 @@ const AUDIT_ACTION_LABELS: Record<
     label: 'Ubah Konfigurasi',
     textClass: 'text-slate-700',
     bgClass: 'bg-slate-50 border-slate-200',
+  },
+  manage_announcement: {
+    label: 'Kelola Pengumuman',
+    textClass: 'text-indigo-700',
+    bgClass: 'bg-indigo-50 border-indigo-200',
   },
 };
 
@@ -269,9 +301,11 @@ export function AdminOperatorPage({
   const [groups, setGroups] = useState<AdminGroupRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogRecord[]>([]);
   const [feedbackEntries, setFeedbackEntries] = useState<AdminFeedbackRecord[]>([]);
+  const [announcements, setAnnouncements] = useState<GlobalAnnouncement[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [loadingGroups, setLoadingGroups] = useState(true);
   const [loadingFeedback, setLoadingFeedback] = useState(true);
+  const [loadingAnnouncements, setLoadingAnnouncements] = useState(true);
 
   const [accountSearch, setAccountSearch] = useState('');
   const [accountFilter, setAccountFilter] = useState<AccountFilter>('all');
@@ -289,6 +323,32 @@ export function AdminOperatorPage({
   const [inspectedFeedbackId, setInspectedFeedbackId] = useState<string | null>(null);
   const [copiedIdValue, setCopiedIdValue] = useState<string | null>(null);
 
+  const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() =>
+    typeof window !== 'undefined' && typeof Notification !== 'undefined'
+      ? Notification.permission
+      : 'unsupported'
+  );
+  const notifBellRef = useRef<HTMLDivElement | null>(null);
+  const prevPendingUidsRef = useRef<Set<string>>(new Set());
+  const initialPendingLoadedRef = useRef(false);
+
+  const [sponsorDraft, setSponsorDraft] = useState<SponsorConfig>(
+    () => appConfig.sponsorConfig ?? DEFAULT_SPONSOR_CONFIG
+  );
+  const [apkVersionDraft, setApkVersionDraft] = useState(
+    () => appConfig.apkVersionLabel ?? DEFAULT_APP_CONFIG.apkVersionLabel ?? 'v1.0.0 (Build 1)'
+  );
+  const [apkUrlDraft, setApkUrlDraft] = useState(
+    () => appConfig.apkDownloadUrl ?? SMESSAGING_ANDROID_APK_URL
+  );
+  const [annTitle, setAnnTitle] = useState('');
+  const [annType, setAnnType] = useState<'info' | 'warning' | 'release'>('info');
+  const [annBody, setAnnBody] = useState('');
+  const [creatingAnnouncement, setCreatingAnnouncement] = useState(false);
+
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -299,6 +359,9 @@ export function AdminOperatorPage({
     | { kind: 'delete_user'; user: AdminUserRecord }
     | { kind: 'delete_group'; group: AdminGroupRecord }
     | { kind: 'delete_feedback'; entry: AdminFeedbackRecord }
+    | { kind: 'delete_announcement'; announcement: GlobalAnnouncement }
+    | { kind: 'approve_unverified_user'; user: AdminUserRecord }
+    | { kind: 'batch_approve_unverified'; count: number }
     | { kind: 'enable_maintenance' }
     | null
   >(null);
@@ -311,13 +374,39 @@ export function AdminOperatorPage({
         isBootstrappedOperatorEmail(fbUser?.email, fbUser?.emailVerified))
   );
 
+  useEffect(() => {
+    setSponsorDraft(appConfig.sponsorConfig ?? DEFAULT_SPONSOR_CONFIG);
+    setApkVersionDraft(
+      appConfig.apkVersionLabel ?? DEFAULT_APP_CONFIG.apkVersionLabel ?? 'v1.0.0 (Build 1)'
+    );
+    setApkUrlDraft(appConfig.apkDownloadUrl ?? SMESSAGING_ANDROID_APK_URL);
+  }, [appConfig]);
+
   useRegisterBackOverlay(mobileNavOpen, () => setMobileNavOpen(false));
+  useRegisterBackOverlay(notifDropdownOpen, () => setNotifDropdownOpen(false));
   useRegisterBackOverlay(Boolean(inspectedUserId), () => setInspectedUserId(null));
   useRegisterBackOverlay(Boolean(inspectedGroupId), () => setInspectedGroupId(null));
   useRegisterBackOverlay(Boolean(inspectedFeedbackId), () => setInspectedFeedbackId(null));
 
   useEffect(() => {
-    if (!inspectedUserId && !inspectedGroupId && !inspectedFeedbackId && !mobileNavOpen) {
+    if (!notifDropdownOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (notifBellRef.current && !notifBellRef.current.contains(e.target as Node)) {
+        setNotifDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [notifDropdownOpen]);
+
+  useEffect(() => {
+    if (
+      !inspectedUserId &&
+      !inspectedGroupId &&
+      !inspectedFeedbackId &&
+      !mobileNavOpen &&
+      !notifDropdownOpen
+    ) {
       return;
     }
     const handleEscape = (e: KeyboardEvent) => {
@@ -328,13 +417,21 @@ export function AdminOperatorPage({
         setInspectedGroupId(null);
       } else if (inspectedFeedbackId) {
         setInspectedFeedbackId(null);
+      } else if (notifDropdownOpen) {
+        setNotifDropdownOpen(false);
       } else if (mobileNavOpen) {
         setMobileNavOpen(false);
       }
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [inspectedUserId, inspectedGroupId, inspectedFeedbackId, mobileNavOpen]);
+  }, [
+    inspectedUserId,
+    inspectedGroupId,
+    inspectedFeedbackId,
+    mobileNavOpen,
+    notifDropdownOpen,
+  ]);
 
   useEffect(() => {
     if (!isOperatorAuthorized || !isFirebaseConfigured) return;
@@ -342,6 +439,9 @@ export function AdminOperatorPage({
     setLoadingUsers(true);
     setLoadingGroups(true);
     setLoadingFeedback(true);
+    setLoadingAnnouncements(true);
+    initialPendingLoadedRef.current = false;
+    prevPendingUidsRef.current = new Set();
 
     const unsubUsers = subscribeAllUsersForAdmin(
       (list) => {
@@ -378,12 +478,22 @@ export function AdminOperatorPage({
         // Tetap tampilkan dashboard apabila koleksi log audit belum memiliki indeks atau entri.
       }
     );
+    const unsubAnnouncements = subscribeAllAnnouncementsForAdmin(
+      (list) => {
+        setAnnouncements(list);
+        setLoadingAnnouncements(false);
+      },
+      () => {
+        setLoadingAnnouncements(false);
+      }
+    );
 
     return () => {
       unsubUsers();
       unsubGroups();
       unsubFeedback();
       unsubLogs();
+      unsubAnnouncements();
     };
   }, [isOperatorAuthorized]);
 
@@ -423,7 +533,42 @@ export function AdminOperatorPage({
   useEffect(() => {
     const pendingSet = new Set(pendingUsers.map((u) => u.uid));
     setSelectedPendingUids((prev) => prev.filter((id) => pendingSet.has(id)));
-  }, [pendingUsers]);
+
+    if (!isOperatorAuthorized || loadingUsers) return;
+    if (!initialPendingLoadedRef.current) {
+      prevPendingUidsRef.current = pendingSet;
+      initialPendingLoadedRef.current = true;
+      return;
+    }
+
+    const newlyArrived = pendingUsers.filter(
+      (u) => !prevPendingUidsRef.current.has(u.uid)
+    );
+    prevPendingUidsRef.current = pendingSet;
+
+    if (newlyArrived.length > 0) {
+      playMessageNotificationSound();
+      if (
+        typeof window !== 'undefined' &&
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted'
+      ) {
+        const first = newlyArrived[0];
+        const title =
+          newlyArrived.length === 1
+            ? `Pendaftar Baru: ${first.displayName}`
+            : `${newlyArrived.length} Pendaftar Baru Menunggu Verifikasi`;
+        try {
+          new Notification(title, {
+            body: `${first.email || '-'} · ${first.phoneNumber || '-'}`,
+            tag: 'smessaging-admin-pending',
+          });
+        } catch {
+          // Abaikan pembatasan notifikasi browser.
+        }
+      }
+    }
+  }, [pendingUsers, isOperatorAuthorized, loadingUsers]);
 
   const filteredAccounts = useMemo(() => {
     const q = accountSearch.trim().toLowerCase();
@@ -604,7 +749,21 @@ export function AdminOperatorPage({
     }
   };
 
-  const handleBatchApproveSelected = async () => {
+  const handleApproveApplicant = (applicant: AdminUserRecord) => {
+    if (applicant.emailVerified === false) {
+      setConfirmTarget({ kind: 'approve_unverified_user', user: applicant });
+      return;
+    }
+    void handleUpdateUser(
+      applicant,
+      { role: 'member', status: 'active' },
+      'approve_user',
+      `${applicant.displayName} disetujui sebagai anggota aktif.`,
+      `Menyetujui pendaftar baru (${applicant.phoneNumber})`
+    );
+  };
+
+  const executeBatchApproveSelected = async () => {
     if (selectedPendingUids.length === 0) return;
     setFeedback(null);
     setBusyKey('batch:approve');
@@ -647,21 +806,49 @@ export function AdminOperatorPage({
     }
   };
 
+  const handleBatchApproveSelected = () => {
+    if (selectedPendingUids.length === 0) return;
+    const targets = pendingUsers.filter((u) => selectedPendingUids.includes(u.uid));
+    const unverifiedCount = targets.filter((u) => u.emailVerified === false).length;
+    if (unverifiedCount > 0) {
+      setConfirmTarget({ kind: 'batch_approve_unverified', count: unverifiedCount });
+      return;
+    }
+    void executeBatchApproveSelected();
+  };
+
+  const handleRequestBrowserNotifications = async () => {
+    if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
+    try {
+      const permission = await Notification.requestPermission();
+      setNotificationPermission(permission);
+    } catch {
+      // Abaikan jika browser menolak prompt.
+    }
+  };
+
   const handleToggleConfig = async (
     field: 'allowRegistration' | 'maintenanceMode',
     nextValue: boolean
   ) => {
     setFeedback(null);
     setSavingConfig(true);
-    const nextConfig = {
-      allowRegistration:
-        field === 'allowRegistration' ? nextValue : appConfig.allowRegistration,
-      maintenanceMode:
-        field === 'maintenanceMode' ? nextValue : appConfig.maintenanceMode,
-    };
+    const nextMode: RegistrationMode =
+      field === 'allowRegistration'
+        ? nextValue
+          ? appConfig.registrationMode === 'closed'
+            ? 'manual_verified'
+            : appConfig.registrationMode
+          : 'closed'
+        : appConfig.registrationMode;
 
     try {
-      await updateAppGlobalConfig(nextConfig);
+      await updateAppGlobalConfig({
+        allowRegistration: nextMode !== 'closed',
+        registrationMode: nextMode,
+        maintenanceMode:
+          field === 'maintenanceMode' ? nextValue : appConfig.maintenanceMode,
+      });
       await recordAdminAuditLog({
         actorUid,
         actorEmail,
@@ -692,6 +879,287 @@ export function AdminOperatorPage({
     }
   };
 
+  const handleChangeRegistrationMode = async (mode: RegistrationMode) => {
+    setFeedback(null);
+    setSavingConfig(true);
+    try {
+      await updateAppGlobalConfig({
+        allowRegistration: mode !== 'closed',
+        registrationMode: mode,
+        maintenanceMode: appConfig.maintenanceMode,
+      });
+      await recordAdminAuditLog({
+        actorUid,
+        actorEmail,
+        actorName,
+        action: 'update_config',
+        targetType: 'config',
+        targetId: 'app_config',
+        targetLabel: 'Mode Registrasi Global',
+        details: `Mode registrasi diubah ke "${mode}"`,
+      });
+      setFeedback({
+        type: 'success',
+        message: 'Mode registrasi global berhasil diperbarui.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Gagal memperbarui mode registrasi.',
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleSaveSponsorConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    const trimmedUrl = (sponsorDraft.ctaUrl ?? '').trim();
+    if (trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
+      setFeedback({
+        type: 'error',
+        message: 'Tautan CTA Sponsor harus diawali dengan https:// atau http://.',
+      });
+      return;
+    }
+
+    setSavingConfig(true);
+    try {
+      await updateAppGlobalConfig({
+        maintenanceMode: appConfig.maintenanceMode,
+        sponsorConfig: {
+          ...sponsorDraft,
+          ctaUrl: trimmedUrl,
+        },
+      });
+      await recordAdminAuditLog({
+        actorUid,
+        actorEmail,
+        actorName,
+        action: 'update_config',
+        targetType: 'config',
+        targetId: 'sponsor_config',
+        targetLabel: 'Manajemen Sponsor',
+        details: `Sponsor ${sponsorDraft.enabled ? 'AKTIF' : 'NONAKTIF'}: ${sponsorDraft.title.trim() || '(Default i18n)'}`,
+      });
+      setFeedback({
+        type: 'success',
+        message: 'Pengaturan slot sponsor berhasil disimpan dan disinkronkan real-time.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Gagal menyimpan konfigurasi sponsor.',
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleResetSponsorConfig = async () => {
+    setFeedback(null);
+    setSavingConfig(true);
+    try {
+      setSponsorDraft(DEFAULT_SPONSOR_CONFIG);
+      await updateAppGlobalConfig({
+        maintenanceMode: appConfig.maintenanceMode,
+        sponsorConfig: DEFAULT_SPONSOR_CONFIG,
+      });
+      await recordAdminAuditLog({
+        actorUid,
+        actorEmail,
+        actorName,
+        action: 'update_config',
+        targetType: 'config',
+        targetId: 'sponsor_config',
+        targetLabel: 'Manajemen Sponsor',
+        details: 'Mengembalikan pengaturan sponsor ke default multibahasa (id/en)',
+      });
+      setFeedback({
+        type: 'success',
+        message: 'Konfigurasi sponsor dikembalikan ke pengaturan default.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Gagal mereset konfigurasi sponsor.',
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleSaveApkConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    const trimmedUrl = apkUrlDraft.trim();
+    if (!trimmedUrl || !/^https:\/\//i.test(trimmedUrl)) {
+      setFeedback({
+        type: 'error',
+        message: 'Tautan unduh APK resmi wajib menggunakan URL https:// yang valid.',
+      });
+      return;
+    }
+    const trimmedVersion = apkVersionDraft.trim();
+    if (!trimmedVersion) {
+      setFeedback({
+        type: 'error',
+        message: 'Label versi rilis APK tidak boleh kosong.',
+      });
+      return;
+    }
+
+    setSavingConfig(true);
+    try {
+      await updateAppGlobalConfig({
+        maintenanceMode: appConfig.maintenanceMode,
+        apkVersionLabel: trimmedVersion,
+        apkDownloadUrl: trimmedUrl,
+      });
+      await recordAdminAuditLog({
+        actorUid,
+        actorEmail,
+        actorName,
+        action: 'update_config',
+        targetType: 'config',
+        targetId: 'apk_release',
+        targetLabel: 'Versi & Tautan APK Android',
+        details: `${trimmedVersion} (${trimmedUrl})`,
+      });
+      setFeedback({
+        type: 'success',
+        message: 'Versi rilis dan tautan APK Android berhasil diperbarui.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Gagal menyimpan pengaturan APK.',
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleResetApkConfig = async () => {
+    setFeedback(null);
+    setSavingConfig(true);
+    const defaultLabel = DEFAULT_APP_CONFIG.apkVersionLabel || 'v1.0.0 (Build 1)';
+    setApkVersionDraft(defaultLabel);
+    setApkUrlDraft(SMESSAGING_ANDROID_APK_URL);
+    try {
+      await updateAppGlobalConfig({
+        maintenanceMode: appConfig.maintenanceMode,
+        apkVersionLabel: defaultLabel,
+        apkDownloadUrl: SMESSAGING_ANDROID_APK_URL,
+      });
+      await recordAdminAuditLog({
+        actorUid,
+        actorEmail,
+        actorName,
+        action: 'update_config',
+        targetType: 'config',
+        targetId: 'apk_release',
+        targetLabel: 'Versi & Tautan APK Android',
+        details: 'Mengembalikan tautan & versi APK ke bawaan rilis resmi',
+      });
+      setFeedback({
+        type: 'success',
+        message: 'Versi dan tautan APK dikembalikan ke bawaan resmi.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Gagal mereset konfigurasi APK.',
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleCreateAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    const title = annTitle.trim();
+    const body = annBody.trim();
+    if (title.length < 2 || body.length < 2) {
+      setFeedback({
+        type: 'error',
+        message: 'Judul dan isi pengumuman global minimal 2 karakter.',
+      });
+      return;
+    }
+
+    setCreatingAnnouncement(true);
+    try {
+      const id = await createGlobalAnnouncement({
+        title,
+        body,
+        type: annType,
+        createdBy: actorUid,
+      });
+      await recordAdminAuditLog({
+        actorUid,
+        actorEmail,
+        actorName,
+        action: 'manage_announcement',
+        targetType: 'announcement',
+        targetId: id,
+        targetLabel: title,
+        details: `Menerbitkan pengumuman global (${annType})`,
+      });
+      setAnnTitle('');
+      setAnnBody('');
+      setAnnType('info');
+      setFeedback({
+        type: 'success',
+        message: `Pengumuman "${title}" berhasil diterbitkan ke seluruh pengguna aktif.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Gagal menerbitkan pengumuman global.',
+      });
+    } finally {
+      setCreatingAnnouncement(false);
+    }
+  };
+
+  const handleToggleAnnouncement = async (item: GlobalAnnouncement) => {
+    setFeedback(null);
+    setBusyKey(`ann:${item.id}`);
+    try {
+      await toggleGlobalAnnouncement(item.id, !item.active);
+      await recordAdminAuditLog({
+        actorUid,
+        actorEmail,
+        actorName,
+        action: 'manage_announcement',
+        targetType: 'announcement',
+        targetId: item.id,
+        targetLabel: item.title,
+        details: `Pengumuman ${!item.active ? 'diaktifkan' : 'dinonaktifkan'}`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Gagal memperbarui status pengumuman.',
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleConfirmAction = async () => {
     const target = confirmTarget;
     if (!target) return;
@@ -700,6 +1168,52 @@ export function AdminOperatorPage({
 
     if (target.kind === 'enable_maintenance') {
       await handleToggleConfig('maintenanceMode', true);
+      return;
+    }
+
+    if (target.kind === 'approve_unverified_user') {
+      await handleUpdateUser(
+        target.user,
+        { role: 'member', status: 'active' },
+        'approve_user',
+        `${target.user.displayName} disetujui sebagai anggota aktif (email belum terverifikasi).`,
+        `Menyetujui pendaftar dengan email belum terverifikasi (${target.user.phoneNumber})`
+      );
+      return;
+    }
+
+    if (target.kind === 'batch_approve_unverified') {
+      await executeBatchApproveSelected();
+      return;
+    }
+
+    if (target.kind === 'delete_announcement') {
+      setBusyKey(`ann:${target.announcement.id}`);
+      try {
+        await deleteGlobalAnnouncement(target.announcement.id);
+        await recordAdminAuditLog({
+          actorUid,
+          actorEmail,
+          actorName,
+          action: 'manage_announcement',
+          targetType: 'announcement',
+          targetId: target.announcement.id,
+          targetLabel: target.announcement.title,
+          details: 'Menghapus pengumuman global',
+        });
+        setFeedback({
+          type: 'success',
+          message: `Pengumuman "${target.announcement.title}" berhasil dihapus.`,
+        });
+      } catch (err) {
+        setFeedback({
+          type: 'error',
+          message:
+            err instanceof Error ? err.message : 'Gagal menghapus pengumuman global.',
+        });
+      } finally {
+        setBusyKey(null);
+      }
       return;
     }
 
@@ -1057,7 +1571,7 @@ export function AdminOperatorPage({
       label: string;
       icon: typeof LayoutDashboard;
       count?: number;
-      highlight?: 'amber' | 'neutral';
+      highlight?: 'red' | 'neutral';
     }>;
   }> = [
     {
@@ -1078,7 +1592,7 @@ export function AdminOperatorPage({
           label: 'Antrean Verifikasi',
           icon: Clock,
           count: pendingUsers.length,
-          highlight: pendingUsers.length > 0 ? 'amber' : 'neutral',
+          highlight: pendingUsers.length > 0 ? 'red' : 'neutral',
         },
         {
           id: 'accounts',
@@ -1101,8 +1615,13 @@ export function AdminOperatorPage({
       ],
     },
     {
-      groupLabel: 'Tata Kelola & Keamanan',
+      groupLabel: 'Monetisasi & Platform',
       items: [
+        {
+          id: 'sponsor',
+          label: 'Manajemen Sponsor',
+          icon: Megaphone,
+        },
         {
           id: 'settings',
           label: 'Pengaturan Platform',
@@ -1179,8 +1698,8 @@ export function AdminOperatorPage({
                       {typeof item.count === 'number' && item.count > 0 && (
                         <span
                           className={`shrink-0 font-mono text-[11px] tabular-nums ${
-                            item.highlight === 'amber'
-                              ? 'rounded-md bg-amber-500 px-1.5 py-0.5 font-bold text-[#0A2540]'
+                            item.highlight === 'red'
+                              ? 'rounded-md bg-rose-500 px-1.5 py-0.5 font-bold text-white shadow-2xs'
                               : active
                                 ? 'text-sky-100'
                                 : 'text-slate-400'
@@ -1299,14 +1818,124 @@ export function AdminOperatorPage({
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={onExitAdmin}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0A2540] transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Buka Aplikasi</span>
-              </button>
+              <div ref={notifBellRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotifDropdownOpen((prev) => !prev)}
+                  aria-label="Notifikasi antrean & laporan operator"
+                  aria-expanded={notifDropdownOpen}
+                  className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0A2540] transition-colors hover:bg-slate-50"
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                  {pendingUsers.length + feedbackEntries.length > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 flex min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 py-0.2 text-[10px] font-bold text-white tabular-nums shadow-2xs">
+                      {pendingUsers.length + feedbackEntries.length > 99
+                        ? '99+'
+                        : pendingUsers.length + feedbackEntries.length}
+                    </span>
+                  )}
+                </button>
+
+                {notifDropdownOpen && (
+                  <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:w-96">
+                    <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
+                      <div>
+                        <p className="text-xs font-extrabold text-[#0A2540]">
+                          Notifikasi Operator
+                        </p>
+                        <p className="text-[11px] text-slate-500 tabular-nums">
+                          {pendingUsers.length} menunggu verifikasi · {feedbackEntries.length} laporan
+                        </p>
+                      </div>
+                      {notificationPermission === 'default' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRequestBrowserNotifications()}
+                          className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-[#0077B6] hover:bg-sky-100"
+                        >
+                          Aktifkan Notif
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="custom-scrollbar max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                      {pendingUsers.length === 0 && feedbackEntries.length === 0 ? (
+                        <div className="px-4 py-8 text-center text-xs text-slate-500">
+                          Tidak ada pendaftar baru atau laporan yang perlu ditinjau.
+                        </div>
+                      ) : (
+                        <>
+                          {pendingUsers.slice(0, 5).map((applicant) => (
+                            <button
+                              key={`notif-pending-${applicant.uid}`}
+                              type="button"
+                              onClick={() => {
+                                setNotifDropdownOpen(false);
+                                navigateSection('queue');
+                                setInspectedUserId(applicant.uid);
+                              }}
+                              className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
+                            >
+                              <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-bold text-[#0A2540]">
+                                  Pendaftar Baru: {applicant.displayName}
+                                </p>
+                                <p className="truncate font-mono text-[11px] text-slate-600 tabular-nums">
+                                  {applicant.phoneNumber} · {applicant.email || '-'}
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+
+                          {feedbackEntries.slice(0, 3).map((entry) => (
+                            <button
+                              key={`notif-fb-${entry.id}`}
+                              type="button"
+                              onClick={() => {
+                                setNotifDropdownOpen(false);
+                                navigateSection('reports');
+                                setInspectedFeedbackId(entry.id);
+                              }}
+                              className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
+                            >
+                              <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-[#0077B6]">
+                                <Inbox className="h-3.5 w-3.5" aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-bold text-[#0A2540]">
+                                  {entry.kind === 'bug' ? 'Kendala: ' : 'Saran: '}
+                                  {entry.title}
+                                </p>
+                                <p className="truncate text-[11px] text-slate-600">
+                                  Oleh {entry.reporterName}
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                    </div>
+
+                    {pendingUsers.length > 0 && (
+                      <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotifDropdownOpen(false);
+                            navigateSection('queue');
+                          }}
+                          className="text-xs font-bold text-[#0077B6] hover:underline"
+                        >
+                          Buka Semua Antrean Verifikasi ({pendingUsers.length})
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </header>
@@ -1494,15 +2123,7 @@ export function AdminOperatorPage({
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() =>
-                                  void handleUpdateUser(
-                                    applicant,
-                                    { role: 'member', status: 'active' },
-                                    'approve_user',
-                                    `${applicant.displayName} disetujui sebagai anggota aktif.`,
-                                    `Menyetujui pendaftar baru (${applicant.phoneNumber})`
-                                  )
-                                }
+                                onClick={() => handleApproveApplicant(applicant)}
                                 className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#0077B6] px-3 text-xs font-semibold text-white hover:bg-[#005f99] disabled:opacity-50 whitespace-nowrap"
                               >
                                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1540,13 +2161,19 @@ export function AdminOperatorPage({
                     </div>
                     <dl className="mt-4 divide-y divide-slate-100 text-xs">
                       <div className="flex items-center justify-between py-2.5">
-                        <dt className="text-slate-600">Registrasi Publik</dt>
+                        <dt className="text-slate-600">Mode Registrasi</dt>
                         <dd
                           className={`font-bold ${
-                            appConfig.allowRegistration ? 'text-emerald-700' : 'text-amber-700'
+                            appConfig.registrationMode === 'closed'
+                              ? 'text-amber-700'
+                              : 'text-emerald-700'
                           }`}
                         >
-                          {appConfig.allowRegistration ? 'Dibuka' : 'Ditutup'}
+                          {appConfig.registrationMode === 'closed'
+                            ? 'Ditutup'
+                            : appConfig.registrationMode === 'auto_after_email_verification'
+                              ? 'Otomatis (Email Verified)'
+                              : 'Persetujuan Manual'}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between py-2.5">
@@ -1688,6 +2315,12 @@ export function AdminOperatorPage({
                       busyKey === `user:${applicant.uid}` ||
                       busyKey === 'batch:approve';
                     const isChecked = selectedPendingUids.includes(applicant.uid);
+                    const waUrl = toWhatsAppWaMeUrl(applicant.phoneNumber);
+                    const resolvedCountry =
+                      applicant.countryName ||
+                      findCountryByDialCode(applicant.countryCode || applicant.phoneNumber)
+                        ?.nameId ||
+                      null;
                     return (
                       <li
                         key={applicant.uid}
@@ -1718,28 +2351,78 @@ export function AdminOperatorPage({
                             colorClass={applicant.avatarColor}
                             size="md"
                           />
-                          <div className="min-w-0 space-y-1">
-                            <button
-                              type="button"
-                              onClick={() => setInspectedUserId(applicant.uid)}
-                              className="truncate text-left text-sm font-bold text-[#0A2540] hover:text-[#0077B6] hover:underline"
-                            >
-                              {applicant.displayName}
-                            </button>
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setInspectedUserId(applicant.uid)}
+                                className="truncate text-left text-sm font-bold text-[#0A2540] hover:text-[#0077B6] hover:underline"
+                              >
+                                {applicant.displayName}
+                              </button>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                                  applicant.authProvider === 'google'
+                                    ? 'border-sky-200 bg-sky-50 text-sky-800'
+                                    : 'border-slate-200 bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {applicant.authProvider === 'google' ? 'Google' : 'Email'}
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                                  applicant.emailVerified !== false
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                    : 'border-amber-200 bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {applicant.emailVerified !== false ? (
+                                  <>
+                                    <BadgeCheck className="h-3 w-3" aria-hidden="true" />
+                                    <span>Email Terverifikasi</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                    <span>Belum Verifikasi</span>
+                                  </>
+                                )}
+                              </span>
+                            </div>
+
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                               <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                                 <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                                 <span>{applicant.phoneNumber || '-'}</span>
                               </span>
-                              <span aria-hidden="true">·</span>
+                              {resolvedCountry && (
+                                <span className="inline-flex items-center gap-1 text-slate-600">
+                                  <Globe className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                                  <span>{resolvedCountry}</span>
+                                </span>
+                              )}
                               <span className="inline-flex items-center gap-1 truncate">
                                 <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                                 <span className="truncate">{applicant.email || '-'}</span>
                               </span>
                             </div>
-                            <p className="font-mono text-[11px] text-slate-500 tabular-nums">
-                              Daftar: {formatDateSafe(applicant.createdAt)}
-                            </p>
+
+                            <div className="flex flex-wrap items-center gap-3">
+                              <p className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                Daftar: {formatDateSafe(applicant.createdAt)}
+                              </p>
+                              {waUrl && (
+                                <a
+                                  href={waUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                                >
+                                  <MessageCircle className="h-3 w-3" aria-hidden="true" />
+                                  <span>Chat WA</span>
+                                </a>
+                              )}
+                            </div>
                           </div>
                         </div>
 
@@ -1747,15 +2430,7 @@ export function AdminOperatorPage({
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() =>
-                              void handleUpdateUser(
-                                applicant,
-                                { role: 'member', status: 'active' },
-                                'approve_user',
-                                `${applicant.displayName} disetujui sebagai anggota aktif.`,
-                                `Menyetujui pendaftar baru (${applicant.phoneNumber})`
-                              )
-                            }
+                            onClick={() => handleApproveApplicant(applicant)}
                             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap"
                           >
                             <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2361,137 +3036,618 @@ export function AdminOperatorPage({
             </section>
           )}
 
-          {activeSection === 'settings' && (
+          {activeSection === 'sponsor' && (
             <div className="grid gap-6 lg:grid-cols-12">
               <section className="rounded-xl border border-slate-200 bg-white lg:col-span-7">
-                <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4">
-                  <Settings2 className="h-4 w-4 text-[#0077B6]" aria-hidden="true" />
-                  <h2 className="font-display text-base font-bold text-[#0A2540]">
-                    Kebijakan Akses &amp; Pemeliharaan Global
-                  </h2>
-                </div>
-
-                <div className="divide-y divide-slate-200">
-                  <div className="flex items-start justify-between gap-4 px-5 py-5">
-                    <div>
-                      <p className="text-sm font-bold text-[#0A2540]">
-                        Pendaftaran Anggota Baru
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        Membuka atau menutup formulir pendaftaran pengguna baru di halaman login Web maupun APK Android. Pendaftar baru tetap masuk ke antrean persetujuan operator.
-                      </p>
-                      <p className="mt-2 text-xs font-semibold text-slate-700">
-                        Status saat ini:{' '}
-                        <span
-                          className={
-                            appConfig.allowRegistration ? 'text-emerald-700' : 'text-amber-700'
-                          }
-                        >
-                          {appConfig.allowRegistration ? 'Dibuka untuk pendaftar baru' : 'Ditutup sementara'}
-                        </span>
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label="Aktifkan pendaftaran anggota baru"
-                      aria-checked={appConfig.allowRegistration}
-                      disabled={savingConfig}
-                      onClick={() =>
-                        void handleToggleConfig(
-                          'allowRegistration',
-                          !appConfig.allowRegistration
-                        )
+                <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                  <div className="flex items-center gap-2">
+                    <Megaphone className="h-4 w-4 text-[#0077B6]" aria-hidden="true" />
+                    <h2 className="font-display text-base font-bold text-[#0A2540]">
+                      Konfigurasi Slot Sponsor Resmi
+                    </h2>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#0A2540]">
+                    <input
+                      type="checkbox"
+                      checked={sponsorDraft.enabled}
+                      onChange={(e) =>
+                        setSponsorDraft((prev) => ({
+                          ...prev,
+                          enabled: e.target.checked,
+                        }))
                       }
-                      className={`relative mt-1 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-60 ${
-                        appConfig.allowRegistration ? 'bg-[#0077B6]' : 'bg-slate-300'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                          appConfig.allowRegistration ? 'translate-x-5' : 'translate-x-0.5'
-                        }`}
+                      className="h-4 w-4 rounded border-slate-300 text-[#0077B6] focus:ring-[#0077B6]"
+                    />
+                    <span>{sponsorDraft.enabled ? 'Aktif' : 'Nonaktif'}</span>
+                  </label>
+                </div>
+
+                <form
+                  onSubmit={(e) => void handleSaveSponsorConfig(e)}
+                  className="space-y-4 p-5"
+                >
+                  <p className="rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-[#0A2540]">
+                    Kosongkan kolom teks jika ingin memakai terjemahan otomatis Indonesia &amp; English bawaan aplikasi. Isi teks kustom untuk mengganti konten secara langsung di seluruh pengguna.
+                  </p>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="sponsor-pill-label"
+                        className="block text-xs font-bold text-[#0A2540]"
+                      >
+                        Label Pill Header Chat
+                      </label>
+                      <input
+                        id="sponsor-pill-label"
+                        type="text"
+                        maxLength={40}
+                        value={sponsorDraft.pillLabel}
+                        onChange={(e) =>
+                          setSponsorDraft((prev) => ({
+                            ...prev,
+                            pillLabel: e.target.value,
+                          }))
+                        }
+                        placeholder="Info Sponsor"
+                        className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
                       />
-                    </button>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="sponsor-cta-label"
+                        className="block text-xs font-bold text-[#0A2540]"
+                      >
+                        Label Tombol CTA
+                      </label>
+                      <input
+                        id="sponsor-cta-label"
+                        type="text"
+                        maxLength={40}
+                        value={sponsorDraft.ctaLabel}
+                        onChange={(e) =>
+                          setSponsorDraft((prev) => ({
+                            ...prev,
+                            ctaLabel: e.target.value,
+                          }))
+                        }
+                        placeholder="Info Sponsor"
+                        className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                      />
+                    </div>
                   </div>
 
-                  <div className="flex items-start justify-between gap-4 px-5 py-5">
-                    <div>
-                      <p className="text-sm font-bold text-[#0A2540]">
-                        Mode Pemeliharaan (Maintenance)
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        Saat diaktifkan, hanya akun dengan peran Administrator yang dapat mengakses ruang obrolan dan panggilan WebRTC. Pengguna biasa akan melihat layar pemberitahuan pemeliharaan.
-                      </p>
-                      <p className="mt-2 text-xs font-semibold text-slate-700">
-                        Status saat ini:{' '}
-                        <span
-                          className={
-                            appConfig.maintenanceMode ? 'text-amber-700' : 'text-emerald-700'
-                          }
-                        >
-                          {appConfig.maintenanceMode ? 'Aktif (Akses pengguna dibatasi)' : 'Nonaktif (Layanan berjalan normal)'}
-                        </span>
-                      </p>
-                    </div>
+                  <div>
+                    <label
+                      htmlFor="sponsor-title"
+                      className="block text-xs font-bold text-[#0A2540]"
+                    >
+                      Judul Kartu Sponsor (Tab Kontak)
+                    </label>
+                    <input
+                      id="sponsor-title"
+                      type="text"
+                      maxLength={100}
+                      value={sponsorDraft.title}
+                      onChange={(e) =>
+                        setSponsorDraft((prev) => ({ ...prev, title: e.target.value }))
+                      }
+                      placeholder="Promosi Resmi Mitra SMessaging"
+                      className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="sponsor-desc"
+                      className="block text-xs font-bold text-[#0A2540]"
+                    >
+                      Deskripsi Singkat (Maks. 2 Baris)
+                    </label>
+                    <textarea
+                      id="sponsor-desc"
+                      rows={3}
+                      maxLength={240}
+                      value={sponsorDraft.description}
+                      onChange={(e) =>
+                        setSponsorDraft((prev) => ({
+                          ...prev,
+                          description: e.target.value,
+                        }))
+                      }
+                      placeholder="Slot sponsor resmi untuk menjaga layanan pesan & panggilan tetap gratis."
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="sponsor-url"
+                      className="block text-xs font-bold text-[#0A2540]"
+                    >
+                      Tautan Tujuan Mitra (Opsional, https://...)
+                    </label>
+                    <input
+                      id="sponsor-url"
+                      type="url"
+                      maxLength={500}
+                      value={sponsorDraft.ctaUrl}
+                      onChange={(e) =>
+                        setSponsorDraft((prev) => ({ ...prev, ctaUrl: e.target.value }))
+                      }
+                      placeholder="https://mitra-resmi.example.com"
+                      className="mt-1.5 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
                     <button
                       type="button"
-                      role="switch"
-                      aria-label="Aktifkan mode pemeliharaan"
-                      aria-checked={appConfig.maintenanceMode}
                       disabled={savingConfig}
-                      onClick={() => {
-                        if (!appConfig.maintenanceMode) {
-                          setConfirmTarget({ kind: 'enable_maintenance' });
-                        } else {
-                          void handleToggleConfig('maintenanceMode', false);
-                        }
-                      }}
-                      className={`relative mt-1 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-60 ${
-                        appConfig.maintenanceMode ? 'bg-amber-600' : 'bg-slate-300'
-                      }`}
+                      onClick={() => void handleResetSponsorConfig()}
+                      className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-[#0A2540] hover:bg-slate-50 disabled:opacity-50"
                     >
-                      <span
-                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                          appConfig.maintenanceMode ? 'translate-x-5' : 'translate-x-0.5'
-                        }`}
-                      />
+                      Reset ke Default
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingConfig}
+                      className="btn-sk-primary min-h-[38px] rounded-lg px-5 text-xs font-bold text-white disabled:opacity-50"
+                    >
+                      {savingConfig ? 'Menyimpan...' : 'Simpan Perubahan'}
                     </button>
                   </div>
-                </div>
+                </form>
               </section>
 
-              <section className="rounded-xl border border-slate-200 bg-white lg:col-span-5">
-                <div className="border-b border-slate-200 px-5 py-4">
-                  <h2 className="font-display text-base font-bold text-[#0A2540]">
-                    Identitas &amp; Kepatuhan Sistem
-                  </h2>
+              <section className="space-y-4 lg:col-span-5">
+                <div className="rounded-xl border border-slate-200 bg-white p-5">
+                  <h3 className="font-display text-sm font-bold text-[#0A2540]">
+                    Pratinjau Tampilan Live
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Simulasi tampilan banner pada header Tab Chat dan kartu di Tab Kontak.
+                  </p>
+
+                  {!sponsorDraft.enabled ? (
+                    <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">
+                      Slot sponsor sedang dinonaktifkan dan tidak tampil di aplikasi pengguna.
+                    </div>
+                  ) : (
+                    <div className="mt-4 space-y-4">
+                      <div>
+                        <p className="mb-1.5 text-[11px] font-semibold text-slate-500">
+                          Header Tab Chat (Compact Pill)
+                        </p>
+                        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
+                          <span className="font-display text-sm font-extrabold text-[#0A2540]">
+                            SMessaging
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#0096C7]/25 bg-[#F4FAFF] px-2.5 py-1 text-[11px] font-semibold text-[#0A2540]">
+                            <Sparkles className="h-3 w-3 text-[#0077B6]" aria-hidden="true" />
+                            <span className="max-w-[120px] truncate">
+                              {sponsorDraft.pillLabel.trim() || 'Info Sponsor'}
+                            </span>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="mb-1.5 text-[11px] font-semibold text-slate-500">
+                          Kartu Tab Kontak
+                        </p>
+                        <div className="rounded-xl border border-[#0096C7]/20 bg-white p-3.5 shadow-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold text-[#0077B6]">
+                              Bersponsor
+                            </span>
+                            <span className="text-[10px] font-semibold text-slate-500">
+                              Partner Terverifikasi
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs font-bold text-[#0A2540]">
+                            {sponsorDraft.title.trim() || 'Promosi Resmi Mitra SMessaging'}
+                          </p>
+                          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-600">
+                            {sponsorDraft.description.trim() ||
+                              'Slot sponsor resmi untuk menjaga layanan pesan & panggilan tetap gratis.'}
+                          </p>
+                          <div className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-[#0096C7] px-2.5 py-1 text-[11px] font-semibold text-white">
+                            <span>{(sponsorDraft.ctaLabel ?? '').trim() || 'Info Sponsor'}</span>
+                            {(sponsorDraft.ctaUrl ?? '').trim() && (
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <dl className="divide-y divide-slate-100 px-5 text-xs">
-                  <div className="flex items-center justify-between gap-3 py-3.5">
-                    <dt className="text-slate-600">Penyelenggara</dt>
-                    <dd className="font-semibold text-[#0A2540]">PT Media Samudera Kepri</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 py-3.5">
-                    <dt className="text-slate-600">Proyek Firebase</dt>
-                    <dd className="font-mono font-semibold text-[#0A2540]">
-                      {firebaseConfig.projectId || '-'}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 py-3.5">
-                    <dt className="text-slate-600">Database Firestore</dt>
-                    <dd className="truncate font-mono text-[11px] text-slate-700">
-                      {firebaseConfig.firestoreDatabaseId || '(default)'}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 py-3.5">
-                    <dt className="text-slate-600">Pembaruan Konfigurasi</dt>
-                    <dd className="font-mono text-[11px] text-slate-600 tabular-nums">
-                      {formatDateSafe(appConfig.updatedAt)}
-                    </dd>
-                  </div>
-                </dl>
               </section>
+            </div>
+          )}
+
+          {activeSection === 'settings' && (
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-6 lg:col-span-7">
+                <section className="rounded-xl border border-slate-200 bg-white">
+                  <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4">
+                    <Settings2 className="h-4 w-4 text-[#0077B6]" aria-hidden="true" />
+                    <h2 className="font-display text-base font-bold text-[#0A2540]">
+                      Mode Registrasi &amp; Pemeliharaan Global
+                    </h2>
+                  </div>
+
+                  <div className="divide-y divide-slate-200">
+                    <div className="px-5 py-5">
+                      <p className="text-sm font-bold text-[#0A2540]">
+                        Mode Pendaftaran Pengguna Baru
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                        Atur bagaimana akun baru diterima di Web dan APK Android. Akun aktif lama tidak pernah terblokir oleh pilihan ini.
+                      </p>
+
+                      <div className="mt-3.5 space-y-2.5">
+                        {(
+                          [
+                            {
+                              id: 'manual_verified' as const,
+                              title: 'Persetujuan Manual Admin (Wajib Verifikasi Email)',
+                              desc: 'Pendaftar memverifikasi email asli lalu menunggu persetujuan Admin di Antrean Verifikasi.',
+                            },
+                            {
+                              id: 'auto_after_email_verification' as const,
+                              title: 'Otomatis Aktif Setelah Verifikasi Email',
+                              desc: 'Setelah email terverifikasi dan nomor telepon E.164 valid terisi, akun langsung aktif otomatis.',
+                            },
+                            {
+                              id: 'closed' as const,
+                              title: 'Pendaftaran Ditutup Sementara (Khusus Undangan Admin)',
+                              desc: 'Formulir daftar & pembuatan akun baru via Google ditutup sementara; akun aktif tetap login normal.',
+                            },
+                          ] as const
+                        ).map((opt) => {
+                          const selected = appConfig.registrationMode === opt.id;
+                          return (
+                            <label
+                              key={opt.id}
+                              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                                selected
+                                  ? 'border-[#0077B6] bg-sky-50/70'
+                                  : 'border-slate-200 bg-white hover:bg-slate-50'
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name="registration-mode"
+                                checked={selected}
+                                disabled={savingConfig}
+                                onChange={() => void handleChangeRegistrationMode(opt.id)}
+                                className="mt-0.5 h-4 w-4 border-slate-300 text-[#0077B6] focus:ring-[#0077B6]"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-[#0A2540]">{opt.title}</p>
+                                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                                  {opt.desc}
+                                </p>
+                              </div>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-start justify-between gap-4 px-5 py-5">
+                      <div>
+                        <p className="text-sm font-bold text-[#0A2540]">
+                          Mode Pemeliharaan (Maintenance)
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                          Saat diaktifkan, hanya akun dengan peran Administrator yang dapat mengakses ruang obrolan dan panggilan WebRTC. Pengguna biasa akan melihat layar pemberitahuan pemeliharaan.
+                        </p>
+                        <p className="mt-2 text-xs font-semibold text-slate-700">
+                          Status saat ini:{' '}
+                          <span
+                            className={
+                              appConfig.maintenanceMode ? 'text-amber-700' : 'text-emerald-700'
+                            }
+                          >
+                            {appConfig.maintenanceMode
+                              ? 'Aktif (Akses pengguna dibatasi)'
+                              : 'Nonaktif (Layanan berjalan normal)'}
+                          </span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-label="Aktifkan mode pemeliharaan"
+                        aria-checked={appConfig.maintenanceMode}
+                        disabled={savingConfig}
+                        onClick={() => {
+                          if (!appConfig.maintenanceMode) {
+                            setConfirmTarget({ kind: 'enable_maintenance' });
+                          } else {
+                            void handleToggleConfig('maintenanceMode', false);
+                          }
+                        }}
+                        className={`relative mt-1 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-60 ${
+                          appConfig.maintenanceMode ? 'bg-amber-600' : 'bg-slate-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                            appConfig.maintenanceMode ? 'translate-x-5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-slate-200 bg-white">
+                  <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4">
+                    <Megaphone className="h-4 w-4 text-[#0077B6]" aria-hidden="true" />
+                    <h2 className="font-display text-base font-bold text-[#0A2540]">
+                      Pengumuman Global (Tab Pembaruan)
+                    </h2>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => void handleCreateAnnouncement(e)}
+                    className="space-y-3 border-b border-slate-200 p-5"
+                  >
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="sm:col-span-2">
+                        <label
+                          htmlFor="ann-title"
+                          className="block text-xs font-bold text-[#0A2540]"
+                        >
+                          Judul Pengumuman
+                        </label>
+                        <input
+                          id="ann-title"
+                          type="text"
+                          required
+                          maxLength={120}
+                          value={annTitle}
+                          onChange={(e) => setAnnTitle(e.target.value)}
+                          placeholder="Contoh: Pemeliharaan Server Minggu Pagi"
+                          className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="ann-type"
+                          className="block text-xs font-bold text-[#0A2540]"
+                        >
+                          Kategori
+                        </label>
+                        <select
+                          id="ann-type"
+                          value={annType}
+                          onChange={(e) =>
+                            setAnnType(e.target.value as 'info' | 'warning' | 'release')
+                          }
+                          className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                        >
+                          <option value="info">Informasi</option>
+                          <option value="warning">Peringatan</option>
+                          <option value="release">Rilis Baru</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="ann-body"
+                        className="block text-xs font-bold text-[#0A2540]"
+                      >
+                        Isi Pengumuman
+                      </label>
+                      <textarea
+                        id="ann-body"
+                        rows={2}
+                        required
+                        maxLength={1000}
+                        value={annBody}
+                        onChange={(e) => setAnnBody(e.target.value)}
+                        placeholder="Tulis informasi resmi yang akan tampil di tab Pembaruan seluruh pengguna aktif..."
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={creatingAnnouncement}
+                        className="btn-sk-primary inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-4 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {creatingAnnouncement
+                            ? 'Menerbitkan...'
+                            : 'Terbitkan Pengumuman'}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+
+                  {loadingAnnouncements ? (
+                    <div className="p-5 text-xs text-slate-500">Memuat daftar pengumuman...</div>
+                  ) : announcements.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-slate-500">
+                      Belum ada pengumuman global yang diterbitkan.
+                    </div>
+                  ) : (
+                    <ul className="divide-y divide-slate-200">
+                      {announcements.map((item) => {
+                        const isBusy = busyKey === `ann:${item.id}`;
+                        return (
+                          <li
+                            key={item.id}
+                            className="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-start"
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                    item.type === 'warning'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : item.type === 'release'
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-sky-100 text-[#0077B6]'
+                                  }`}
+                                >
+                                  {item.type}
+                                </span>
+                                <span
+                                  className={`text-[11px] font-bold ${
+                                    item.active ? 'text-emerald-700' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {item.active ? 'Aktif' : 'Nonaktif'}
+                                </span>
+                                <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                                  {formatDateSafe(item.createdAt)}
+                                </span>
+                              </div>
+                              <p className="text-xs font-bold text-[#0A2540]">{item.title}</p>
+                              <p className="text-xs leading-relaxed text-slate-600">{item.body}</p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleToggleAnnouncement(item)}
+                                className="min-h-[32px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#0A2540] hover:bg-slate-50 disabled:opacity-50"
+                              >
+                                {item.active ? 'Nonaktifkan' : 'Aktifkan'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                aria-label={`Hapus pengumuman ${item.title}`}
+                                onClick={() =>
+                                  setConfirmTarget({
+                                    kind: 'delete_announcement',
+                                    announcement: item,
+                                  })
+                                }
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              </div>
+
+              <div className="space-y-6 lg:col-span-5">
+                <section className="rounded-xl border border-slate-200 bg-white">
+                  <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4">
+                    <Smartphone className="h-4 w-4 text-[#0077B6]" aria-hidden="true" />
+                    <h2 className="font-display text-base font-bold text-[#0A2540]">
+                      Versi &amp; Tautan Unduh APK Android
+                    </h2>
+                  </div>
+                  <form
+                    onSubmit={(e) => void handleSaveApkConfig(e)}
+                    className="space-y-3.5 p-5"
+                  >
+                    <div>
+                      <label
+                        htmlFor="apk-version-label"
+                        className="block text-xs font-bold text-[#0A2540]"
+                      >
+                        Label Versi Rilis
+                      </label>
+                      <input
+                        id="apk-version-label"
+                        type="text"
+                        required
+                        maxLength={80}
+                        value={apkVersionDraft}
+                        onChange={(e) => setApkVersionDraft(e.target.value)}
+                        placeholder="v1.0.0 (Build 1)"
+                        className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="apk-download-url"
+                        className="block text-xs font-bold text-[#0A2540]"
+                      >
+                        Tautan Unduh Resmi (https://...)
+                      </label>
+                      <input
+                        id="apk-download-url"
+                        type="url"
+                        required
+                        maxLength={500}
+                        value={apkUrlDraft}
+                        onChange={(e) => setApkUrlDraft(e.target.value)}
+                        placeholder="https://github.com/.../SMessaging.apk"
+                        className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-[#0A2540] focus:border-[#0077B6] focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={savingConfig}
+                        onClick={() => void handleResetApkConfig()}
+                        className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0A2540] hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingConfig}
+                        className="btn-sk-primary min-h-[36px] rounded-lg px-4 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        Simpan APK
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                <section className="rounded-xl border border-slate-200 bg-white">
+                  <div className="border-b border-slate-200 px-5 py-4">
+                    <h2 className="font-display text-base font-bold text-[#0A2540]">
+                      Identitas &amp; Kepatuhan Sistem
+                    </h2>
+                  </div>
+                  <dl className="divide-y divide-slate-100 px-5 text-xs">
+                    <div className="flex items-center justify-between gap-3 py-3.5">
+                      <dt className="text-slate-600">Penyelenggara</dt>
+                      <dd className="font-semibold text-[#0A2540]">PT Media Samudera Kepri</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-3.5">
+                      <dt className="text-slate-600">Proyek Firebase</dt>
+                      <dd className="font-mono font-semibold text-[#0A2540]">
+                        {firebaseConfig.projectId || '-'}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-3.5">
+                      <dt className="text-slate-600">Database Firestore</dt>
+                      <dd className="truncate font-mono text-[11px] text-slate-700">
+                        {firebaseConfig.firestoreDatabaseId || '(default)'}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-3.5">
+                      <dt className="text-slate-600">Pembaruan Konfigurasi</dt>
+                      <dd className="font-mono text-[11px] text-slate-600 tabular-nums">
+                        {formatDateSafe(appConfig.updatedAt)}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+              </div>
             </div>
           )}
 
@@ -2513,6 +3669,7 @@ export function AdminOperatorPage({
                     <option value="delete_user">Hapus Akun</option>
                     <option value="delete_group">Tutup Grup (PSE)</option>
                     <option value="update_config">Ubah Konfigurasi</option>
+                    <option value="manage_announcement">Kelola Pengumuman</option>
                   </select>
 
                   <div className="relative w-full sm:w-64">
@@ -2649,14 +3806,54 @@ export function AdminOperatorPage({
               <dl className="divide-y divide-slate-100 border-y border-slate-200 text-xs">
                 <div className="flex items-center justify-between gap-3 py-3">
                   <dt className="text-slate-600">Nomor Telepon</dt>
-                  <dd className="font-mono font-semibold text-[#0A2540] tabular-nums">
-                    {inspectedUser.phoneNumber || '-'}
+                  <dd className="flex items-center gap-2 font-mono font-semibold text-[#0A2540] tabular-nums">
+                    <span>{inspectedUser.phoneNumber || '-'}</span>
+                    {toWhatsAppWaMeUrl(inspectedUser.phoneNumber) && (
+                      <a
+                        href={toWhatsAppWaMeUrl(inspectedUser.phoneNumber) || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                      >
+                        <MessageCircle className="h-3 w-3" aria-hidden="true" />
+                        <span>Chat WA</span>
+                      </a>
+                    )}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Negara / Kode</dt>
+                  <dd className="font-medium text-[#0A2540]">
+                    {inspectedUser.countryName ||
+                      findCountryByDialCode(
+                        inspectedUser.countryCode || inspectedUser.phoneNumber
+                      )?.nameId ||
+                      '-'}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 py-3">
                   <dt className="text-slate-600">Email</dt>
                   <dd className="truncate font-medium text-[#0A2540]">
                     {inspectedUser.email || '-'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Metode &amp; Verifikasi</dt>
+                  <dd className="flex items-center gap-1.5">
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                      {inspectedUser.authProvider === 'google' ? 'Google' : 'Email'}
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                        inspectedUser.emailVerified !== false
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {inspectedUser.emailVerified !== false
+                        ? 'Email Terverifikasi'
+                        : 'Belum Verifikasi'}
+                    </span>
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 py-3">
@@ -2741,17 +3938,19 @@ export function AdminOperatorPage({
                       <button
                         type="button"
                         disabled={busyKey === `user:${inspectedUser.uid}`}
-                        onClick={() =>
-                          void handleUpdateUser(
-                            inspectedUser,
-                            { role: inspectedUser.role, status: 'active' },
-                            inspectedUser.status === 'pending'
-                              ? 'approve_user'
-                              : 'activate_user',
-                            `Akun ${inspectedUser.displayName} diaktifkan.`,
-                            `Mengaktifkan akun (${inspectedUser.phoneNumber})`
-                          )
-                        }
+                        onClick={() => {
+                          if (inspectedUser.status === 'pending') {
+                            handleApproveApplicant(inspectedUser);
+                          } else {
+                            void handleUpdateUser(
+                              inspectedUser,
+                              { role: inspectedUser.role, status: 'active' },
+                              'activate_user',
+                              `Akun ${inspectedUser.displayName} diaktifkan.`,
+                              `Mengaktifkan akun (${inspectedUser.phoneNumber})`
+                            );
+                          }
+                        }}
                         className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
                         <UserCheck className="h-4 w-4" aria-hidden="true" />
@@ -3050,29 +4249,52 @@ export function AdminOperatorPage({
             ? `Tutup & Hapus Grup "${confirmTarget.group.title}"?`
             : confirmTarget?.kind === 'delete_feedback'
               ? `Tandai Laporan "${confirmTarget.entry.title}" Selesai?`
-              : confirmTarget?.kind === 'enable_maintenance'
-                ? 'Aktifkan Mode Pemeliharaan Global?'
-                : `Hapus Akun "${confirmTarget?.user.displayName ?? ''}"?`
+              : confirmTarget?.kind === 'delete_announcement'
+                ? `Hapus Pengumuman "${confirmTarget.announcement.title}"?`
+                : confirmTarget?.kind === 'approve_unverified_user'
+                  ? `Setujui "${confirmTarget.user.displayName}" Tanpa Verifikasi Email?`
+                  : confirmTarget?.kind === 'batch_approve_unverified'
+                    ? `Setujui ${selectedPendingUids.length} Pendaftar (${confirmTarget.count} Belum Verifikasi Email)?`
+                    : confirmTarget?.kind === 'enable_maintenance'
+                      ? 'Aktifkan Mode Pemeliharaan Global?'
+                      : `Hapus Akun "${confirmTarget?.user.displayName ?? ''}"?`
         }
         description={
           confirmTarget?.kind === 'delete_group'
             ? 'Grup ini beserta seluruh pesan dan indikator di dalamnya akan dihapus permanen untuk kepatuhan aturan platform.'
             : confirmTarget?.kind === 'delete_feedback'
               ? 'Laporan ini akan dihapus dari antrean masukan pengguna setelah ditindaklanjuti.'
-              : confirmTarget?.kind === 'enable_maintenance'
-                ? 'Seluruh pengguna non-admin tidak akan dapat mengakses ruang obrolan maupun panggilan hingga mode pemeliharaan dimatikan kembali.'
-                : 'Dokumen profil dan subkoleksi data akun ini akan dihapus dari direktori SMessaging.'
+              : confirmTarget?.kind === 'delete_announcement'
+                ? 'Pengumuman ini akan dihapus permanen dan tidak lagi tampil di aplikasi pengguna.'
+                : confirmTarget?.kind === 'approve_unverified_user'
+                  ? 'Email pendaftar ini belum diverifikasi. Tetap setujui dan aktifkan akun ini?'
+                  : confirmTarget?.kind === 'batch_approve_unverified'
+                    ? `Terdapat ${confirmTarget.count} akun terpilih yang emailnya belum terverifikasi. Tetap lanjutkan persetujuan massal?`
+                    : confirmTarget?.kind === 'enable_maintenance'
+                      ? 'Seluruh pengguna non-admin tidak akan dapat mengakses ruang obrolan maupun panggilan hingga mode pemeliharaan dimatikan kembali.'
+                      : 'Dokumen profil dan subkoleksi data akun ini akan dihapus dari direktori SMessaging.'
         }
         confirmLabel={
           confirmTarget?.kind === 'delete_group'
             ? 'Ya, Hapus Grup'
             : confirmTarget?.kind === 'delete_feedback'
               ? 'Ya, Tandai Selesai'
-              : confirmTarget?.kind === 'enable_maintenance'
-                ? 'Ya, Aktifkan Pemeliharaan'
-                : 'Ya, Hapus Akun'
+              : confirmTarget?.kind === 'delete_announcement'
+                ? 'Ya, Hapus Pengumuman'
+                : confirmTarget?.kind === 'approve_unverified_user' ||
+                    confirmTarget?.kind === 'batch_approve_unverified'
+                  ? 'Ya, Tetap Setujui'
+                  : confirmTarget?.kind === 'enable_maintenance'
+                    ? 'Ya, Aktifkan Pemeliharaan'
+                    : 'Ya, Hapus Akun'
         }
-        tone={confirmTarget?.kind === 'delete_feedback' ? 'primary' : 'danger'}
+        tone={
+          confirmTarget?.kind === 'delete_feedback' ||
+          confirmTarget?.kind === 'approve_unverified_user' ||
+          confirmTarget?.kind === 'batch_approve_unverified'
+            ? 'primary'
+            : 'danger'
+        }
         onConfirm={() => void handleConfirmAction()}
         onCancel={() => setConfirmTarget(null)}
       />

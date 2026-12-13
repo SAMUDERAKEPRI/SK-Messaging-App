@@ -15,6 +15,7 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { SMESSAGING_ANDROID_APK_URL } from '../config/appLinks';
 import {
   handleFirestoreError,
   isFirebaseConfigured,
@@ -23,6 +24,9 @@ import {
 } from '../lib/firebase';
 import type {
   AppGlobalConfig,
+  GlobalAnnouncement,
+  RegistrationMode,
+  SponsorConfig,
   UserAccountStatus,
   UserRole,
 } from '../types/messaging';
@@ -39,6 +43,10 @@ export interface AdminUserRecord {
   role: UserRole;
   status: UserAccountStatus;
   isOnline: boolean;
+  authProvider?: 'email' | 'google' | 'anonymous';
+  emailVerified?: boolean;
+  countryCode?: string;
+  countryName?: string;
   lastSeenAt?: string;
   createdAt?: string;
 }
@@ -62,7 +70,8 @@ export type AdminAuditAction =
   | 'change_role'
   | 'delete_user'
   | 'delete_group'
-  | 'update_config';
+  | 'update_config'
+  | 'manage_announcement';
 
 export interface AdminAuditLogRecord {
   id: string;
@@ -70,7 +79,7 @@ export interface AdminAuditLogRecord {
   actorEmail?: string;
   actorName: string;
   action: AdminAuditAction;
-  targetType: 'user' | 'group' | 'config';
+  targetType: 'user' | 'group' | 'config' | 'announcement';
   targetId: string;
   targetLabel: string;
   details?: string;
@@ -89,9 +98,22 @@ export interface AdminFeedbackRecord {
   createdAt?: string;
 }
 
+export const DEFAULT_SPONSOR_CONFIG: SponsorConfig = {
+  enabled: true,
+  pillLabel: '',
+  title: '',
+  description: '',
+  ctaLabel: '',
+  ctaUrl: '',
+};
+
 export const DEFAULT_APP_CONFIG: AppGlobalConfig = {
   allowRegistration: true,
+  registrationMode: 'manual_verified',
   maintenanceMode: false,
+  apkVersionLabel: 'v1.0.0 (Build 1)',
+  apkDownloadUrl: SMESSAGING_ANDROID_APK_URL,
+  sponsorConfig: DEFAULT_SPONSOR_CONFIG,
 };
 
 function toIsoString(value: unknown): string | undefined {
@@ -127,6 +149,64 @@ function normalizeStatus(raw: unknown): UserAccountStatus {
   return 'pending';
 }
 
+function normalizeRegistrationMode(
+  rawMode: unknown,
+  rawAllowRegistration: unknown
+): RegistrationMode {
+  if (
+    rawMode === 'manual_verified' ||
+    rawMode === 'auto_after_email_verification' ||
+    rawMode === 'closed'
+  ) {
+    return rawMode;
+  }
+  return rawAllowRegistration === false ? 'closed' : 'manual_verified';
+}
+
+function parseSponsorConfig(raw: unknown): SponsorConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_SPONSOR_CONFIG };
+  }
+  const obj = raw as Record<string, unknown>;
+  const rawCtaUrl = typeof obj.ctaUrl === 'string' ? obj.ctaUrl.trim().slice(0, 500) : '';
+  const safeCtaUrl = /^https?:\/\//i.test(rawCtaUrl) ? rawCtaUrl : '';
+  return {
+    enabled: obj.enabled !== false,
+    pillLabel: typeof obj.pillLabel === 'string' ? obj.pillLabel.slice(0, 40) : '',
+    title: typeof obj.title === 'string' ? obj.title.slice(0, 100) : '',
+    description: typeof obj.description === 'string' ? obj.description.slice(0, 240) : '',
+    ctaLabel: typeof obj.ctaLabel === 'string' ? obj.ctaLabel.slice(0, 40) : '',
+    ctaUrl: safeCtaUrl,
+  };
+}
+
+function parseAppConfig(data: Record<string, unknown>): AppGlobalConfig {
+  const registrationMode = normalizeRegistrationMode(
+    data.registrationMode,
+    data.allowRegistration
+  );
+  const rawApkUrl =
+    typeof data.apkDownloadUrl === 'string' ? data.apkDownloadUrl.trim().slice(0, 500) : '';
+  const safeApkUrl =
+    rawApkUrl && /^https:\/\//i.test(rawApkUrl)
+      ? rawApkUrl
+      : SMESSAGING_ANDROID_APK_URL;
+  const apkVersionLabel =
+    typeof data.apkVersionLabel === 'string' && data.apkVersionLabel.trim()
+      ? data.apkVersionLabel.trim().slice(0, 80)
+      : DEFAULT_APP_CONFIG.apkVersionLabel;
+
+  return {
+    allowRegistration: registrationMode !== 'closed' && data.allowRegistration !== false,
+    registrationMode,
+    maintenanceMode: data.maintenanceMode === true,
+    apkVersionLabel,
+    apkDownloadUrl: safeApkUrl,
+    sponsorConfig: parseSponsorConfig(data.sponsorConfig),
+    updatedAt: toIsoString(data.updatedAt),
+  };
+}
+
 const STATUS_SORT_ORDER: Record<UserAccountStatus, number> = {
   pending: 0,
   active: 1,
@@ -152,12 +232,7 @@ export async function getAppConfigOnce(): Promise<AppGlobalConfig> {
     if (!snap.exists()) {
       return DEFAULT_APP_CONFIG;
     }
-    const data = snap.data();
-    return {
-      allowRegistration: data.allowRegistration !== false,
-      maintenanceMode: data.maintenanceMode === true,
-      updatedAt: toIsoString(data.updatedAt),
-    };
+    return parseAppConfig(snap.data() as Record<string, unknown>);
   } catch {
     return DEFAULT_APP_CONFIG;
   }
@@ -182,12 +257,7 @@ export function subscribeAppConfig(
           onConfig(DEFAULT_APP_CONFIG);
           return;
         }
-        const data = snap.data();
-        onConfig({
-          allowRegistration: data.allowRegistration !== false,
-          maintenanceMode: data.maintenanceMode === true,
-          updatedAt: toIsoString(data.updatedAt),
-        });
+        onConfig(parseAppConfig(snap.data() as Record<string, unknown>));
       },
       (error) => {
         try {
@@ -204,15 +274,60 @@ export function subscribeAppConfig(
 }
 
 export async function updateAppGlobalConfig(next: {
-  allowRegistration: boolean;
+  allowRegistration?: boolean;
+  registrationMode?: RegistrationMode;
   maintenanceMode: boolean;
+  apkVersionLabel?: string;
+  apkDownloadUrl?: string;
+  sponsorConfig?: SponsorConfig;
 }): Promise<void> {
   const { db } = requireFirebaseServices();
   const path = 'settings/app_config';
   try {
+    const current = await getAppConfigOnce();
+    const resolvedMode: RegistrationMode = next.registrationMode
+      ? next.registrationMode
+      : next.allowRegistration === false
+        ? 'closed'
+        : next.allowRegistration === true && current.registrationMode === 'closed'
+          ? 'manual_verified'
+          : current.registrationMode;
+
+    const resolvedAllowReg = resolvedMode !== 'closed';
+    const rawApkUrl = (next.apkDownloadUrl ?? current.apkDownloadUrl ?? SMESSAGING_ANDROID_APK_URL)
+      .trim()
+      .slice(0, 500);
+    const safeApkUrl =
+      rawApkUrl === '' || /^https:\/\//i.test(rawApkUrl)
+        ? rawApkUrl
+        : SMESSAGING_ANDROID_APK_URL;
+    const safeApkVersion = (
+      next.apkVersionLabel ??
+      current.apkVersionLabel ??
+      DEFAULT_APP_CONFIG.apkVersionLabel ??
+      'v1.0.0 (Build 1)'
+    )
+      .trim()
+      .slice(0, 80);
+
+    const sponsorSrc = next.sponsorConfig ?? current.sponsorConfig ?? DEFAULT_SPONSOR_CONFIG;
+    const rawCtaUrl = (sponsorSrc.ctaUrl ?? '').trim().slice(0, 500);
+    const safeCtaUrl = rawCtaUrl === '' || /^https?:\/\//i.test(rawCtaUrl) ? rawCtaUrl : '';
+
     await setDoc(doc(db, 'settings', 'app_config'), {
-      allowRegistration: next.allowRegistration,
-      maintenanceMode: next.maintenanceMode,
+      allowRegistration: resolvedAllowReg,
+      registrationMode: resolvedMode,
+      maintenanceMode: Boolean(next.maintenanceMode),
+      apkVersionLabel: safeApkVersion,
+      apkDownloadUrl: safeApkUrl,
+      sponsorConfig: {
+        enabled: sponsorSrc.enabled !== false,
+        pillLabel: (sponsorSrc.pillLabel ?? '').trim().slice(0, 40),
+        title: (sponsorSrc.title ?? '').trim().slice(0, 100),
+        description: (sponsorSrc.description ?? '').trim().slice(0, 240),
+        ctaLabel: (sponsorSrc.ctaLabel ?? '').trim().slice(0, 40),
+        ctaUrl: safeCtaUrl,
+      },
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -233,6 +348,17 @@ export function subscribeAllUsersForAdmin(
       (snapshot) => {
         const list: AdminUserRecord[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
+          const rawPhone =
+            typeof d.phoneNumber === 'string' &&
+            d.phoneNumber.trim() &&
+            d.phoneNumber.trim() !== '+6200000000'
+              ? d.phoneNumber.trim()
+              : '-';
+          const provider =
+            d.authProvider === 'google' || d.authProvider === 'anonymous'
+              ? d.authProvider
+              : 'email';
+
           return {
             uid: docSnap.id,
             displayName:
@@ -240,8 +366,7 @@ export function subscribeAllUsersForAdmin(
                 ? d.displayName
                 : 'Anggota SMessaging',
             email: typeof d.email === 'string' ? d.email : '',
-            phoneNumber:
-              typeof d.phoneNumber === 'string' ? d.phoneNumber : '-',
+            phoneNumber: rawPhone,
             bio: typeof d.bio === 'string' ? d.bio : '',
             avatarColor:
               typeof d.avatarColor === 'string' && d.avatarColor
@@ -250,6 +375,15 @@ export function subscribeAllUsersForAdmin(
             role: normalizeRole(d.role),
             status: normalizeStatus(d.status),
             isOnline: Boolean(d.online ?? d.isOnline),
+            authProvider: provider,
+            emailVerified:
+              typeof d.emailVerified === 'boolean'
+                ? d.emailVerified
+                : provider === 'google'
+                  ? true
+                  : normalizeStatus(d.status) === 'active',
+            countryCode: typeof d.countryCode === 'string' ? d.countryCode : undefined,
+            countryName: typeof d.countryName === 'string' ? d.countryName : undefined,
             lastSeenAt: toIsoString(d.lastSeen ?? d.lastSeenAt),
             createdAt: toIsoString(d.createdAt),
           };
@@ -391,7 +525,7 @@ export async function recordAdminAuditLog(params: {
   actorEmail?: string;
   actorName: string;
   action: AdminAuditAction;
-  targetType: 'user' | 'group' | 'config';
+  targetType: 'user' | 'group' | 'config' | 'announcement';
   targetId: string;
   targetLabel: string;
   details?: string;
@@ -419,7 +553,6 @@ export async function recordAdminAuditLog(params: {
       createdAt: serverTimestamp(),
     });
   } catch {
-    // Jangan gagalkan aksi operator utama apabila penulisan audit log mengalami gangguan sementara.
     void path;
   }
 }
@@ -450,11 +583,14 @@ export function subscribeAdminAuditLogs(
             rawAction === 'change_role' ||
             rawAction === 'delete_user' ||
             rawAction === 'delete_group' ||
-            rawAction === 'update_config'
+            rawAction === 'update_config' ||
+            rawAction === 'manage_announcement'
               ? rawAction
               : 'update_config';
           const targetType =
-            d.targetType === 'user' || d.targetType === 'group'
+            d.targetType === 'user' ||
+            d.targetType === 'group' ||
+            d.targetType === 'announcement'
               ? d.targetType
               : 'config';
 
@@ -555,6 +691,159 @@ export async function deleteFeedbackAsAdmin(feedbackId: string): Promise<void> {
   }
 }
 
+function mapAnnouncementDoc(id: string, d: Record<string, unknown>): GlobalAnnouncement {
+  const type =
+    d.type === 'warning' || d.type === 'release' ? d.type : 'info';
+  return {
+    id,
+    title: typeof d.title === 'string' ? d.title : '',
+    body: typeof d.body === 'string' ? d.body : '',
+    type,
+    active: d.active !== false,
+    createdBy: typeof d.createdBy === 'string' ? d.createdBy : undefined,
+    createdAt: toIsoString(d.createdAt),
+    updatedAt: toIsoString(d.updatedAt),
+  };
+}
+
+export function subscribeActiveAnnouncements(
+  onAnnouncements: (items: GlobalAnnouncement[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured) {
+    onAnnouncements([]);
+    return () => {};
+  }
+  try {
+    const { db } = requireFirebaseServices();
+    const path = 'announcements';
+    const q = query(
+      collection(db, path),
+      where('active', '==', true),
+      limit(20)
+    );
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs
+          .map((docSnap) => ({
+            ...mapAnnouncementDoc(docSnap.id, docSnap.data()),
+            _sortMs: toMillis(docSnap.data().createdAt ?? docSnap.data().updatedAt),
+          }))
+          .sort((a, b) => b._sortMs - a._sortMs)
+          .map(({ _sortMs: _unused, ...item }) => item);
+        onAnnouncements(list);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+  } catch (err) {
+    onError?.(err instanceof Error ? err : new Error(String(err)));
+    return () => {};
+  }
+}
+
+export function subscribeAllAnnouncementsForAdmin(
+  onAnnouncements: (items: GlobalAnnouncement[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured) {
+    onAnnouncements([]);
+    return () => {};
+  }
+  try {
+    const { db } = requireFirebaseServices();
+    const path = 'announcements';
+    const q = query(
+      collection(db, path),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        onAnnouncements(
+          snapshot.docs.map((docSnap) =>
+            mapAnnouncementDoc(docSnap.id, docSnap.data())
+          )
+        );
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+  } catch (err) {
+    onError?.(err instanceof Error ? err : new Error(String(err)));
+    return () => {};
+  }
+}
+
+export async function createGlobalAnnouncement(input: {
+  title: string;
+  body: string;
+  type: 'info' | 'warning' | 'release';
+  createdBy: string;
+}): Promise<string> {
+  const { db } = requireFirebaseServices();
+  const id = `ann_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const path = `announcements/${id}`;
+  const title = input.title.trim().slice(0, 120);
+  const body = input.body.trim().slice(0, 1000);
+  if (title.length < 2 || body.length < 2) {
+    throw new Error('Judul dan isi pengumuman minimal 2 karakter.');
+  }
+  try {
+    await setDoc(doc(db, 'announcements', id), {
+      id,
+      title,
+      body,
+      type: input.type,
+      active: true,
+      createdBy: input.createdBy.slice(0, 128),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function toggleGlobalAnnouncement(
+  id: string,
+  active: boolean
+): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const path = `announcements/${id}`;
+  try {
+    await updateDoc(doc(db, 'announcements', id), {
+      active,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteGlobalAnnouncement(id: string): Promise<void> {
+  const { db } = requireFirebaseServices();
+  const path = `announcements/${id}`;
+  try {
+    await deleteDoc(doc(db, 'announcements', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export function formatAdminCsvCell(value: unknown): string {
   const raw = value === null || value === undefined ? '' : String(value);
   const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
@@ -571,4 +860,3 @@ export function buildAdminCsv(
   ];
   return `\uFEFF${lines.join('\r\n')}`;
 }
-

@@ -1,15 +1,18 @@
 import {
+  AlertTriangle,
   Camera,
   ChevronLeft,
   ChevronRight,
   Clock,
   ImagePlus,
+  Megaphone,
   Pause,
   Pencil,
   Play,
   Plus,
   Search,
   SendHorizontal,
+  Sparkles,
   Trash2,
   Type,
   X,
@@ -26,6 +29,7 @@ import {
   subscribeActiveStatuses,
   subscribeUserSyncSettings,
 } from '../services/firebaseSyncService';
+import { subscribeActiveAnnouncements } from '../services/adminService';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import {
   loadActiveUserStatuses,
@@ -40,6 +44,7 @@ import type {
   ChatThread,
   ConnectionMode,
   ContactEntry,
+  GlobalAnnouncement,
   UserProfile,
   UserStatusItem,
 } from '../types/messaging';
@@ -112,6 +117,7 @@ export function StatusView({
     loadActiveUserStatuses(profile.id)
   );
   const [remoteStatuses, setRemoteStatuses] = useState<UserStatusItem[]>([]);
+  const [announcements, setAnnouncements] = useState<GlobalAnnouncement[]>([]);
   const [statusSyncNotice, setStatusSyncNotice] = useState<string | null>(null);
   const [viewedIds, setViewedIds] = useState<string[]>(() =>
     loadViewedStatusIds(profile.id)
@@ -155,6 +161,7 @@ export function StatusView({
       auth?.currentUser?.uid !== profile.id
     ) {
       setRemoteStatuses([]);
+      setAnnouncements([]);
       return;
     }
 
@@ -183,6 +190,13 @@ export function StatusView({
       () => {}
     );
 
+    const unsubAnnouncements = subscribeActiveAnnouncements(
+      (items) => {
+        setAnnouncements(items);
+      },
+      () => {}
+    );
+
     const unsubSettings = subscribeUserSyncSettings(
       profile.id,
       (settings) => {
@@ -201,6 +215,7 @@ export function StatusView({
 
     return () => {
       unsubStatuses();
+      unsubAnnouncements();
       unsubSettings();
     };
   }, [profile.id, connectionMode]);
@@ -714,6 +729,82 @@ export function StatusView({
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
+        )}
+
+        {announcements.length > 0 && (
+          <section aria-label={t.status.announcementSectionTitle} className="space-y-2">
+            <h2 className="px-0.5 text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
+              {t.status.announcementSectionTitle}
+            </h2>
+            <div className="space-y-2">
+              {announcements.map((item) => {
+                const isWarning = item.type === 'warning';
+                const isRelease = item.type === 'release';
+                const cardClasses = isWarning
+                  ? 'border-amber-200 bg-amber-50/90'
+                  : isRelease
+                    ? 'border-emerald-200 bg-emerald-50/85'
+                    : 'border-sky-200 bg-[#F4FAFF]';
+                const badgeClasses = isWarning
+                  ? 'bg-amber-100 text-amber-900'
+                  : isRelease
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : 'bg-[#E0F2FE] text-[#0369A1]';
+                const badgeLabel = isWarning
+                  ? t.status.announcementTypeWarning
+                  : isRelease
+                    ? t.status.announcementTypeRelease
+                    : t.status.announcementOfficialBadge;
+                const iconBoxClasses = isWarning
+                  ? 'bg-amber-100 text-amber-700'
+                  : isRelease
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-[#E0F2FE] text-[#0099E5]';
+                const createdMs = Date.parse(item.createdAt ?? '');
+
+                return (
+                  <article
+                    key={item.id}
+                    className={`rounded-2xl border p-3 shadow-2xs ${cardClasses}`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${iconBoxClasses}`}
+                      >
+                        {isWarning ? (
+                          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                        ) : isRelease ? (
+                          <Sparkles className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Megaphone className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${badgeClasses}`}
+                          >
+                            {badgeLabel}
+                          </span>
+                          {Number.isFinite(createdMs) && (
+                            <span className="text-[10.5px] font-medium text-[#52667A] tabular-nums">
+                              {formatThreadTimestamp(createdMs, now, language)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs font-bold text-[#0A2540]">
+                          {item.title}
+                        </p>
+                        <p className="mt-0.5 whitespace-pre-line text-[11.5px] leading-relaxed text-[#334155]">
+                          {item.body}
+                        </p>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
         )}
 
         {/* Bagian 1: Status Saya */}
