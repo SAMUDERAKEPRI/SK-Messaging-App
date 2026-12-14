@@ -516,6 +516,18 @@ async function syncUserDocumentToFirestore(
   }
 }
 
+async function ensureFreshVerifiedIdToken(user: User): Promise<void> {
+  if (!user.emailVerified) return;
+  try {
+    const tokenResult = await user.getIdTokenResult();
+    if (tokenResult.claims?.email_verified !== true) {
+      await user.getIdToken(true);
+    }
+  } catch {
+    // Abaikan jika refresh token sementara gagal saat offline.
+  }
+}
+
 export class AuthService {
   private activeRegistrationPromise: Promise<AuthResult> | null = null;
 
@@ -544,7 +556,8 @@ export class AuthService {
       }
 
       const initial = deriveProfileFromFirebaseUser(user);
-      void syncUserDocumentToFirestore(user)
+      void ensureFreshVerifiedIdToken(user)
+        .then(() => syncUserDocumentToFirestore(user))
         .then((syncedProfile) => {
           onChange({
             session: initial.session,
@@ -640,6 +653,7 @@ export class AuthService {
     const { auth: fbAuth } = requireFirebaseServices();
     try {
       const cred = await signInWithEmailAndPassword(fbAuth, email.trim(), password);
+      await ensureFreshVerifiedIdToken(cred.user);
       const profile = await syncUserDocumentToFirestore(cred.user);
       const base = deriveProfileFromFirebaseUser(cred.user, profile);
       return { session: base.session, profile };
@@ -657,6 +671,7 @@ export class AuthService {
     const task = (async (): Promise<AuthResult> => {
       try {
         const cred = await signInWithPopup(fbAuth, provider);
+        await ensureFreshVerifiedIdToken(cred.user);
         const existingSnap = await getDoc(doc(fbDb, 'users', cred.user.uid));
         if (!existingSnap.exists()) {
           const appConfig = await getAppConfigOnce();
@@ -795,6 +810,12 @@ export class AuthService {
     if (!isVerified) {
       const profile = await this.refreshOwnUserProfile(uid);
       return { verified: false, profile };
+    }
+
+    try {
+      await user.getIdToken(true);
+    } catch {
+      // Lanjutkan sinkronisasi Firestore; token akan diperbarui otomatis oleh SDK.
     }
 
     const path = `users/${uid}`;

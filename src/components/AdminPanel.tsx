@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  auth,
   firebaseConfig,
   isFirebaseConfigured,
   missingFirebaseEnvVars,
@@ -100,15 +101,33 @@ export function AdminPanel({
       return;
     }
 
-    const unsubscribe = subscribeAllUsersForAdmin(
-      (list) => setUsers(list),
-      (err) => setFeedback({ type: 'error', message: err.message })
-    );
+    const currentFbUser = auth?.currentUser;
+    if (!currentFbUser || currentFbUser.uid !== profile.id) return;
+
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+
+    void (async () => {
+      try {
+        const tokenResult = await currentFbUser.getIdTokenResult();
+        if (currentFbUser.emailVerified && tokenResult.claims?.email_verified !== true) {
+          await currentFbUser.getIdToken(true);
+        }
+      } catch {
+        // Lanjutkan dengan token aktif bila offline/error sementara.
+      }
+      if (cancelled) return;
+      unsubscribe = subscribeAllUsersForAdmin(
+        (list) => setUsers(list),
+        (err) => setFeedback({ type: 'error', message: err.message })
+      );
+    })();
 
     return () => {
-      unsubscribe();
+      cancelled = true;
+      unsubscribe?.();
     };
-  }, [open, profile.role, profile.status, connectionMode, demoUsers]);
+  }, [open, profile.id, profile.role, profile.status, connectionMode, demoUsers]);
 
   useEffect(() => {
     if (!open) return;

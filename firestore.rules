@@ -42,24 +42,32 @@ service cloud.firestore {
     function isActiveUser() {
       return isSignedIn() &&
         hasUserDoc(request.auth.uid) &&
+        'status' in userDoc(request.auth.uid) &&
         userDoc(request.auth.uid).status == 'active';
     }
 
     function isBootstrappedAdmin() {
       return isSignedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
         (
-          request.auth.token.email == 'ronnypaslan@gmail.com' ||
-          request.auth.token.email == 'admin@smessaging.web.id'
+          request.auth.token.email.lower() == 'ronnypaslan@gmail.com' ||
+          request.auth.token.email.lower() == 'admin@smessaging.web.id'
         ) &&
+        'email_verified' in request.auth.token &&
         request.auth.token.email_verified == true;
     }
 
     function isAdmin() {
       return isSignedIn() && (
-        (hasUserDoc(request.auth.uid) &&
+        isBootstrappedAdmin() ||
+        (
+          hasUserDoc(request.auth.uid) &&
+          'role' in userDoc(request.auth.uid) &&
+          'status' in userDoc(request.auth.uid) &&
           userDoc(request.auth.uid).role == 'admin' &&
-          userDoc(request.auth.uid).status == 'active') ||
-        isBootstrappedAdmin()
+          userDoc(request.auth.uid).status == 'active'
+        )
       );
     }
 
@@ -83,6 +91,7 @@ service cloud.firestore {
     function isNotInMaintenanceOrAdmin() {
       return isAdmin() ||
         !exists(/databases/$(database)/documents/settings/app_config) ||
+        !('maintenanceMode' in get(/databases/$(database)/documents/settings/app_config).data) ||
         get(/databases/$(database)/documents/settings/app_config).data.maintenanceMode != true;
     }
 
@@ -664,10 +673,21 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(userId) && (
         isOwner(userId) ||
         isAdmin() ||
-        (resource != null && isActiveUser() && isNotInMaintenanceOrAdmin() && existing().status == 'active')
+        (
+          resource != null &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          'status' in existing() &&
+          existing().status == 'active'
+        )
       );
       allow list: if isAdmin() ||
-        (isActiveUser() && isNotInMaintenanceOrAdmin() && existing().status == 'active');
+        (
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          'status' in existing() &&
+          existing().status == 'active'
+        );
       allow create: if isOwner(userId) &&
         isValidId(userId) &&
         isValidUser(incoming(), userId) &&
@@ -1193,13 +1213,12 @@ service cloud.firestore {
 
     // Koleksi pengumuman resmi global SMessaging (dibaca anggota aktif, dikelola Admin)
     match /announcements/{announcementId} {
-      allow get: if isValidId(announcementId) &&
-        isActiveUser() &&
-        isNotInMaintenanceOrAdmin() &&
-        (isAdmin() || existing().active == true);
-      allow list: if isActiveUser() &&
-        isNotInMaintenanceOrAdmin() &&
-        (isAdmin() || existing().active == true);
+      allow get: if isValidId(announcementId) && (
+        isAdmin() ||
+        (isActiveUser() && isNotInMaintenanceOrAdmin() && existing().active == true)
+      );
+      allow list: if isAdmin() ||
+        (isActiveUser() && isNotInMaintenanceOrAdmin() && existing().active == true);
       allow create: if isAdmin() &&
         isValidId(announcementId) &&
         isValidAnnouncement(incoming(), announcementId) &&

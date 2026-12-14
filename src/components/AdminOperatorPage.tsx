@@ -435,6 +435,11 @@ export function AdminOperatorPage({
 
   useEffect(() => {
     if (!isOperatorAuthorized || !isFirebaseConfigured) return;
+    const currentFbUser = auth?.currentUser;
+    if (!currentFbUser || currentFbUser.uid !== session?.userId) return;
+
+    let cancelled = false;
+    const unsubs: Array<() => void> = [];
 
     setLoadingUsers(true);
     setLoadingGroups(true);
@@ -443,59 +448,83 @@ export function AdminOperatorPage({
     initialPendingLoadedRef.current = false;
     prevPendingUidsRef.current = new Set();
 
-    const unsubUsers = subscribeAllUsersForAdmin(
-      (list) => {
-        setUsers(list);
-        setLoadingUsers(false);
-      },
-      (err) => {
-        setLoadingUsers(false);
-        setFeedback({ type: 'error', message: err.message });
+    const startSubscriptions = async () => {
+      try {
+        const tokenResult = await currentFbUser.getIdTokenResult();
+        if (currentFbUser.emailVerified && tokenResult.claims?.email_verified !== true) {
+          await currentFbUser.getIdToken(true);
+        }
+      } catch {
+        // Lanjutkan berlangganan meski refresh token gagal sementara.
       }
-    );
-    const unsubGroups = subscribeAllGroupsForAdmin(
-      (list) => {
-        setGroups(list);
-        setLoadingGroups(false);
-      },
-      (err) => {
-        setLoadingGroups(false);
-        setFeedback({ type: 'error', message: err.message });
-      }
-    );
-    const unsubFeedback = subscribeFeedbackForAdmin(
-      (list) => {
-        setFeedbackEntries(list);
-        setLoadingFeedback(false);
-      },
-      () => {
-        setLoadingFeedback(false);
-      }
-    );
-    const unsubLogs = subscribeAdminAuditLogs(
-      (list) => setAuditLogs(list),
-      () => {
-        // Tetap tampilkan dashboard apabila koleksi log audit belum memiliki indeks atau entri.
-      }
-    );
-    const unsubAnnouncements = subscribeAllAnnouncementsForAdmin(
-      (list) => {
-        setAnnouncements(list);
-        setLoadingAnnouncements(false);
-      },
-      () => {
-        setLoadingAnnouncements(false);
-      }
-    );
+
+      if (cancelled) return;
+
+      unsubs.push(
+        subscribeAllUsersForAdmin(
+          (list) => {
+            setUsers(list);
+            setLoadingUsers(false);
+          },
+          (err) => {
+            setLoadingUsers(false);
+            setFeedback({ type: 'error', message: err.message });
+          }
+        )
+      );
+      unsubs.push(
+        subscribeAllGroupsForAdmin(
+          (list) => {
+            setGroups(list);
+            setLoadingGroups(false);
+          },
+          (err) => {
+            setLoadingGroups(false);
+            setFeedback({ type: 'error', message: err.message });
+          }
+        )
+      );
+      unsubs.push(
+        subscribeFeedbackForAdmin(
+          (list) => {
+            setFeedbackEntries(list);
+            setLoadingFeedback(false);
+          },
+          () => {
+            setLoadingFeedback(false);
+          }
+        )
+      );
+      unsubs.push(
+        subscribeAdminAuditLogs(
+          (list) => setAuditLogs(list),
+          () => {
+            // Tetap tampilkan dashboard apabila koleksi log audit belum memiliki indeks atau entri.
+          }
+        )
+      );
+      unsubs.push(
+        subscribeAllAnnouncementsForAdmin(
+          (list) => {
+            setAnnouncements(list);
+            setLoadingAnnouncements(false);
+          },
+          () => {
+            setLoadingAnnouncements(false);
+          }
+        )
+      );
+    };
+
+    void startSubscriptions();
 
     return () => {
-      unsubUsers();
-      unsubGroups();
-      unsubFeedback();
-      unsubLogs();
-      unsubAnnouncements();
+      cancelled = true;
+      for (const unsub of unsubs) {
+        unsub();
+      }
     };
-  }, [isOperatorAuthorized]);
+  }, [isOperatorAuthorized, session?.userId, fbUser?.uid, fbUser?.emailVerified]);
 
   const usersById = useMemo(() => {
     const map = new Map<string, AdminUserRecord>();
