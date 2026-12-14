@@ -453,6 +453,7 @@ service cloud.firestore {
         'mediaType',
         'text',
         'bgStyle',
+        'fontStyle',
         'mediaDataUrl',
         'caption',
         'createdAt',
@@ -466,10 +467,31 @@ service cloud.firestore {
       data.mediaType in ['text', 'image', 'video'] &&
       (!('text' in data) || data.text == null || (data.text is string && data.text.size() <= 280)) &&
       (!('bgStyle' in data) || data.bgStyle == null || (data.bgStyle is string && data.bgStyle.size() <= 32)) &&
+      (!('fontStyle' in data) || data.fontStyle == null || data.fontStyle in ['sans', 'serif', 'display', 'mono']) &&
       (!('mediaDataUrl' in data) || data.mediaDataUrl == null || (data.mediaDataUrl is string && data.mediaDataUrl.size() <= 650000)) &&
       (!('caption' in data) || data.caption == null || (data.caption is string && data.caption.size() <= 180)) &&
       data.createdAt is timestamp &&
       data.expiresAt is number && data.expiresAt > 0;
+    }
+
+    function isValidStatusView(data, viewerId) {
+      return data.keys().hasAll([
+        'viewerId',
+        'viewerName',
+        'viewedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'viewerId',
+        'viewerName',
+        'viewerAvatarColor',
+        'viewerPhotoUrl',
+        'viewedAt'
+      ]) &&
+      data.viewerId is string && data.viewerId == viewerId &&
+      data.viewerName is string && data.viewerName.size() >= 1 && data.viewerName.size() <= 80 &&
+      (!('viewerAvatarColor' in data) || data.viewerAvatarColor == null || (data.viewerAvatarColor is string && data.viewerAvatarColor.size() <= 64)) &&
+      (!('viewerPhotoUrl' in data) || data.viewerPhotoUrl == null || (data.viewerPhotoUrl is string && data.viewerPhotoUrl.size() <= 500)) &&
+      data.viewedAt is timestamp;
     }
 
     function isValidFeedback(data, feedbackId) {
@@ -1179,6 +1201,34 @@ service cloud.firestore {
         isActiveUser() &&
         isNotInMaintenanceOrAdmin() &&
         (existing().authorId == request.auth.uid || isAdmin());
+
+      match /views/{viewerId} {
+        allow get: if isValidId(statusId) &&
+          isValidId(viewerId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          (
+            viewerId == request.auth.uid ||
+            get(/databases/$(database)/documents/statuses/$(statusId)).data.authorId == request.auth.uid ||
+            isAdmin()
+          );
+        allow list: if isValidId(statusId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          (
+            get(/databases/$(database)/documents/statuses/$(statusId)).data.authorId == request.auth.uid ||
+            isAdmin()
+          );
+        allow create: if isValidId(statusId) &&
+          isValidId(viewerId) &&
+          isActiveUser() &&
+          isNotInMaintenanceOrAdmin() &&
+          isValidStatusView(incoming(), viewerId) &&
+          incoming().viewerId == request.auth.uid &&
+          incoming().viewedAt == request.time &&
+          exists(/databases/$(database)/documents/statuses/$(statusId));
+        allow update, delete: if false;
+      }
     }
 
     // Koleksi masukan & laporan kendala pengguna

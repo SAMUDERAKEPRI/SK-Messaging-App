@@ -101,10 +101,15 @@ test('validateFirebaseServerConfig memvalidasi mode simulasi_lokal secara aman',
 test('formatChatTimestamp dan formatThreadTimestamp menampilkan waktu relatif hari ini dan tanggal lengkap untuk pesan lama', () => {
   const now = new Date('2026-11-27T15:30:00').getTime();
 
-  assert.equal(formatChatTimestamp(now - 20_000, now), 'Just now');
-  assert.equal(formatChatTimestamp(now - 10 * 60_000, now), '10m ago');
-  assert.equal(formatChatTimestamp(now - 3 * 3_600_000, now), '3h ago');
-  assert.equal(formatThreadTimestamp(now - 10 * 60_000, now), '10m ago');
+  assert.equal(formatChatTimestamp(now - 20_000, now), 'Baru saja');
+  assert.equal(formatChatTimestamp(now - 10 * 60_000, now), '10 mnt lalu');
+  assert.equal(formatChatTimestamp(now - 3 * 3_600_000, now), '3 jam lalu');
+  assert.equal(formatThreadTimestamp(now - 10 * 60_000, now), '10 mnt lalu');
+
+  assert.equal(formatChatTimestamp(now - 20_000, now, 'en'), 'Just now');
+  assert.equal(formatChatTimestamp(now - 10 * 60_000, now, 'en'), '10m ago');
+  assert.equal(formatChatTimestamp(now - 3 * 3_600_000, now, 'en'), '3h ago');
+  assert.equal(formatThreadTimestamp(now - 10 * 60_000, now, 'en'), '10m ago');
 
   // Pesan kemarin meski kurang dari 24 jam tetap dianggap bukan hari ini -> tanggal lengkap
   const earlyToday = new Date('2026-11-27T00:15:00').getTime();

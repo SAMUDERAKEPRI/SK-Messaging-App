@@ -169,12 +169,26 @@
         "mediaType": { "type": "string", "enum": ["text", "image", "video"] },
         "text": { "type": "string", "maxLength": 280 },
         "bgStyle": { "type": "string", "maxLength": 32 },
+        "fontStyle": { "type": "string", "enum": ["sans", "serif", "display", "mono"] },
         "mediaDataUrl": { "type": "string", "maxLength": 650000 },
         "caption": { "type": "string", "maxLength": 180 },
         "createdAt": { "type": "string", "format": "date-time" },
         "expiresAt": { "type": "number" }
       },
       "required": ["id", "authorId", "authorName", "mediaType", "createdAt", "expiresAt"]
+    },
+    "StatusView": {
+      "title": "StatusView",
+      "description": "Catatan kunjungan anggota aktif terhadap status 24 jam.",
+      "type": "object",
+      "properties": {
+        "viewerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "viewerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "viewerAvatarColor": { "type": "string", "maxLength": 64 },
+        "viewerPhotoUrl": { "type": "string", "maxLength": 500 },
+        "viewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["viewerId", "viewerName", "viewedAt"]
     },
     "Feedback": {
       "title": "Feedback",
@@ -341,6 +355,10 @@
     "/statuses/{statusId}": {
       "schema": { "$ref": "#/entities/UserStatus" },
       "description": "Status 24 jam antar anggota aktif SMessaging"
+    },
+    "/statuses/{statusId}/views/{viewerId}": {
+      "schema": { "$ref": "#/entities/StatusView" },
+      "description": "Catatan kunjungan anggota aktif terhadap status 24 jam"
     },
     "/feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/Feedback" },

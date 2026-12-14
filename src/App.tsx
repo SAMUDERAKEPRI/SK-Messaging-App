@@ -3880,6 +3880,17 @@ export default function App() {
             isSyncingPhoneContacts={isSyncingPhoneContacts}
             onSyncPhoneContacts={handleSyncPhoneContacts}
             onOpenSettings={() => setSettingsOpen(true)}
+            preferences={preferences}
+            onUpdatePreferences={handleUpdatePreferences}
+            onNotificationPermissionSynced={(perm) => {
+              setNotifPermission(perm);
+              if (perm === 'granted' && state.session?.userId) {
+                void syncWebPushToken(state.session.userId);
+              }
+            }}
+            onOpenHelpTopic={(topic) => setDirectHelpTopic(topic)}
+            onRequestResetData={() => setConfirmAction('reset')}
+            onRequestLogout={() => setConfirmAction('logout')}
             adEligibility={{
               homeBanner: homeBannerEligible,
               updatesNative: updatesNativeEligible,

@@ -51,7 +51,7 @@ interface MessageBubbleProps {
   onDelete: (message: ChatMessage) => void;
   onRetryMessage?: (message: ChatMessage) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
-  onPreviewAttachment?: (attachment: MessageAttachment) => void;
+  onPreviewAttachment?: (attachment: MessageAttachment, message: ChatMessage) => void;
   onSaveAttachment?: (
     attachment: MessageAttachment,
     onProgress?: (percent: number) => void
@@ -423,7 +423,7 @@ export function MessageBubble({
                     onClick={(e) => {
                       e.stopPropagation();
                       if (message.attachment) {
-                        onPreviewAttachment?.(message.attachment);
+                        onPreviewAttachment?.(message.attachment, message);
                       }
                     }}
                     aria-label={t.bubble.viewPhotoAria(message.attachment.fileName)}

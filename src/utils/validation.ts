@@ -228,13 +228,13 @@ export function formatChatTimestamp(
     const diffMs = Math.max(0, now - timestamp);
     const diffMinutes = Math.floor(diffMs / 60_000);
     if (diffMinutes < 1) {
-      return 'Just now';
+      return lang === 'en' ? 'Just now' : 'Baru saja';
     }
     if (diffMinutes < 60) {
-      return `${diffMinutes}m ago`;
+      return lang === 'en' ? `${diffMinutes}m ago` : `${diffMinutes} mnt lalu`;
     }
     const diffHours = Math.floor(diffMinutes / 60);
-    return `${diffHours}h ago`;
+    return lang === 'en' ? `${diffHours}h ago` : `${diffHours} jam lalu`;
   }
 
   return date.toLocaleDateString(lang === 'en' ? 'en-US' : 'id-ID', {

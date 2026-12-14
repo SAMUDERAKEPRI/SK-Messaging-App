@@ -2,7 +2,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
-  Download,
   Info,
   Loader2,
   MoreVertical,
@@ -11,7 +10,6 @@ import {
   Trash2,
   Users,
   Video,
-  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -28,11 +26,12 @@ import type {
 } from '../types/messaging';
 import { useNowTick } from '../hooks/useNowTick';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
-import { formatFileSizeLabel, saveAttachmentToDevice } from '../utils/imageAttachment';
+import { saveAttachmentToDevice } from '../utils/imageAttachment';
 import { canDeleteGroupThread } from '../utils/messagingLogic';
 import { formatLastSeenStatus, sanitizeContactSubtitle } from '../utils/validation';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
+import { ChatMediaViewer } from './ChatMediaViewer';
 import { MessageBubble } from './MessageBubble';
 import { MessageComposer, type ComposerPrefillDraft } from './MessageComposer';
 import { ShareMessageModal, type ForwardTarget } from './ShareMessageModal';
@@ -134,9 +133,7 @@ export function ChatRoomView({
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [activeMenuMessageId, setActiveMenuMessageId] = useState<string | null>(null);
   const [headerMenuOpen, setHeaderMenuOpen] = useState<boolean>(false);
-  const [previewAttachment, setPreviewAttachment] = useState<MessageAttachment | null>(
-    null
-  );
+  const [previewMessageId, setPreviewMessageId] = useState<string | null>(null);
   const [shareTargetMessage, setShareTargetMessage] = useState<ChatMessage | null>(null);
   const [copyToast, setCopyToast] = useState<{
     message: string;
@@ -157,7 +154,7 @@ export function ChatRoomView({
     setReplyTo(null);
     setActiveMenuMessageId(null);
     setHeaderMenuOpen(false);
-    setPreviewAttachment(null);
+    setPreviewMessageId(null);
     setShareTargetMessage(null);
     setLightboxSaveStatus('idle');
     setLightboxSaveNote(null);
@@ -170,7 +167,7 @@ export function ChatRoomView({
       window.clearTimeout(lightboxSaveTimerRef.current);
       lightboxSaveTimerRef.current = null;
     }
-  }, [previewAttachment]);
+  }, [previewMessageId]);
 
   useEffect(() => {
     return () => {
@@ -184,22 +181,20 @@ export function ChatRoomView({
   }, []);
 
   useEffect(() => {
-    if (!previewAttachment && !activeMenuMessageId && !headerMenuOpen) return;
+    if (!activeMenuMessageId && !headerMenuOpen) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setPreviewAttachment(null);
         setActiveMenuMessageId(null);
         setHeaderMenuOpen(false);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [previewAttachment, activeMenuMessageId, headerMenuOpen]);
+  }, [activeMenuMessageId, headerMenuOpen]);
 
   useRegisterBackOverlay(headerMenuOpen, () => setHeaderMenuOpen(false));
   useRegisterBackOverlay(Boolean(activeMenuMessageId), () => setActiveMenuMessageId(null));
   useRegisterBackOverlay(Boolean(shareTargetMessage), () => setShareTargetMessage(null));
-  useRegisterBackOverlay(Boolean(previewAttachment), () => setPreviewAttachment(null));
 
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
     const container = messagesContainerRef.current;
@@ -229,6 +224,18 @@ export function ChatRoomView({
     }
     return map;
   }, [messages]);
+
+  const mediaMessages = useMemo(
+    () =>
+      messages.filter(
+        (m) =>
+          m.attachment?.kind === 'image' &&
+          Boolean(m.attachment.downloadUrl || m.attachment.dataUrl)
+      ),
+    [messages]
+  );
+
+  const previewMessage = previewMessageId ? messageMap.get(previewMessageId) ?? null : null;
 
   const showToast = (
     messageText: string,
@@ -641,7 +648,7 @@ export function ChatRoomView({
               onDelete={handleDelete}
               onRetryMessage={onRetryMessage}
               onToggleReaction={onToggleReaction}
-              onPreviewAttachment={(att) => setPreviewAttachment(att)}
+              onPreviewAttachment={(_att, msg) => setPreviewMessageId(msg.id)}
               onSaveAttachment={(att, onProgress) => handleSaveAttachment(att, false, onProgress)}
               onImageLoaded={() => scrollToBottom('smooth')}
               now={now}
@@ -687,103 +694,22 @@ export function ChatRoomView({
         }}
       />
 
-      {previewAttachment && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.bubble.viewPhotoAria(previewAttachment.fileName)}
-          onClick={() => setPreviewAttachment(null)}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/90 p-3 backdrop-blur-xs sm:p-6"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-900 shadow-2xl"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">
-                  {previewAttachment.fileName}
-                </p>
-                <p className="text-xs text-slate-400 tabular-nums">
-                  {formatFileSizeLabel(previewAttachment.sizeBytes)}
-                  {previewAttachment.width && previewAttachment.height
-                    ? ` · ${previewAttachment.width} × ${previewAttachment.height} px`
-                    : ''}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  disabled={lightboxSaveStatus === 'saving'}
-                  onClick={() => void handleSaveAttachment(previewAttachment, true)}
-                  aria-label={t.bubble.saveImageAria}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white transition-colors ${
-                    lightboxSaveStatus === 'saved'
-                      ? 'bg-emerald-600'
-                      : lightboxSaveStatus === 'error'
-                        ? 'bg-rose-600 hover:bg-rose-700'
-                        : 'bg-[#0099E5] hover:bg-[#0082C8] disabled:opacity-70'
-                  }`}
-                >
-                  {lightboxSaveStatus === 'saving' ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  ) : lightboxSaveStatus === 'saved' ? (
-                    <Check className="h-4 w-4" aria-hidden="true" />
-                  ) : lightboxSaveStatus === 'error' ? (
-                    <AlertCircle className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Download className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  <span>
-                    {lightboxSaveStatus === 'saving'
-                      ? t.bubble.savingLabel
-                      : lightboxSaveStatus === 'saved'
-                        ? isEnglish
-                          ? 'Saved'
-                          : 'Tersimpan'
-                        : lightboxSaveStatus === 'error'
-                          ? t.common.retry
-                          : t.common.save}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewAttachment(null)}
-                  aria-label={t.bubble.closeLightboxAria}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            {lightboxSaveNote && (
-              <div
-                role="status"
-                aria-live="polite"
-                className={`border-b px-4 py-2 text-xs font-medium ${
-                  lightboxSaveStatus === 'error'
-                    ? 'border-rose-500/30 bg-rose-950/80 text-rose-200'
-                    : lightboxSaveStatus === 'saved'
-                      ? 'border-emerald-500/30 bg-emerald-950/70 text-emerald-200'
-                      : 'border-sky-500/20 bg-sky-950/70 text-sky-200'
-                }`}
-              >
-                {lightboxSaveNote}
-              </div>
-            )}
-
-            <div className="flex flex-1 items-center justify-center overflow-auto bg-black/50 p-3 sm:p-5">
-              <img
-                src={previewAttachment.downloadUrl || previewAttachment.dataUrl}
-                alt={previewAttachment.fileName}
-                referrerPolicy="no-referrer"
-                className="max-h-[76dvh] w-auto max-w-full rounded-lg object-contain shadow-lg"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      <ChatMediaViewer
+        message={previewMessage}
+        mediaMessages={mediaMessages}
+        currentUserId={currentUserId}
+        saveStatus={lightboxSaveStatus}
+        saveNote={lightboxSaveNote}
+        onSelectMessage={(msg) => setPreviewMessageId(msg.id)}
+        onClose={() => setPreviewMessageId(null)}
+        onForward={(msg) => setShareTargetMessage(msg)}
+        onSaveAttachment={(att) => handleSaveAttachment(att, true)}
+        onDeleteMessage={handleDelete}
+        onToggleReaction={onToggleReaction}
+        onQuickReply={(targetMsg, replyTextValue) => {
+          onSendMessage(thread.id, replyTextValue, targetMsg.id);
+        }}
+      />
 
       <ShareMessageModal
         message={shareTargetMessage}

@@ -41,8 +41,11 @@ import type {
   ContactEntry,
   FeedbackEntry,
   ScheduledCallEntry,
+  StatusFontStyle,
   StatusMediaType,
+  StatusViewerEntry,
   UserAppPreferences,
+  UserProfile,
   UserStatusItem,
 } from '../types/messaging';
 import { pickAvatarColor } from '../utils/validation';
@@ -192,6 +195,15 @@ function mapStatusDoc(
     ? rawMediaDataUrl
     : undefined;
 
+  const rawFontStyle = data.fontStyle;
+  const safeFontStyle: StatusFontStyle | undefined =
+    rawFontStyle === 'sans' ||
+    rawFontStyle === 'serif' ||
+    rawFontStyle === 'display' ||
+    rawFontStyle === 'mono'
+      ? rawFontStyle
+      : undefined;
+
   return {
     id,
     authorId,
@@ -207,6 +219,7 @@ function mapStatusDoc(
     mediaType,
     text: typeof data.text === 'string' ? data.text : undefined,
     bgStyle: typeof data.bgStyle === 'string' ? data.bgStyle : undefined,
+    fontStyle: safeFontStyle,
     mediaDataUrl: safeMediaDataUrl,
     caption: typeof data.caption === 'string' ? data.caption : undefined,
     createdAt,
@@ -286,6 +299,14 @@ export async function publishFirestoreStatus(
   if (item.bgStyle && item.bgStyle.trim()) {
     payload.bgStyle = item.bgStyle.trim().slice(0, 32);
   }
+  if (
+    item.fontStyle === 'sans' ||
+    item.fontStyle === 'serif' ||
+    item.fontStyle === 'display' ||
+    item.fontStyle === 'mono'
+  ) {
+    payload.fontStyle = item.fontStyle;
+  }
   if (item.mediaDataUrl) {
     payload.mediaDataUrl = item.mediaDataUrl;
   }
@@ -320,6 +341,75 @@ export async function deleteFirestoreStatus(
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export async function recordFirestoreStatusView(
+  statusId: string,
+  viewer: UserProfile
+): Promise<void> {
+  if (!canUseAuthenticatedFirestore(viewer.id) || !statusId) return;
+  const { db } = requireFirebaseServices();
+  const safeStatusId = sanitizeFirestoreDocId(statusId);
+  const safeViewerId = sanitizeFirestoreDocId(viewer.id);
+
+  const payload: Record<string, unknown> = {
+    viewerId: safeViewerId,
+    viewerName: viewer.displayName.trim().slice(0, 80) || 'Anggota SMessaging',
+    viewerAvatarColor: (viewer.avatarColor || pickAvatarColor(safeViewerId)).slice(0, 64),
+    viewedAt: serverTimestamp(),
+  };
+  if (viewer.photoURL && viewer.photoURL.trim()) {
+    payload.viewerPhotoUrl = viewer.photoURL.trim().slice(0, 500);
+  }
+
+  try {
+    await setDoc(doc(db, 'statuses', safeStatusId, 'views', safeViewerId), payload);
+  } catch {
+    // Abaikan jika status belum/tidak ada di Firestore (misalnya status lokal).
+  }
+}
+
+export function subscribeStatusViewers(
+  statusId: string,
+  ownerUid: string,
+  onViewers: (entries: StatusViewerEntry[]) => void
+): Unsubscribe {
+  if (!canUseAuthenticatedFirestore(ownerUid) || !statusId) {
+    return () => {};
+  }
+  const { db } = requireFirebaseServices();
+  const safeStatusId = sanitizeFirestoreDocId(statusId);
+  const q = query(
+    collection(db, 'statuses', safeStatusId, 'views'),
+    orderBy('viewedAt', 'desc'),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const entries: StatusViewerEntry[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        const rawPhoto = typeof d.viewerPhotoUrl === 'string' ? d.viewerPhotoUrl.trim() : '';
+        return {
+          viewerId: typeof d.viewerId === 'string' ? d.viewerId : docSnap.id,
+          viewerName:
+            typeof d.viewerName === 'string' && d.viewerName.trim()
+              ? d.viewerName.trim()
+              : 'Anggota SMessaging',
+          viewerAvatarColor:
+            typeof d.viewerAvatarColor === 'string' && d.viewerAvatarColor
+              ? d.viewerAvatarColor
+              : pickAvatarColor(docSnap.id),
+          viewerPhotoUrl: /^https?:\/\//i.test(rawPhoto) ? rawPhoto : undefined,
+          viewedAt: toMillis(d.viewedAt),
+        };
+      });
+      onViewers(entries);
+    },
+    () => {
+      onViewers([]);
+    }
+  );
 }
 
 // ==================================================

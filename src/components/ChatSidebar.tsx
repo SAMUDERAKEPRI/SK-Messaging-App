@@ -18,6 +18,7 @@ import {
 import { useLanguage } from '../i18n/LanguageContext';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type { PhoneContactsSyncResult } from '../services/phoneContactsService';
+import type { NotificationPermissionState } from '../services/notificationService';
 import type {
   AppGlobalConfig,
   CallHistoryEntry,
@@ -28,8 +29,10 @@ import type {
   ContactEntry,
   MessageStatus,
   ThreadFilter,
+  UserAppPreferences,
   UserProfile,
 } from '../types/messaging';
+import type { HelpAboutModalTopic } from './HelpAndAboutModals';
 import {
   countGroupThreads,
   countTotalUnread,
@@ -99,6 +102,12 @@ interface ChatSidebarProps {
   isSyncingPhoneContacts?: boolean;
   onSyncPhoneContacts?: () => Promise<PhoneContactsSyncResult>;
   onOpenSettings: () => void;
+  preferences?: UserAppPreferences;
+  onUpdatePreferences?: (next: UserAppPreferences) => void;
+  onNotificationPermissionSynced?: (state: NotificationPermissionState) => void;
+  onOpenHelpTopic?: (topic: Exclude<HelpAboutModalTopic, null>) => void;
+  onRequestResetData?: () => void;
+  onRequestLogout?: () => void;
   adEligibility?: {
     homeBanner: boolean;
     updatesNative: boolean;
@@ -162,6 +171,12 @@ export function ChatSidebar({
   isSyncingPhoneContacts,
   onSyncPhoneContacts,
   onOpenSettings,
+  preferences,
+  onUpdatePreferences,
+  onNotificationPermissionSynced,
+  onOpenHelpTopic,
+  onRequestResetData,
+  onRequestLogout,
   adEligibility = {
     homeBanner: false,
     updatesNative: false,
@@ -248,8 +263,12 @@ export function ChatSidebar({
         {activeMainTab === 'features' && (
           <FeaturesHubView
             profile={profile}
-            apkVersionLabel={appConfig?.apkVersionLabel}
-            apkDownloadUrl={appConfig?.apkDownloadUrl}
+            preferences={preferences}
+            onUpdatePreferences={onUpdatePreferences}
+            onNotificationPermissionSynced={onNotificationPermissionSynced}
+            onOpenHelpTopic={onOpenHelpTopic}
+            onRequestResetData={onRequestResetData}
+            onRequestLogout={onRequestLogout}
             onOpenNewChat={onOpenNewChat}
             onOpenSettings={onOpenSettings}
           />

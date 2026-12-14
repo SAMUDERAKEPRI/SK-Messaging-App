@@ -248,6 +248,16 @@ export interface ScheduledCallEntry {
 
 export type StatusMediaType = 'text' | 'image' | 'video';
 
+export type StatusFontStyle = 'sans' | 'serif' | 'display' | 'mono';
+
+export interface StatusViewerEntry {
+  viewerId: string;
+  viewerName: string;
+  viewerAvatarColor: string;
+  viewerPhotoUrl?: string;
+  viewedAt: number;
+}
+
 export interface UserStatusItem {
   id: string;
   authorId: string;
@@ -257,6 +267,7 @@ export interface UserStatusItem {
   mediaType: StatusMediaType;
   text?: string;
   bgStyle?: string;
+  fontStyle?: StatusFontStyle;
   mediaDataUrl?: string;
   caption?: string;
   createdAt: number;

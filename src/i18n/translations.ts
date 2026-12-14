@@ -1030,7 +1030,7 @@ const ID_TRANSLATIONS: AppTranslations = {
   },
   features: {
     title: 'Fitur',
-    subtitle: 'Buat obrolan, profil, & tautan resmi SMessaging',
+    subtitle: 'Obrolan, profil, notifikasi, bahasa, & pengaturan',
     profileFallbackBio: 'Siap terhubung di SMessaging',
     profileButtonSubtitle: 'Profil, notifikasi, privasi, tampilan & aplikasi',
     sectionCommunication: 'Komunikasi',
@@ -1846,7 +1846,7 @@ const EN_TRANSLATIONS: AppTranslations = {
   },
   features: {
     title: 'Features',
-    subtitle: 'Create chats, profile, & official SMessaging links',
+    subtitle: 'Chats, profile, notifications, language, & settings',
     profileFallbackBio: 'Ready to connect on SMessaging',
     profileButtonSubtitle: 'Profile, notifications, privacy, display & app',
     sectionCommunication: 'Communication',

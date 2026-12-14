@@ -465,25 +465,14 @@ export function ContactsView({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-white">
       {/* Header Kontak */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
-        <div className="min-w-0">
-          <h1 className="font-display truncate text-lg font-extrabold text-[#0A2540]">
-            {t.contacts.title}
-          </h1>
-          <p className="truncate text-[11px] text-[#52667A]">
-            {t.contacts.countSubtitle(resolvedContacts.length)} ·{' '}
-            {isEnglish ? 'private to your account' : 'khusus akun Anda'}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenNewContact}
-          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[#0099E5] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0082C8]"
-        >
-          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{isEnglish ? 'New Contact' : 'Kontak Baru'}</span>
-        </button>
+      <div className="shrink-0 border-b border-sky-100 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
+        <h1 className="font-display text-lg font-extrabold text-[#0A2540]">
+          {t.contacts.title}
+        </h1>
+        <p className="text-[11px] text-[#52667A]">
+          {t.contacts.countSubtitle(resolvedContacts.length)} ·{' '}
+          {isEnglish ? 'private to your account' : 'khusus akun Anda'}
+        </p>
       </div>
 
       {/* Notifikasi hasil tambah atau sinkronisasi kontak */}
@@ -536,8 +525,8 @@ export function ContactsView({
             aria-label={t.contacts.searchLabel}
             placeholder={
               isEnglish
-                ? 'Search name or phone number (08... / +62...)...'
-                : 'Cari nama atau nomor HP (08... / +62...)...'
+                ? 'Search name or phone number...'
+                : 'Cari nama atau nomor HP...'
             }
             className="min-h-[40px] w-full rounded-full bg-[#F4FAFF] pr-9 pl-10 text-sm text-[#0A2540] ring-1 ring-sky-200/70 placeholder:text-[#52667A]/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/35"
           />
@@ -590,7 +579,7 @@ export function ContactsView({
       </div>
 
       {/* Daftar Kontak Milik Akun Sendiri */}
-      <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-20">
+      <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-24">
         {listError && (
           <div
             role="alert"
