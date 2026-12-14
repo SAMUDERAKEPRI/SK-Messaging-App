@@ -150,22 +150,22 @@ export function MessageBubble({
 
   useEffect(() => {
     setPreviewImageBroken(false);
-    if (message.linkPreview) {
+    if (message.linkPreview && message.linkPreview.status === 'ready') {
       setResolvedLinkPreview(message.linkPreview);
       return;
     }
     if (!primaryUrl) {
-      setResolvedLinkPreview(null);
+      setResolvedLinkPreview(message.linkPreview ?? null);
       return;
     }
 
     const cached = getCachedLinkPreview(primaryUrl);
-    if (cached) {
+    if (cached && cached.status === 'ready') {
       setResolvedLinkPreview(cached);
-      if (cached.status === 'ready') {
-        return;
-      }
+      return;
     }
+
+    setResolvedLinkPreview(message.linkPreview ?? cached ?? null);
 
     const controller = new AbortController();
     let active = true;
@@ -181,6 +181,10 @@ export function MessageBubble({
       controller.abort();
     };
   }, [message.linkPreview, primaryUrl]);
+
+  useEffect(() => {
+    setPreviewImageBroken(false);
+  }, [resolvedLinkPreview?.imageUrl]);
 
   useEffect(() => {
     return () => {
@@ -634,7 +638,7 @@ export function MessageBubble({
               }`}
             >
               {resolvedLinkPreview.imageUrl && !previewImageBroken && (
-                <div className="h-32 w-full overflow-hidden bg-slate-900/10">
+                <div className="aspect-video max-h-44 w-full overflow-hidden bg-slate-900/10">
                   <img
                     src={resolvedLinkPreview.imageUrl}
                     alt={resolvedLinkPreview.title}
@@ -648,33 +652,38 @@ export function MessageBubble({
               )}
 
               <div className="min-w-0 px-2.5 py-2">
-                <div
-                  className={`flex items-center justify-between gap-2 text-[10.5px] font-semibold ${
-                    isOwn ? 'text-sky-100' : 'text-[#0088CC]'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-1 truncate">
-                    <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {resolvedLinkPreview.siteName || resolvedLinkPreview.domain}
-                    </span>
-                  </span>
-                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                </div>
-
-                <p className="mt-0.5 line-clamp-2 text-xs font-bold leading-snug break-words">
+                <p className="line-clamp-2 text-xs font-bold leading-snug break-words">
                   {resolvedLinkPreview.title}
                 </p>
 
                 {resolvedLinkPreview.description && (
                   <p
-                    className={`mt-0.5 line-clamp-2 text-[11px] leading-snug break-words ${
+                    className={`mt-1 line-clamp-2 text-[11px] leading-snug break-words ${
                       isOwn ? 'text-sky-100/90' : 'text-[#52667A]'
                     }`}
                   >
                     {resolvedLinkPreview.description}
                   </p>
                 )}
+
+                <div
+                  className={`mt-1.5 flex items-center justify-between gap-2 text-[10.5px] font-semibold ${
+                    isOwn ? 'text-sky-100/95' : 'text-[#0088CC]'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-1 truncate">
+                    <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {resolvedLinkPreview.domain}
+                      {resolvedLinkPreview.siteName &&
+                      resolvedLinkPreview.siteName.toLowerCase() !==
+                        resolvedLinkPreview.domain.toLowerCase()
+                        ? ` · ${resolvedLinkPreview.siteName}`
+                        : ''}
+                    </span>
+                  </span>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </div>
               </div>
             </a>
           )}

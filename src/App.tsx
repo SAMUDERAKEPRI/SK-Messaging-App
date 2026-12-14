@@ -12,6 +12,7 @@ import { ChatSidebar, type MainNavTab } from './components/ChatSidebar';
 import type { ComposerPrefillDraft } from './components/MessageComposer';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { HelpAndAboutModals, type HelpAboutModalTopic } from './components/HelpAndAboutModals';
+import { IncomingShareModal } from './components/IncomingShareModal';
 import { LandingPage } from './components/LandingPage';
 import { NewContactModal } from './components/NewContactModal';
 import { NewDirectChatModal } from './components/NewDirectChatModal';
@@ -39,6 +40,14 @@ import {
   setCallImmersiveMode,
   setCallSpeakerEnabled,
 } from './services/androidAudioBridge';
+import {
+  ANDROID_SHARE_EVENT_NAME,
+  clearPendingShare,
+  getPendingShare,
+  installPendingShareGetter,
+  normalizeIncomingSharePayload,
+  type IncomingSharePayload,
+} from './services/androidShareBridge';
 import { authService } from './services/authService';
 import {
   createNewCallId,
@@ -102,6 +111,7 @@ import {
   saveViewedStatusIds,
 } from './storage/callsAndStatusRepository';
 import { chatRepository, DEFAULT_USER_PREFERENCES } from './storage/chatRepository';
+import type { PreparedMessageAttachmentResult } from './utils/imageAttachment';
 import type {
   AppGlobalConfig,
   AuthSession,
@@ -236,6 +246,7 @@ export default function App() {
       isAdminOperatorWindow() ||
       shouldBypassLanding() ||
       Boolean(readPendingSliveIntent()) ||
+      Boolean(getPendingShare()) ||
       hadStoredFirebaseSession ||
       initialBoot.hasActiveStoredSession
   );
@@ -244,6 +255,7 @@ export default function App() {
       !isAdminOperatorWindow() &&
       (shouldBypassLanding() ||
         Boolean(readPendingSliveIntent()) ||
+        Boolean(getPendingShare()) ||
         hadStoredFirebaseSession ||
         initialBoot.hasActiveStoredSession)
   );
@@ -298,6 +310,8 @@ export default function App() {
     null
   );
   const [sliveSyncReady, setSliveSyncReady] = useState<boolean>(false);
+  const [incomingSharePayload, setIncomingSharePayload] =
+    useState<IncomingSharePayload | null>(null);
 
   const transportRef = useRef<MessageTransport | null>(null);
   const callSessionRef = useRef<WebRTCCallSession | null>(null);
@@ -715,6 +729,41 @@ export default function App() {
     state.profile?.role,
     state.profile?.status,
   ]);
+
+  // Dengarkan Share Target Android (smessaging:share-received & window.__getPendingShare())
+  useEffect(() => {
+    installPendingShareGetter();
+
+    const handleShareReceived = (event: Event) => {
+      const customEvent = event as CustomEvent<unknown>;
+      const normalized = normalizeIncomingSharePayload(customEvent.detail);
+      if (!normalized) return;
+      if (typeof window !== 'undefined') {
+        window.__pendingSharePayload = normalized;
+      }
+      setEnterAppRequested(true);
+      const current = stateRef.current;
+      if (current.session?.userId && current.profile?.status === 'active') {
+        setIncomingSharePayload(normalized);
+      }
+    };
+
+    window.addEventListener(ANDROID_SHARE_EVENT_NAME, handleShareReceived);
+    return () => {
+      window.removeEventListener(ANDROID_SHARE_EVENT_NAME, handleShareReceived);
+    };
+  }, []);
+
+  useEffect(() => {
+    const uid = state.session?.userId;
+    if (!uid || state.profile?.status !== 'active') {
+      return;
+    }
+    const pending = getPendingShare();
+    if (pending) {
+      setIncomingSharePayload(pending);
+    }
+  }, [state.session?.userId, state.profile?.status]);
 
   // Inisialisasi channel, aksi klik notifikasi, layanan latar belakang Android, & sinkronisasi izin notifikasi.
   useEffect(() => {
@@ -2037,7 +2086,12 @@ export default function App() {
     text: string,
     replyToId?: string,
     attachment?: MessageAttachment,
-    pendingFile?: File
+    pendingFile?: File,
+    threadOverride?: ChatThread,
+    linkPreviewOptions?: {
+      linkPreview?: ChatMessage['linkPreview'];
+      skipLinkPreview?: boolean;
+    }
   ) => {
     if (!state.session || !state.profile) return;
     const cleanedText = sanitizeOutgoingMessageText(text);
@@ -2045,8 +2099,12 @@ export default function App() {
 
     const now = Date.now();
     const clientTempId = `tmp_${now}_${Math.random().toString(36).slice(2, 8)}`;
-    const primaryUrl = extractPrimaryUrlFromText(cleanedText);
-    const cachedPreview = primaryUrl ? getCachedLinkPreview(primaryUrl) : null;
+    const skipLinkPreview = Boolean(linkPreviewOptions?.skipLinkPreview);
+    const primaryUrl = skipLinkPreview ? null : extractPrimaryUrlFromText(cleanedText);
+    const initialLinkPreview = skipLinkPreview
+      ? null
+      : linkPreviewOptions?.linkPreview ??
+        (primaryUrl ? getCachedLinkPreview(primaryUrl) : null);
 
     const needsCloudUpload = Boolean(pendingFile);
     const initialStatus: MessageStatus =
@@ -2063,11 +2121,12 @@ export default function App() {
       status: initialStatus,
       replyToId,
       ...(attachment ? { attachment } : {}),
-      ...(cachedPreview ? { linkPreview: cachedPreview } : {}),
+      ...(initialLinkPreview ? { linkPreview: initialLinkPreview } : {}),
       ...(needsCloudUpload && initialStatus === 'sending' ? { uploadProgress: 1 } : {}),
     };
 
-    const targetThread = state.threads.find((t) => t.id === threadId);
+    const targetThread =
+      threadOverride ?? stateRef.current.threads.find((t) => t.id === threadId);
 
     setState((prev) => ({
       ...prev,
@@ -2086,7 +2145,10 @@ export default function App() {
       transportRef.current?.sendMessage(newMessage, targetThread);
     }
 
-    if (primaryUrl && (!cachedPreview || cachedPreview.status !== 'ready')) {
+    if (
+      primaryUrl &&
+      (!initialLinkPreview || initialLinkPreview.status !== 'ready')
+    ) {
       void resolveLinkPreview(primaryUrl).then((resolved) => {
         if (!resolved) return;
         let knownServerId: string | null = null;
@@ -2226,6 +2288,99 @@ export default function App() {
     }));
 
     transportRef.current?.sendMessage(forwardedMessage, targetThread);
+  };
+
+  const handleSendIncomingShare = async (params: {
+    targets: ForwardTarget[];
+    text: string;
+    attachments: PreparedMessageAttachmentResult[];
+  }) => {
+    const current = stateRef.current;
+    if (!current.session || !current.profile) return;
+
+    let firstThreadId: string | null = null;
+
+    for (const target of params.targets) {
+      let targetThreadId: string;
+      let resolvedThread: ChatThread | undefined;
+
+      if (target.kind === 'thread') {
+        targetThreadId = target.threadId;
+        resolvedThread = stateRef.current.threads.find((t) => t.id === targetThreadId);
+      } else {
+        const existing = stateRef.current.threads.find(
+          (t) =>
+            t.type === 'private' &&
+            (t.peerUserId === target.peer.uid ||
+              t.participantIds?.includes(target.peer.uid))
+        );
+        if (existing) {
+          targetThreadId = existing.id;
+          resolvedThread = existing;
+        } else if (current.serverConfig.mode === 'firebase') {
+          targetThreadId = await createOrOpenDirectFirestoreThread(
+            current.profile,
+            target.peer
+          );
+          resolvedThread = {
+            id: targetThreadId,
+            type: 'private',
+            title: target.title,
+            peerUserId: target.peer.uid,
+            participantIds: [current.session.userId, target.peer.uid],
+            avatarColor: target.peer.avatarColor,
+            isOnline: target.peer.isOnline,
+            isTyping: false,
+            lastSeenLabel: target.peer.isOnline ? 'Online' : 'Offline',
+            unreadCount: 0,
+            lastMessageAt: Date.now(),
+          };
+        } else {
+          continue;
+        }
+      }
+
+      if (!firstThreadId) {
+        firstThreadId = targetThreadId;
+      }
+
+      if (params.attachments.length === 0) {
+        if (params.text.trim()) {
+          handleSendMessage(
+            targetThreadId,
+            params.text,
+            undefined,
+            undefined,
+            undefined,
+            resolvedThread
+          );
+        }
+      } else {
+        params.attachments.forEach((item, idx) => {
+          const captionForItem = idx === 0 ? params.text : '';
+          handleSendMessage(
+            targetThreadId,
+            captionForItem,
+            undefined,
+            item.attachment,
+            item.pendingFile,
+            resolvedThread
+          );
+        });
+      }
+    }
+
+    clearPendingShare(incomingSharePayload?.id);
+    setIncomingSharePayload(null);
+
+    if (firstThreadId) {
+      setActiveMainTab('chats');
+      setState((prev) => ({
+        ...prev,
+        activeThreadId: firstThreadId,
+      }));
+      setMobileView('chat');
+    }
   };
 
   const handleToggleReaction = useCallback((messageId: string, emoji: string) => {
@@ -3394,7 +3549,8 @@ export default function App() {
       directHelpTopic ||
       newChatOpen ||
       newContactOpen ||
-      manageModalFocus
+      manageModalFocus ||
+      incomingSharePayload
   );
   const adPlacementContext: AdMobPlacementContext = {
     isAdminRoute: adminRouteActive,
@@ -3939,7 +4095,24 @@ export default function App() {
                 );
               }
             }}
-            onSendMessage={handleSendMessage}
+            onSendMessage={(
+              threadId,
+              text,
+              replyToId,
+              attachment,
+              pendingFile,
+              linkPreviewOptions
+            ) =>
+              handleSendMessage(
+                threadId,
+                text,
+                replyToId,
+                attachment,
+                pendingFile,
+                undefined,
+                linkPreviewOptions
+              )
+            }
             onRetryMessage={handleRetryMessage}
             onForwardMessage={handleForwardMessage}
             onToggleReaction={handleToggleReaction}
@@ -4099,6 +4272,21 @@ export default function App() {
         tone="danger"
         onConfirm={handleConfirmLogout}
         onCancel={() => setConfirmAction(null)}
+      />
+
+      <IncomingShareModal
+        payload={incomingSharePayload}
+        threads={state.threads}
+        currentUserId={state.session.userId}
+        connectionMode={state.serverConfig.mode}
+        directoryUsers={directoryUsers}
+        contacts={state.contacts ?? {}}
+        dataSaverMode={preferences.dataSaverMode}
+        onClose={() => {
+          clearPendingShare(incomingSharePayload?.id);
+          setIncomingSharePayload(null);
+        }}
+        onSendShare={handleSendIncomingShare}
       />
 
       {backExitToastOverlay}

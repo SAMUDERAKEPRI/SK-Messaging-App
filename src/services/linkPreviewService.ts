@@ -1,4 +1,5 @@
-import { auth, firebaseConfig } from '../lib/firebase';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { auth } from '../lib/firebase';
 import type { MessageLinkPreview } from '../types/messaging';
 import {
   isBlockedLocalOrPrivateHost,
@@ -8,22 +9,44 @@ import {
 const LINK_PREVIEW_STORAGE_KEY = 'smessaging_link_preview_v1';
 const MAX_MEMORY_CACHE = 100;
 const MAX_STORAGE_CACHE = 60;
-const DEFAULT_TIMEOUT_MS = 4500;
+const DEFAULT_TIMEOUT_MS = 6500;
+const MAX_HTML_SCAN_BYTES = 260_000;
 
 const memoryCache = new Map<string, MessageLinkPreview>();
 const inFlightRequests = new Map<string, Promise<MessageLinkPreview | null>>();
 
 const KNOWN_SITE_NAMES: Record<string, string> = {
   'samuderakepri.co.id': 'Samudera Kepri',
+  'samuderakepri.net': 'Samudera Kepri',
   'smessaging.web.id': 'SMessaging Portal',
   'app.smessaging.web.id': 'SMessaging Web App',
   'github.com': 'GitHub',
   'youtube.com': 'YouTube',
+  'm.youtube.com': 'YouTube',
   'youtu.be': 'YouTube',
   'instagram.com': 'Instagram',
 };
 
-function getConfiguredPreviewEndpoint(): string {
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  hellip: '…',
+  bull: '•',
+  copy: '©',
+  reg: '®',
+};
+
+function getExplicitPreviewEndpoint(): string | null {
   try {
     const custom = import.meta.env.VITE_LINK_PREVIEW_ENDPOINT;
     if (typeof custom === 'string' && custom.trim()) {
@@ -32,8 +55,7 @@ function getConfiguredPreviewEndpoint(): string {
   } catch {
     // Abaikan jika import.meta.env tidak tersedia pada environment test Node.
   }
-  const projectId = firebaseConfig.projectId || 'com-samuderakepri';
-  return `https://asia-southeast1-${projectId}.cloudfunctions.net/fetchLinkPreview`;
+  return null;
 }
 
 export function normalizePreviewUrlKey(rawUrl: string): string | null {
@@ -42,9 +64,88 @@ export function normalizePreviewUrlKey(rawUrl: string): string | null {
     const parsed = new URL(rawUrl);
     if (isBlockedLocalOrPrivateHost(parsed.hostname)) return null;
     parsed.hash = '';
-    return parsed.toString();
+    const normalized = parsed.toString();
+    if (normalized.length < 8 || normalized.length > 1024) return null;
+    return normalized;
   } catch {
     return null;
+  }
+}
+
+function decodeURIComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+export function decodeHtmlEntities(input: string): string {
+  if (!input) return '';
+  return input.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (full, entity: string) => {
+    if (entity.startsWith('#x') || entity.startsWith('#X')) {
+      const code = Number.parseInt(entity.slice(2), 16);
+      if (!Number.isNaN(code) && code > 0 && code <= 0x10ffff) {
+        try {
+          return String.fromCodePoint(code);
+        } catch {
+          return full;
+        }
+      }
+      return full;
+    }
+    if (entity.startsWith('#')) {
+      const code = Number.parseInt(entity.slice(1), 10);
+      if (!Number.isNaN(code) && code > 0 && code <= 0x10ffff) {
+        try {
+          return String.fromCodePoint(code);
+        } catch {
+          return full;
+        }
+      }
+      return full;
+    }
+    return NAMED_HTML_ENTITIES[entity.toLowerCase()] ?? full;
+  });
+}
+
+function stripHtmlAndDecode(rawHtml: string): string {
+  if (!rawHtml) return '';
+  const withoutTags = rawHtml
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  return decodeHtmlEntities(withoutTags)
+    .replace(/\[\s*(?:…|\.\.\.)\s*\]/g, '…')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function resolveSafeHttpImageUrl(
+  rawImageUrl: unknown,
+  basePageUrl: string
+): string | undefined {
+  if (typeof rawImageUrl !== 'string') return undefined;
+  const trimmed = decodeHtmlEntities(rawImageUrl).trim();
+  if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+    return undefined;
+  }
+
+  try {
+    const resolved = new URL(trimmed, basePageUrl);
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+      return undefined;
+    }
+    if (isBlockedLocalOrPrivateHost(resolved.hostname)) {
+      return undefined;
+    }
+    const finalUrl = resolved.toString();
+    if (finalUrl.length < 8 || finalUrl.length > 1024) {
+      return undefined;
+    }
+    return finalUrl;
+  } catch {
+    return undefined;
   }
 }
 
@@ -54,7 +155,6 @@ function formatReadableSlugTitle(parsed: URL): string {
     .map((s) => s.trim())
     .filter(Boolean);
 
-  // Cari segmen non-numerik terpanjang (umumnya slug artikel berita seperti ".../berita-kepri-hari-ini")
   let bestSlug = '';
   for (let i = segments.length - 1; i >= 0; i -= 1) {
     const seg = decodeURIComponentSafe(segments[i]).replace(/\.[a-z0-9]{2,5}$/i, '');
@@ -84,22 +184,14 @@ function formatReadableSlugTitle(parsed: URL): string {
   return KNOWN_SITE_NAMES[host] || host;
 }
 
-function decodeURIComponentSafe(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
 export function buildFallbackLinkPreview(rawUrl: string): MessageLinkPreview | null {
   const normalizedUrl = normalizePreviewUrlKey(rawUrl);
   if (!normalizedUrl) return null;
 
   try {
     const parsed = new URL(normalizedUrl);
-    const domain = parsed.hostname.replace(/^www\./i, '').toLowerCase();
-    const siteName = KNOWN_SITE_NAMES[domain] || domain;
+    const domain = parsed.hostname.replace(/^www\./i, '').toLowerCase().slice(0, 255);
+    const siteName = (KNOWN_SITE_NAMES[domain] || domain).slice(0, 120);
     const title = formatReadableSlugTitle(parsed);
     const hasPath = parsed.pathname && parsed.pathname !== '/';
 
@@ -127,42 +219,37 @@ function sanitizeResolvedPreview(
   const url =
     typeof record.url === 'string' && normalizePreviewUrlKey(record.url)
       ? normalizePreviewUrlKey(record.url)!
-      : fallbackUrl;
+      : normalizePreviewUrlKey(fallbackUrl);
+
+  if (!url) return null;
 
   let domain = '';
   try {
-    domain = new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+    domain = new URL(url).hostname.replace(/^www\./i, '').toLowerCase().slice(0, 255);
   } catch {
     return null;
   }
 
-  const rawTitle = typeof record.title === 'string' ? record.title.trim() : '';
+  const rawTitle =
+    typeof record.title === 'string'
+      ? decodeHtmlEntities(record.title).replace(/\s+/g, ' ').trim()
+      : '';
   const fallback = buildFallbackLinkPreview(url);
   const title = (rawTitle || fallback?.title || domain).slice(0, 240);
-  const description =
-    typeof record.description === 'string' && record.description.trim()
-      ? record.description.trim().slice(0, 400)
-      : fallback?.description;
 
-  let imageUrl: string | undefined;
-  if (typeof record.imageUrl === 'string' && record.imageUrl.trim()) {
-    const candidate = record.imageUrl.trim();
-    if (isSafeHttpUrl(candidate)) {
-      try {
-        const imgParsed = new URL(candidate);
-        if (!isBlockedLocalOrPrivateHost(imgParsed.hostname)) {
-          imageUrl = imgParsed.toString().slice(0, 1024);
-        }
-      } catch {
-        imageUrl = undefined;
-      }
-    }
-  }
+  const rawDesc =
+    typeof record.description === 'string'
+      ? decodeHtmlEntities(record.description).replace(/\s+/g, ' ').trim()
+      : '';
+  const description = rawDesc ? rawDesc.slice(0, 400) : fallback?.description;
 
-  const siteName =
-    typeof record.siteName === 'string' && record.siteName.trim()
-      ? record.siteName.trim().slice(0, 120)
-      : fallback?.siteName || domain;
+  const imageUrl = resolveSafeHttpImageUrl(record.imageUrl, url);
+
+  const rawSiteName =
+    typeof record.siteName === 'string'
+      ? decodeHtmlEntities(record.siteName).replace(/\s+/g, ' ').trim()
+      : '';
+  const siteName = (rawSiteName || fallback?.siteName || domain).slice(0, 120);
 
   return {
     url,
@@ -173,6 +260,388 @@ function sanitizeResolvedPreview(
     ...(siteName ? { siteName } : {}),
     status: imageUrl || rawTitle ? 'ready' : 'fallback',
   };
+}
+
+export function isSamuderaKepriHostname(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase();
+  return /^(?:[a-z0-9-]+\.)?samuderakepri\.(?:co\.id|net)$/.test(clean);
+}
+
+export function extractWordPressSlug(parsedUrl: URL): string | null {
+  const segments = parsedUrl.pathname
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (segments.length === 0) return null;
+
+  const first = segments[0].toLowerCase();
+  if (
+    first === 'wp-admin' ||
+    first === 'wp-content' ||
+    first === 'wp-includes' ||
+    first === 'wp-json' ||
+    first === 'category' ||
+    first === 'tag' ||
+    first === 'author' ||
+    first === 'search'
+  ) {
+    return null;
+  }
+
+  const rawLast = decodeURIComponentSafe(segments[segments.length - 1]).replace(
+    /\.(?:html?|php)$/i,
+    ''
+  );
+  if (!rawLast || /^\d+$/.test(rawLast)) {
+    return null;
+  }
+  return rawLast;
+}
+
+export function parseWordPressPostPreview(
+  payload: unknown,
+  pageUrl: string
+): MessageLinkPreview | null {
+  const post = Array.isArray(payload) ? payload[0] : payload;
+  if (!post || typeof post !== 'object') return null;
+
+  const record = post as Record<string, unknown>;
+  const titleObj = record.title as Record<string, unknown> | undefined;
+  const excerptObj = record.excerpt as Record<string, unknown> | undefined;
+  const embedded = record._embedded as Record<string, unknown> | undefined;
+
+  const title =
+    typeof titleObj?.rendered === 'string' ? stripHtmlAndDecode(titleObj.rendered) : '';
+  const description =
+    typeof excerptObj?.rendered === 'string'
+      ? stripHtmlAndDecode(excerptObj.rendered)
+      : '';
+
+  let rawImage: unknown;
+  const mediaList = embedded?.['wp:featuredmedia'];
+  if (Array.isArray(mediaList) && mediaList.length > 0 && mediaList[0] && typeof mediaList[0] === 'object') {
+    const media = mediaList[0] as Record<string, unknown>;
+    const mediaDetails = media.media_details as Record<string, unknown> | undefined;
+    const sizes = mediaDetails?.sizes as Record<string, Record<string, unknown>> | undefined;
+    rawImage =
+      sizes?.large?.source_url ??
+      sizes?.medium_large?.source_url ??
+      sizes?.full?.source_url ??
+      media.source_url ??
+      sizes?.medium?.source_url;
+  }
+
+  if (!title && !rawImage) return null;
+
+  return sanitizeResolvedPreview(
+    {
+      url: pageUrl,
+      title,
+      description,
+      imageUrl: rawImage,
+      siteName: 'Samudera Kepri',
+    },
+    pageUrl
+  );
+}
+
+export function parseOpenGraphFromHtml(
+  rawHtml: string,
+  pageUrl: string
+): MessageLinkPreview | null {
+  if (!rawHtml || typeof rawHtml !== 'string') return null;
+
+  const headEnd = rawHtml.search(/<\/head>/i);
+  const scanSlice =
+    headEnd > 0
+      ? rawHtml.slice(0, Math.min(headEnd + 512, MAX_HTML_SCAN_BYTES))
+      : rawHtml.slice(0, MAX_HTML_SCAN_BYTES);
+
+  const metaValues = new Map<string, string>();
+  const metaTagRe = /<meta\b[^>]*>/gi;
+  const attrRe = /([a-zA-Z0-9_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+
+  let metaMatch: RegExpExecArray | null;
+  while ((metaMatch = metaTagRe.exec(scanSlice)) !== null) {
+    const tag = metaMatch[0];
+    let keyName = '';
+    let content = '';
+    attrRe.lastIndex = 0;
+    let attrMatch: RegExpExecArray | null;
+    while ((attrMatch = attrRe.exec(tag)) !== null) {
+      const attrName = attrMatch[1].toLowerCase();
+      const attrValue = attrMatch[2] ?? attrMatch[3] ?? attrMatch[4] ?? '';
+      if (attrName === 'property' || attrName === 'name' || attrName === 'itemprop') {
+        if (!keyName) keyName = attrValue.trim().toLowerCase();
+      } else if (attrName === 'content') {
+        content = attrValue;
+      }
+    }
+    if (keyName && content && !metaValues.has(keyName)) {
+      metaValues.set(keyName, decodeHtmlEntities(content).trim());
+    }
+  }
+
+  let htmlTitle = '';
+  const titleMatch = scanSlice.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (titleMatch?.[1]) {
+    htmlTitle = stripHtmlAndDecode(titleMatch[1]);
+  }
+
+  const title =
+    metaValues.get('og:title') ||
+    metaValues.get('twitter:title') ||
+    htmlTitle ||
+    '';
+
+  const description =
+    metaValues.get('og:description') ||
+    metaValues.get('twitter:description') ||
+    metaValues.get('description') ||
+    '';
+
+  const rawImage =
+    metaValues.get('og:image:secure_url') ||
+    metaValues.get('og:image:url') ||
+    metaValues.get('og:image') ||
+    metaValues.get('twitter:image:src') ||
+    metaValues.get('twitter:image') ||
+    metaValues.get('image') ||
+    '';
+
+  const siteName =
+    metaValues.get('og:site_name') ||
+    metaValues.get('application-name') ||
+    '';
+
+  const resolvedImage = resolveSafeHttpImageUrl(rawImage, pageUrl);
+  if (!title && !resolvedImage && !description) {
+    return null;
+  }
+
+  return sanitizeResolvedPreview(
+    {
+      url: pageUrl,
+      title,
+      description,
+      imageUrl: resolvedImage,
+      siteName,
+    },
+    pageUrl
+  );
+}
+
+export function extractYouTubeVideoId(parsedUrl: URL): string | null {
+  const host = parsedUrl.hostname.replace(/^www\./i, '').toLowerCase();
+  if (host === 'youtu.be') {
+    const id = parsedUrl.pathname.split('/').filter(Boolean)[0];
+    return id && /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : null;
+  }
+  if (host === 'youtube.com' || host === 'm.youtube.com') {
+    const vParam = parsedUrl.searchParams.get('v');
+    if (vParam && /^[a-zA-Z0-9_-]{6,20}$/.test(vParam)) {
+      return vParam;
+    }
+    const parts = parsedUrl.pathname.split('/').filter(Boolean);
+    if (
+      parts.length >= 2 &&
+      (parts[0] === 'shorts' || parts[0] === 'live' || parts[0] === 'embed')
+    ) {
+      const id = parts[1];
+      return id && /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : null;
+    }
+  }
+  return null;
+}
+
+export function parseNoembedPreview(
+  payload: unknown,
+  pageUrl: string
+): MessageLinkPreview | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const record = payload as Record<string, unknown>;
+  if (typeof record.error === 'string' && record.error) return null;
+
+  const title = typeof record.title === 'string' ? record.title.trim() : '';
+  const author = typeof record.author_name === 'string' ? record.author_name.trim() : '';
+  const provider =
+    typeof record.provider_name === 'string' ? record.provider_name.trim() : 'YouTube';
+
+  let parsedUrl: URL | null = null;
+  try {
+    parsedUrl = new URL(pageUrl);
+  } catch {
+    parsedUrl = null;
+  }
+  const ytId = parsedUrl ? extractYouTubeVideoId(parsedUrl) : null;
+  const fallbackThumb = ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : undefined;
+  const rawThumb =
+    typeof record.thumbnail_url === 'string' && record.thumbnail_url.trim()
+      ? record.thumbnail_url.trim()
+      : fallbackThumb;
+
+  if (!title && !rawThumb) return null;
+
+  return sanitizeResolvedPreview(
+    {
+      url: pageUrl,
+      title,
+      description: author ? `${author} · ${provider}` : provider,
+      imageUrl: rawThumb,
+      siteName: provider,
+    },
+    pageUrl
+  );
+}
+
+export function parseMicrolinkPreview(
+  payload: unknown,
+  pageUrl: string
+): MessageLinkPreview | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const root = payload as Record<string, unknown>;
+  if (root.status !== 'success' || !root.data || typeof root.data !== 'object') {
+    return null;
+  }
+  const data = root.data as Record<string, unknown>;
+  const imageObj =
+    data.image && typeof data.image === 'object'
+      ? (data.image as Record<string, unknown>)
+      : undefined;
+  const logoObj =
+    data.logo && typeof data.logo === 'object'
+      ? (data.logo as Record<string, unknown>)
+      : undefined;
+
+  const rawImage =
+    typeof imageObj?.url === 'string' && imageObj.url.trim()
+      ? imageObj.url.trim()
+      : typeof logoObj?.url === 'string' &&
+          logoObj.url.trim() &&
+          !/\.ico(?:$|\?)/i.test(logoObj.url)
+        ? logoObj.url.trim()
+        : undefined;
+
+  const title = typeof data.title === 'string' ? data.title.trim() : '';
+  const description = typeof data.description === 'string' ? data.description.trim() : '';
+  const siteName = typeof data.publisher === 'string' ? data.publisher.trim() : '';
+
+  if (!title && !rawImage && !description) return null;
+
+  return sanitizeResolvedPreview(
+    {
+      url: pageUrl,
+      title,
+      description,
+      imageUrl: rawImage,
+      siteName,
+    },
+    pageUrl
+  );
+}
+
+function mergePreviews(
+  primary: MessageLinkPreview | null,
+  secondary: MessageLinkPreview | null
+): MessageLinkPreview | null {
+  if (!primary) return secondary;
+  if (!secondary) return primary;
+
+  const imageUrl = primary.imageUrl || secondary.imageUrl;
+  const title =
+    primary.status === 'ready' ? primary.title : secondary.title || primary.title;
+  const description =
+    primary.status === 'ready' && primary.description
+      ? primary.description
+      : secondary.description || primary.description;
+  const siteName = primary.siteName || secondary.siteName;
+
+  return {
+    url: primary.url,
+    domain: primary.domain,
+    title,
+    ...(description ? { description } : {}),
+    ...(imageUrl ? { imageUrl } : {}),
+    ...(siteName ? { siteName } : {}),
+    status: primary.status === 'ready' || secondary.status === 'ready' ? 'ready' : 'fallback',
+  };
+}
+
+function isNativeCapacitor(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+async function fetchJsonSmart(
+  url: string,
+  signal: AbortSignal,
+  timeoutMs: number
+): Promise<unknown | null> {
+  if (signal.aborted) return null;
+
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (response.ok) {
+      return (await response.json()) as unknown;
+    }
+  } catch {
+    // WebView atau endpoint tanpa header CORS bisa gagal di fetch standar; coba CapacitorHttp di APK.
+  }
+
+  if (!signal.aborted && isNativeCapacitor()) {
+    try {
+      const res = await CapacitorHttp.get({
+        url,
+        headers: { Accept: 'application/json' },
+        connectTimeout: Math.min(timeoutMs, 4000),
+        readTimeout: Math.min(timeoutMs, 4000),
+      });
+      if (res.status >= 200 && res.status < 300) {
+        if (typeof res.data === 'string') {
+          return JSON.parse(res.data) as unknown;
+        }
+        return res.data as unknown;
+      }
+    } catch {
+      // Abaikan error native HTTP.
+    }
+  }
+
+  return null;
+}
+
+async function fetchNativeHtmlSmart(
+  url: string,
+  signal: AbortSignal,
+  timeoutMs: number
+): Promise<string | null> {
+  if (signal.aborted || !isNativeCapacitor()) return null;
+
+  try {
+    const res = await CapacitorHttp.get({
+      url,
+      responseType: 'text',
+      headers: {
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'User-Agent': 'SMessaging/1.1 (+https://smessaging.web.id)',
+      },
+      connectTimeout: Math.min(timeoutMs, 4500),
+      readTimeout: Math.min(timeoutMs, 4500),
+    });
+    if (res.status >= 200 && res.status < 300 && typeof res.data === 'string') {
+      return res.data;
+    }
+  } catch {
+    // Abaikan error native HTML fetch.
+  }
+  return null;
 }
 
 function readPersistedCache(): Record<string, MessageLinkPreview> {
@@ -230,6 +699,11 @@ export function getCachedLinkPreview(rawUrl: string): MessageLinkPreview | null 
   return null;
 }
 
+export function clearLinkPreviewMemoryCacheForTesting(): void {
+  memoryCache.clear();
+  inFlightRequests.clear();
+}
+
 export async function resolveLinkPreview(
   rawUrl: string,
   options?: { signal?: AbortSignal; timeoutMs?: number }
@@ -258,41 +732,100 @@ export async function resolveLinkPreview(
     const onCallerAbort = () => controller.abort();
     options?.signal?.addEventListener('abort', onCallerAbort, { once: true });
 
-    try {
-      const endpoint = getConfiguredPreviewEndpoint();
-      const headers: Record<string, string> = {
-        Accept: 'application/json',
-      };
+    let bestPartial: MessageLinkPreview | null = null;
 
-      // Kirim ID token hanya ke endpoint Cloud Function SMessaging tepercaya bila pengguna sudah masuk.
-      if (
-        endpoint.includes('.cloudfunctions.net/') &&
-        auth?.currentUser
-      ) {
-        try {
-          const token = await auth.currentUser.getIdToken();
-          if (token) {
-            headers.Authorization = `Bearer ${token}`;
+    try {
+      const parsed = new URL(key);
+
+      // 1. WordPress REST API untuk artikel Samudera Kepri (foto berita resolusi tajam + judul + ringkasan)
+      if (isSamuderaKepriHostname(parsed.hostname)) {
+        const slug = extractWordPressSlug(parsed);
+        if (slug) {
+          const wpPostEndpoint = `https://${parsed.hostname}/wp-json/wp/v2/posts?slug=${encodeURIComponent(slug)}&_embed`;
+          const wpJson = await fetchJsonSmart(wpPostEndpoint, controller.signal, timeoutMs);
+          const wpPreview = parseWordPressPostPreview(wpJson, key);
+          if (wpPreview) {
+            if (wpPreview.imageUrl) {
+              writePersistedCacheEntry(key, wpPreview);
+              return wpPreview;
+            }
+            bestPartial = mergePreviews(bestPartial, wpPreview);
           }
-        } catch {
-          // Lanjutkan tanpa token jika gagal mengambil ID token.
         }
       }
 
-      const targetEndpoint = `${endpoint}?url=${encodeURIComponent(key)}`;
-      const response = await fetch(targetEndpoint, {
-        method: 'GET',
-        headers,
-        signal: controller.signal,
-      });
-
-      if (response.ok) {
-        const json = (await response.json()) as unknown;
-        const sanitized = sanitizeResolvedPreview(json, key);
-        if (sanitized) {
-          writePersistedCacheEntry(key, sanitized);
-          return sanitized;
+      // 2. Di APK Android (Capacitor): ambil HTML langsung via CapacitorHttp (bebas CORS) lalu parse tag OG/Twitter
+      if (!controller.signal.aborted && isNativeCapacitor()) {
+        const html = await fetchNativeHtmlSmart(key, controller.signal, timeoutMs);
+        if (html) {
+          const ogPreview = parseOpenGraphFromHtml(html, key);
+          if (ogPreview) {
+            bestPartial = mergePreviews(bestPartial, ogPreview);
+            if (bestPartial?.imageUrl && bestPartial.status === 'ready') {
+              writePersistedCacheEntry(key, bestPartial);
+              return bestPartial;
+            }
+          }
         }
+      }
+
+      // 3. Fallback cepat untuk YouTube lewat noembed.com (bebas CORS di browser & APK)
+      const ytId = extractYouTubeVideoId(parsed);
+      if (!controller.signal.aborted && ytId) {
+        const noembedUrl = `https://noembed.com/embed?url=${encodeURIComponent(key)}`;
+        const noembedJson = await fetchJsonSmart(noembedUrl, controller.signal, timeoutMs);
+        const noembedPreview = parseNoembedPreview(noembedJson, key);
+        if (noembedPreview) {
+          bestPartial = mergePreviews(bestPartial, noembedPreview);
+          if (bestPartial?.status === 'ready') {
+            writePersistedCacheEntry(key, bestPartial);
+            return bestPartial;
+          }
+        }
+      }
+
+      // 4. Fallback Browser bebas CORS via Microlink API publik gratis
+      if (!controller.signal.aborted) {
+        const microlinkUrl = `https://api.microlink.io/?url=${encodeURIComponent(key)}`;
+        const microlinkJson = await fetchJsonSmart(microlinkUrl, controller.signal, timeoutMs);
+        const microlinkPreview = parseMicrolinkPreview(microlinkJson, key);
+        if (microlinkPreview) {
+          bestPartial = mergePreviews(bestPartial, microlinkPreview);
+          if (bestPartial?.status === 'ready') {
+            writePersistedCacheEntry(key, bestPartial);
+            return bestPartial;
+          }
+        }
+      }
+
+      // 5. Endpoint opsional kustom jika dikonfigurasi lewat environment variable
+      const explicitEndpoint = getExplicitPreviewEndpoint();
+      if (!controller.signal.aborted && explicitEndpoint) {
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (explicitEndpoint.includes('.cloudfunctions.net/') && auth?.currentUser) {
+          try {
+            const token = await auth.currentUser.getIdToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+          } catch {
+            // Lanjutkan tanpa token jika gagal mengambil ID token.
+          }
+        }
+        const response = await fetch(
+          `${explicitEndpoint}?url=${encodeURIComponent(key)}`,
+          { method: 'GET', headers, signal: controller.signal }
+        );
+        if (response.ok) {
+          const json = (await response.json()) as unknown;
+          const sanitized = sanitizeResolvedPreview(json, key);
+          if (sanitized) {
+            bestPartial = mergePreviews(bestPartial, sanitized);
+          }
+        }
+      }
+
+      if (bestPartial && bestPartial.status === 'ready') {
+        writePersistedCacheEntry(key, bestPartial);
+        return bestPartial;
       }
     } catch {
       // Jangan lempar error agar tampilan chat tetap bersih meski preview gagal/timeout.
@@ -306,7 +839,7 @@ export async function resolveLinkPreview(
       inFlightRequests.delete(key);
     }
 
-    const fallback = cached ?? buildFallbackLinkPreview(key);
+    const fallback = bestPartial ?? cached ?? buildFallbackLinkPreview(key);
     if (fallback) {
       writePersistedCacheEntry(key, fallback);
     }

@@ -2,24 +2,36 @@ import {
   AlertCircle,
   Camera,
   CornerUpLeft,
+  ExternalLink,
   FileArchive,
   FileText,
+  Globe,
   Loader2,
   Paperclip,
   SendHorizontal,
   WifiOff,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
+import {
+  getCachedLinkPreview,
+  resolveLinkPreview,
+} from '../services/linkPreviewService';
 import { TYPING_IDLE_DEBOUNCE_MS } from '../services/realtimeTypingService';
-import type { ChatMessage, MessageAttachment, NetworkState } from '../types/messaging';
+import type {
+  ChatMessage,
+  MessageAttachment,
+  MessageLinkPreview,
+  NetworkState,
+} from '../types/messaging';
 import {
   formatFileSizeLabel,
   isZipAttachment,
   prepareMessageAttachment,
 } from '../utils/imageAttachment';
 import {
+  extractPrimaryUrlFromText,
   normalizePastedOrDraftText,
   sanitizeOutgoingMessageText,
 } from '../utils/messageText';
@@ -28,6 +40,11 @@ export interface ComposerPrefillDraft {
   threadId: string;
   text: string;
   nonce: number;
+}
+
+export interface ComposerLinkPreviewOptions {
+  linkPreview?: MessageLinkPreview;
+  skipLinkPreview?: boolean;
 }
 
 interface MessageComposerProps {
@@ -40,7 +57,12 @@ interface MessageComposerProps {
   onPrefillDraftApplied?: (nonce: number) => void;
   onCancelReply: () => void;
   onTypingChange?: (isTyping: boolean) => void;
-  onSend: (text: string, attachment?: MessageAttachment, pendingFile?: File) => void;
+  onSend: (
+    text: string,
+    attachment?: MessageAttachment,
+    pendingFile?: File,
+    linkPreviewOptions?: ComposerLinkPreviewOptions
+  ) => void;
 }
 
 export function MessageComposer({
@@ -63,6 +85,12 @@ export function MessageComposer({
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [isProcessingAttachment, setIsProcessingAttachment] = useState<boolean>(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [linkPreview, setLinkPreview] = useState<MessageLinkPreview | null>(null);
+  const [isLoadingLinkPreview, setIsLoadingLinkPreview] = useState<boolean>(false);
+  const [dismissedPreviewUrl, setDismissedPreviewUrl] = useState<string | null>(null);
+  const [previewImgBroken, setPreviewImgBroken] = useState<boolean>(false);
+
+  const detectedUrl = useMemo(() => extractPrimaryUrlFromText(draft), [draft]);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -132,6 +160,10 @@ export function MessageComposer({
     setPendingFile(null);
     setAttachmentError(null);
     setIsProcessingAttachment(false);
+    setLinkPreview(null);
+    setIsLoadingLinkPreview(false);
+    setDismissedPreviewUrl(null);
+    setPreviewImgBroken(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -180,6 +212,60 @@ export function MessageComposer({
       textareaRef.current?.focus();
     }
   }, [replyTo]);
+
+  useEffect(() => {
+    setPreviewImgBroken(false);
+
+    if (!detectedUrl) {
+      setLinkPreview(null);
+      setIsLoadingLinkPreview(false);
+      setDismissedPreviewUrl(null);
+      return;
+    }
+
+    if (dismissedPreviewUrl && dismissedPreviewUrl !== detectedUrl) {
+      setDismissedPreviewUrl(null);
+    }
+  }, [detectedUrl, dismissedPreviewUrl]);
+
+  useEffect(() => {
+    if (!detectedUrl || dismissedPreviewUrl === detectedUrl) {
+      setLinkPreview(null);
+      setIsLoadingLinkPreview(false);
+      return;
+    }
+
+    const cached = getCachedLinkPreview(detectedUrl);
+    if (cached) {
+      setLinkPreview(cached);
+      if (cached.status === 'ready') {
+        setIsLoadingLinkPreview(false);
+        return;
+      }
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    setIsLoadingLinkPreview(true);
+
+    const timer = window.setTimeout(() => {
+      void resolveLinkPreview(detectedUrl, { signal: controller.signal }).then(
+        (resolved) => {
+          if (cancelled) return;
+          if (resolved) {
+            setLinkPreview(resolved);
+          }
+          setIsLoadingLinkPreview(false);
+        }
+      );
+    }, 360);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [detectedUrl, dismissedPreviewUrl]);
 
   const processSelectedFile = async (file: File) => {
     setAttachmentError(null);
@@ -263,11 +349,30 @@ export function MessageComposer({
     if (!cleaned && !pendingAttachment) return;
 
     stopTypingIndicator();
-    onSend(cleaned, pendingAttachment ?? undefined, pendingFile ?? undefined);
+    const isDismissedForUrl = Boolean(detectedUrl && dismissedPreviewUrl === detectedUrl);
+    const previewOptions: ComposerLinkPreviewOptions | undefined = detectedUrl
+      ? isDismissedForUrl
+        ? { skipLinkPreview: true }
+        : {
+            linkPreview:
+              linkPreview ?? getCachedLinkPreview(detectedUrl) ?? undefined,
+          }
+      : undefined;
+
+    onSend(
+      cleaned,
+      pendingAttachment ?? undefined,
+      pendingFile ?? undefined,
+      previewOptions
+    );
     setDraft('');
     setPendingAttachment(null);
     setPendingFile(null);
     setAttachmentError(null);
+    setLinkPreview(null);
+    setIsLoadingLinkPreview(false);
+    setDismissedPreviewUrl(null);
+    setPreviewImgBroken(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -404,6 +509,82 @@ export function MessageComposer({
           </button>
         </div>
       )}
+
+      {detectedUrl &&
+        dismissedPreviewUrl !== detectedUrl &&
+        (linkPreview || isLoadingLinkPreview) && (
+          <div className="mb-2 flex items-center justify-between gap-2.5 overflow-hidden rounded-2xl border border-sky-200/80 bg-white/95 p-2 shadow-2xs">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              {linkPreview?.imageUrl && !previewImgBroken ? (
+                <div className="h-14 w-20 shrink-0 overflow-hidden rounded-xl border border-sky-100 bg-slate-100">
+                  <img
+                    src={linkPreview.imageUrl}
+                    alt={linkPreview.title}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setPreviewImgBroken(true)}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              ) : (
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-sky-100 bg-[#E0F2FE]/80 text-[#0088CC]">
+                  {isLoadingLinkPreview && !linkPreview ? (
+                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Globe className="h-5 w-5" aria-hidden="true" />
+                  )}
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1">
+                {linkPreview ? (
+                  <>
+                    <p className="line-clamp-1 text-xs font-bold text-[#0A2540]">
+                      {linkPreview.title}
+                    </p>
+                    {linkPreview.description && (
+                      <p className="mt-0.5 line-clamp-1 text-[11px] text-[#52667A]">
+                        {linkPreview.description}
+                      </p>
+                    )}
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] font-medium text-[#0088CC]">
+                      <span className="truncate">
+                        {linkPreview.siteName || linkPreview.domain}
+                      </span>
+                      {isLoadingLinkPreview && (
+                        <Loader2
+                          className="h-3 w-3 shrink-0 animate-spin text-[#0099E5]"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-75" aria-hidden="true" />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="truncate text-xs font-semibold text-[#0A2540]">
+                      {isEnglish ? 'Loading link preview...' : 'Memuat pratinjau tautan...'}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-[#52667A]">
+                      {detectedUrl}
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDismissedPreviewUrl(detectedUrl)}
+              aria-label={isEnglish ? 'Dismiss link preview' : 'Tutup pratinjau tautan'}
+              title={isEnglish ? 'Dismiss link preview' : 'Tutup pratinjau tautan'}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-sky-50 hover:text-[#0A2540]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
       {/* Bilah input kapsul putih + tombol kirim gradasi cyan SMessaging */}
       <form onSubmit={handleSubmit} className="flex items-end gap-2">

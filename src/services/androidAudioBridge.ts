@@ -36,6 +36,10 @@ interface SKAndroidAudioNativeBridge {
   isIgnoringBatteryOptimizations?: () => boolean;
   requestIgnoreBatteryOptimizations?: () => void;
   consumePendingNotificationAction?: () => string;
+  getPendingShareJson?: () => string;
+  clearPendingShare?: (shareId: string) => void;
+  readSharedFileChunk?: (fileId: string, offset: number, length: number) => string;
+  readSharedFileDataUrl?: (fileId: string) => string;
 }
 
 declare global {

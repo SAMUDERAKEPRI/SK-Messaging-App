@@ -5,11 +5,13 @@ import android.annotation.SuppressLint;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
@@ -27,11 +29,13 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.result.ActivityResultLauncher;
@@ -45,10 +49,21 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
@@ -58,6 +73,11 @@ public class MainActivity extends BridgeActivity {
     private static final String EXTRA_THREAD_ID = "sk_thread_id";
     private static final String EXTRA_CALL_ID = "sk_call_id";
     private static final String EXTRA_CALL_ACTION = "sk_call_action";
+    private static final long MAX_SHARED_IMAGE_BYTES = 12L * 1024L * 1024L;
+    private static final long MAX_SHARED_FILE_BYTES = 10L * 1024L * 1024L;
+    private static final int MAX_SHARED_ITEMS = 6;
+    private static final int MAX_DIRECT_DATA_URL_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_CHUNK_BYTES = 512 * 1024;
 
     private AudioFocusRequest activeAudioFocusRequest;
     private final AudioManager.OnAudioFocusChangeListener callAudioFocusListener = focusChange -> {
@@ -71,6 +91,11 @@ public class MainActivity extends BridgeActivity {
     private MediaPlayer messageSoundPlayer;
     private Vibrator activeVibrator;
     private volatile String pendingNotificationActionJson;
+    private volatile String pendingSharePayloadJson;
+    private volatile String pendingShareId;
+    private final Map<String, File> sharedTempFiles = new ConcurrentHashMap<>();
+    private final Map<String, String> sharedTempMimeTypes = new ConcurrentHashMap<>();
+    private final Map<String, List<String>> sharedFileIdsByShareId = new ConcurrentHashMap<>();
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
         registerForActivityResult(
@@ -88,6 +113,7 @@ public class MainActivity extends BridgeActivity {
         configureWebViewForRealtimeMessaging();
         requestNotificationPermissionIfNeeded();
         handleNotificationIntent(getIntent(), false);
+        handleShareIntent(getIntent(), false);
     }
 
     @Override
@@ -95,6 +121,7 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleNotificationIntent(intent, true);
+        handleShareIntent(intent, true);
     }
 
     @Override
@@ -585,6 +612,397 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void cleanupStaleSharedCacheFiles(File sharedDir) {
+        if (sharedDir == null || !sharedDir.exists()) {
+            return;
+        }
+        long cutoff = System.currentTimeMillis() - (12L * 3600L * 1000L);
+        File[] files = sharedDir.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File file : files) {
+            if (file != null && file.isFile() && file.lastModified() < cutoff) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private Uri getSingleSharedStreamUri(Intent intent) {
+        if (intent == null) {
+            return null;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+        }
+        return intent.getParcelableExtra(Intent.EXTRA_STREAM);
+    }
+
+    @SuppressWarnings("deprecation")
+    private ArrayList<Uri> getMultipleSharedStreamUris(Intent intent) {
+        if (intent == null) {
+            return null;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
+        }
+        return intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+    }
+
+    private String sanitizeSharedFileName(String rawName, String mimeType) {
+        String candidate = rawName != null ? rawName.trim() : "";
+        int slashIdx = Math.max(candidate.lastIndexOf('/'), candidate.lastIndexOf('\\'));
+        if (slashIdx >= 0 && slashIdx + 1 < candidate.length()) {
+            candidate = candidate.substring(slashIdx + 1);
+        }
+        candidate = candidate.replaceAll("[^a-zA-Z0-9._-]", "_").replaceAll("\\.\\.+", ".");
+        while (candidate.startsWith(".")) {
+            candidate = candidate.substring(1);
+        }
+        String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType);
+        if (candidate.isEmpty()) {
+            String safeExt = (ext != null && !ext.isEmpty()) ? ext : "bin";
+            return "shared_" + System.currentTimeMillis() + "." + safeExt;
+        }
+        if (!candidate.contains(".") && ext != null && !ext.isEmpty()) {
+            candidate = candidate + "." + ext;
+        }
+        return candidate.length() > 100 ? candidate.substring(candidate.length() - 100) : candidate;
+    }
+
+    private JSONObject copySharedUriToCache(Uri uri, File sharedDir, String shareId, List<String> createdFileIds) {
+        if (uri == null) {
+            return null;
+        }
+        ContentResolver resolver = getContentResolver();
+        String detectedName = null;
+        long reportedSize = -1L;
+
+        try (Cursor cursor = resolver.query(
+            uri,
+            new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE },
+            null,
+            null,
+            null
+        )) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameCol = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (nameCol >= 0 && !cursor.isNull(nameCol)) {
+                    detectedName = cursor.getString(nameCol);
+                }
+                int sizeCol = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (sizeCol >= 0 && !cursor.isNull(sizeCol)) {
+                    reportedSize = cursor.getLong(sizeCol);
+                }
+            }
+        } catch (Exception ignored) {
+            // Gunakan fallback segmen URI.
+        }
+
+        if (detectedName == null || detectedName.trim().isEmpty()) {
+            detectedName = uri.getLastPathSegment();
+        }
+
+        String rawMime = resolver.getType(uri);
+        String mimeType = (rawMime != null && !rawMime.trim().isEmpty())
+            ? rawMime.trim().toLowerCase()
+            : "application/octet-stream";
+        if ("image/jpg".equals(mimeType) || "image/pjpeg".equals(mimeType)) {
+            mimeType = "image/jpeg";
+        }
+        if ("application/octet-stream".equals(mimeType) && detectedName != null) {
+            int dotIdx = detectedName.lastIndexOf('.');
+            if (dotIdx >= 0 && dotIdx + 1 < detectedName.length()) {
+                String extLower = detectedName.substring(dotIdx + 1).toLowerCase();
+                String guessed = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extLower);
+                if (guessed != null && !guessed.isEmpty()) {
+                    mimeType = guessed.toLowerCase();
+                }
+            }
+        }
+
+        String safeName = sanitizeSharedFileName(detectedName, mimeType);
+        long maxBytes = mimeType.startsWith("image/") ? MAX_SHARED_IMAGE_BYTES : MAX_SHARED_FILE_BYTES;
+        String fileId = "shf_" + UUID.randomUUID().toString().replace("-", "");
+
+        try {
+            if (reportedSize > maxBytes) {
+                JSONObject oversized = new JSONObject();
+                oversized.put("id", fileId);
+                oversized.put("fileName", safeName);
+                oversized.put("mimeType", mimeType);
+                oversized.put("sizeBytes", reportedSize);
+                oversized.put("tooLarge", true);
+                return oversized;
+            }
+
+            if (!sharedDir.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                sharedDir.mkdirs();
+            }
+
+            File outFile = new File(sharedDir, fileId + "_" + safeName);
+            long totalRead = 0L;
+            boolean exceeded = false;
+
+            try (
+                InputStream in = resolver.openInputStream(uri);
+                FileOutputStream out = new FileOutputStream(outFile)
+            ) {
+                if (in == null) {
+                    return null;
+                }
+                byte[] buffer = new byte[16 * 1024];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    totalRead += read;
+                    if (totalRead > maxBytes) {
+                        exceeded = true;
+                        break;
+                    }
+                    out.write(buffer, 0, read);
+                }
+                out.flush();
+            }
+
+            if (exceeded || totalRead <= 0L) {
+                //noinspection ResultOfMethodCallIgnored
+                outFile.delete();
+                if (exceeded) {
+                    JSONObject oversized = new JSONObject();
+                    oversized.put("id", fileId);
+                    oversized.put("fileName", safeName);
+                    oversized.put("mimeType", mimeType);
+                    oversized.put("sizeBytes", totalRead);
+                    oversized.put("tooLarge", true);
+                    return oversized;
+                }
+                return null;
+            }
+
+            sharedTempFiles.put(fileId, outFile);
+            sharedTempMimeTypes.put(fileId, mimeType);
+            createdFileIds.add(fileId);
+
+            JSONObject entry = new JSONObject();
+            entry.put("id", fileId);
+            entry.put("fileName", safeName);
+            entry.put("mimeType", mimeType);
+            entry.put("sizeBytes", totalRead);
+            entry.put("cachePath", outFile.getAbsolutePath());
+            entry.put("tooLarge", false);
+            return entry;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void dispatchSharePayloadToWebView(String payloadJson) {
+        if (payloadJson == null || payloadJson.isEmpty()) {
+            return;
+        }
+        if (getBridge() == null || getBridge().getWebView() == null) {
+            return;
+        }
+        WebView webView = getBridge().getWebView();
+        String quoted = JSONObject.quote(payloadJson);
+        String script =
+            "(function(){try{" +
+            "var p=JSON.parse(" + quoted + ");" +
+            "window.__pendingSharePayload=p;" +
+            "window.__getPendingShare=function(){return window.__pendingSharePayload||null;};" +
+            "window.dispatchEvent(new CustomEvent('smessaging:share-received',{detail:p}));" +
+            "}catch(e){}})();";
+        runOnUiThread(() -> webView.evaluateJavascript(script, null));
+    }
+
+    private void handleShareIntent(Intent intent, boolean dispatchImmediately) {
+        if (intent == null) {
+            return;
+        }
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            return;
+        }
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            return;
+        }
+
+        try {
+            String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            CharSequence extraTextCs = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            String sharedText = extraTextCs != null ? extraTextCs.toString().trim() : "";
+
+            Set<Uri> uris = new LinkedHashSet<>();
+            if (Intent.ACTION_SEND.equals(action)) {
+                Uri single = getSingleSharedStreamUri(intent);
+                if (single != null) {
+                    uris.add(single);
+                }
+            } else {
+                ArrayList<Uri> multi = getMultipleSharedStreamUris(intent);
+                if (multi != null) {
+                    for (Uri u : multi) {
+                        if (u != null) {
+                            uris.add(u);
+                        }
+                    }
+                }
+            }
+
+            ClipData clipData = intent.getClipData();
+            if (clipData != null) {
+                for (int i = 0; i < clipData.getItemCount(); i++) {
+                    ClipData.Item item = clipData.getItemAt(i);
+                    if (item == null) continue;
+                    if (item.getUri() != null) {
+                        uris.add(item.getUri());
+                    } else if (sharedText.isEmpty() && item.getText() != null) {
+                        sharedText = item.getText().toString().trim();
+                    }
+                }
+            }
+
+            File sharedDir = new File(getCacheDir(), "shared_incoming");
+            cleanupStaleSharedCacheFiles(sharedDir);
+
+            String shareId = "share_" + UUID.randomUUID().toString().replace("-", "");
+            List<String> createdFileIds = new ArrayList<>();
+            JSONArray filesArray = new JSONArray();
+            int count = 0;
+            for (Uri uri : uris) {
+                if (count >= MAX_SHARED_ITEMS) {
+                    break;
+                }
+                JSONObject fileMeta = copySharedUriToCache(uri, sharedDir, shareId, createdFileIds);
+                if (fileMeta != null) {
+                    filesArray.put(fileMeta);
+                    count++;
+                }
+            }
+
+            String safeSubject = subject != null ? subject.trim() : "";
+            if (sharedText.isEmpty() && safeSubject.isEmpty() && filesArray.length() == 0) {
+                return;
+            }
+
+            if (!createdFileIds.isEmpty()) {
+                sharedFileIdsByShareId.put(shareId, createdFileIds);
+            }
+
+            JSONObject payload = new JSONObject();
+            payload.put("id", shareId);
+            payload.put(
+                "action",
+                Intent.ACTION_SEND_MULTIPLE.equals(action) ? "send_multiple" : "send"
+            );
+            payload.put("subject", safeSubject);
+            payload.put("text", sharedText);
+            payload.put("receivedAt", System.currentTimeMillis());
+            payload.put("files", filesArray);
+
+            String json = payload.toString();
+            pendingShareId = shareId;
+            pendingSharePayloadJson = json;
+
+            // Kosongkan action setelah diproses agar tidak terpicu ulang saat recreate.
+            intent.setAction(null);
+
+            if (dispatchImmediately) {
+                dispatchSharePayloadToWebView(json);
+            }
+        } catch (Exception ignored) {
+            // Abaikan error share intent yang rusak agar aplikasi tetap terbuka normal.
+        }
+    }
+
+    private void clearPendingShareInternal(String shareId) {
+        String currentId = pendingShareId;
+        String key = (shareId != null && !shareId.trim().isEmpty()) ? shareId.trim() : currentId;
+        if (shareId == null || shareId.trim().isEmpty() || shareId.equals(currentId)) {
+            pendingSharePayloadJson = null;
+            pendingShareId = null;
+        }
+        if (key != null) {
+            List<String> ids = sharedFileIdsByShareId.remove(key);
+            if (ids != null) {
+                for (String fid : ids) {
+                    File f = sharedTempFiles.remove(fid);
+                    sharedTempMimeTypes.remove(fid);
+                    if (f != null && f.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        f.delete();
+                    }
+                }
+            }
+        }
+    }
+
+    private String readSharedFileChunkInternal(String fileId, int offset, int length) {
+        if (fileId == null || fileId.trim().isEmpty()) {
+            return "";
+        }
+        File file = sharedTempFiles.get(fileId.trim());
+        if (file == null || !file.exists() || !file.isFile()) {
+            return "";
+        }
+        int safeOffset = Math.max(0, offset);
+        int safeLen = Math.max(1, Math.min(length, MAX_CHUNK_BYTES));
+        long fileLen = file.length();
+        if (safeOffset >= fileLen) {
+            return "";
+        }
+        int toRead = (int) Math.min(safeLen, fileLen - safeOffset);
+        byte[] buffer = new byte[toRead];
+        try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+            raf.seek(safeOffset);
+            int total = 0;
+            while (total < toRead) {
+                int r = raf.read(buffer, total, toRead - total);
+                if (r <= 0) break;
+                total += r;
+            }
+            if (total <= 0) {
+                return "";
+            }
+            return Base64.encodeToString(buffer, 0, total, Base64.NO_WRAP);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private String readSharedFileDataUrlInternal(String fileId) {
+        if (fileId == null || fileId.trim().isEmpty()) {
+            return "";
+        }
+        File file = sharedTempFiles.get(fileId.trim());
+        if (file == null || !file.exists() || !file.isFile()) {
+            return "";
+        }
+        if (file.length() <= 0L || file.length() > MAX_DIRECT_DATA_URL_BYTES) {
+            return "";
+        }
+        String mime = sharedTempMimeTypes.get(fileId.trim());
+        if (mime == null || mime.isEmpty()) {
+            mime = "application/octet-stream";
+        }
+        try (
+            FileInputStream fis = new FileInputStream(file);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream((int) file.length())
+        ) {
+            byte[] buf = new byte[16 * 1024];
+            int r;
+            while ((r = fis.read(buf)) != -1) {
+                baos.write(buf, 0, r);
+            }
+            return "data:" + mime + ";base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     private void setKeepAliveServiceEnabled(boolean enabled) {
         Intent serviceIntent = new Intent(this, SKKeepAliveService.class);
         try {
@@ -1058,6 +1476,27 @@ public class MainActivity extends BridgeActivity {
             String payload = pendingNotificationActionJson;
             pendingNotificationActionJson = null;
             return payload != null ? payload : "";
+        }
+
+        @JavascriptInterface
+        public String getPendingShareJson() {
+            String payload = pendingSharePayloadJson;
+            return payload != null ? payload : "";
+        }
+
+        @JavascriptInterface
+        public void clearPendingShare(String shareId) {
+            clearPendingShareInternal(shareId);
+        }
+
+        @JavascriptInterface
+        public String readSharedFileChunk(String fileId, int offset, int length) {
+            return readSharedFileChunkInternal(fileId, offset, length);
+        }
+
+        @JavascriptInterface
+        public String readSharedFileDataUrl(String fileId) {
+            return readSharedFileDataUrlInternal(fileId);
         }
     }
 }

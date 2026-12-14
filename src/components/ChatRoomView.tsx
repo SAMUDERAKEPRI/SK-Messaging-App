@@ -33,7 +33,11 @@ import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
 import { ChatMediaViewer } from './ChatMediaViewer';
 import { MessageBubble } from './MessageBubble';
-import { MessageComposer, type ComposerPrefillDraft } from './MessageComposer';
+import {
+  MessageComposer,
+  type ComposerLinkPreviewOptions,
+  type ComposerPrefillDraft,
+} from './MessageComposer';
 import { ShareMessageModal, type ForwardTarget } from './ShareMessageModal';
 
 interface ChatRoomViewProps {
@@ -62,7 +66,8 @@ interface ChatRoomViewProps {
     text: string,
     replyToId?: string,
     attachment?: MessageAttachment,
-    pendingFile?: File
+    pendingFile?: File,
+    linkPreviewOptions?: ComposerLinkPreviewOptions
   ) => void;
   onRetryMessage?: (message: ChatMessage) => void;
   onForwardMessage?: (
@@ -688,8 +693,15 @@ export function ChatRoomView({
         onPrefillDraftApplied={onPrefillDraftApplied}
         onCancelReply={() => setReplyTo(null)}
         onTypingChange={(isTyping) => onTypingChange?.(thread.id, isTyping)}
-        onSend={(text, attachment, pendingFile) => {
-          onSendMessage(thread.id, text, replyTo?.id, attachment, pendingFile);
+        onSend={(text, attachment, pendingFile, linkPreviewOptions) => {
+          onSendMessage(
+            thread.id,
+            text,
+            replyTo?.id,
+            attachment,
+            pendingFile,
+            linkPreviewOptions
+          );
           setReplyTo(null);
         }}
       />
