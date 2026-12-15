@@ -1,6 +1,7 @@
 interface BrandMarkProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
+  alt?: string;
 }
 
 const MARK_SIZES: Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string> = {
@@ -14,14 +15,22 @@ const MARK_SIZES: Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string> = {
 /**
  * Ikon maskot resmi SMessaging (berkas aset resmi di public/icon-192.png).
  */
-export function BrandMark({ size = 'md', className = '' }: BrandMarkProps) {
+export function BrandMark({ size = 'md', className = '', alt = '' }: BrandMarkProps) {
   return (
     <span
       className={`${MARK_SIZES[size]} inline-flex shrink-0 items-center justify-center overflow-hidden bg-[#F4FAFF] shadow-xs ring-1 ring-sky-200/70 ${className}`}
     >
       <img
         src="/icon-192.png"
-        alt="SMessaging"
+        alt={alt}
+        loading="eager"
+        decoding="async"
+        onError={(e) => {
+          const img = e.currentTarget;
+          if (img.dataset.fallbackApplied === '1') return;
+          img.dataset.fallbackApplied = '1';
+          img.src = '/icon-512.png';
+        }}
         className="h-full w-full scale-[1.46] object-cover"
       />
     </span>

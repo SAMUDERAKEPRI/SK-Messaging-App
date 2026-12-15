@@ -263,6 +263,26 @@ export function subscribeActiveStatuses(
   );
 }
 
+export async function fetchActiveFirestoreStatusById(
+  statusId: string,
+  currentUid: string
+): Promise<UserStatusItem | null> {
+  if (!isFirebaseConfigured || !currentUid || !statusId.trim()) {
+    return null;
+  }
+  const { db } = requireFirebaseServices();
+  const safeId = sanitizeFirestoreDocId(statusId);
+  try {
+    const snap = await getDoc(doc(db, 'statuses', safeId));
+    if (!snap.exists()) return null;
+    const item = mapStatusDoc(snap.id, snap.data(), currentUid);
+    if (item.expiresAt <= Date.now()) return null;
+    return item;
+  } catch {
+    return null;
+  }
+}
+
 export async function publishFirestoreStatus(
   item: UserStatusItem
 ): Promise<{ synced: boolean; reason?: 'offline' | 'media_too_large' | 'error' }> {

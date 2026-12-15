@@ -1183,6 +1183,12 @@ public class MainActivity extends BridgeActivity {
         }
 
         try {
+            audioManager.setMicrophoneMute(false);
+        } catch (Exception ignored) {
+            // Abaikan pembatasan mute mikrofon pada perangkat tertentu.
+        }
+
+        try {
             // Pastikan volume panggilan suara tidak terjebak di level 0 saat panggilan dimulai.
             int currentVoiceVolume = audioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
             if (currentVoiceVolume == 0) {
@@ -1246,6 +1252,7 @@ public class MainActivity extends BridgeActivity {
                 audioManager.setSpeakerphoneOn(false);
             }
             audioManager.setMode(AudioManager.MODE_NORMAL);
+            audioManager.setMicrophoneMute(false);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activeAudioFocusRequest != null) {
                 audioManager.abandonAudioFocusRequest(activeAudioFocusRequest);

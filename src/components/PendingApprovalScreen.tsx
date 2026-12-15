@@ -29,7 +29,7 @@ interface PendingApprovalScreenProps {
 }
 
 /**
- * Layar verifikasi email, pelengkapan nomor WhatsApp/HP internasional, serta layar tunggu persetujuan Admin
+ * Layar verifikasi email, pelengkapan nomor telepon internasional, serta layar tunggu persetujuan Admin
  * untuk akun baru berstatus pending/suspended atau saat mode pemeliharaan aktif.
  * Akun aktif lama (status === 'active') tidak pernah diarahkan ke layar ini.
  */

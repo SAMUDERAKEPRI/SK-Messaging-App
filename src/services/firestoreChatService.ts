@@ -33,6 +33,8 @@ import type {
   MessageLinkPreview,
   MessageReactions,
   MessageStatus,
+  MessageStatusReply,
+  StatusMediaType,
   UserProfile,
 } from '../types/messaging';
 import {
@@ -334,6 +336,42 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
     }
   }
 
+  let statusReply: MessageStatusReply | undefined;
+  const rawStatusReply = data.statusReply;
+  if (
+    rawStatusReply &&
+    typeof rawStatusReply === 'object' &&
+    typeof rawStatusReply.statusId === 'string' &&
+    rawStatusReply.statusId.trim() &&
+    typeof rawStatusReply.authorName === 'string' &&
+    rawStatusReply.authorName.trim()
+  ) {
+    const stRaw = rawStatusReply.statusType;
+    const statusType: StatusMediaType =
+      stRaw === 'image' || stRaw === 'video' ? stRaw : 'text';
+    const rawMediaUrl =
+      typeof rawStatusReply.mediaUrl === 'string'
+        ? rawStatusReply.mediaUrl.trim()
+        : '';
+    const isSafeReplyMedia =
+      rawMediaUrl.length >= 8 &&
+      rawMediaUrl.length <= 300000 &&
+      (/^https?:\/\//i.test(rawMediaUrl) || /^data:image\//i.test(rawMediaUrl));
+
+    statusReply = {
+      statusId: rawStatusReply.statusId.trim().slice(0, 128),
+      statusType,
+      authorName: rawStatusReply.authorName.trim().slice(0, 80),
+      ...(typeof rawStatusReply.text === 'string' && rawStatusReply.text.trim()
+        ? { text: rawStatusReply.text.trim().slice(0, 300) }
+        : {}),
+      ...(isSafeReplyMedia ? { mediaUrl: rawMediaUrl } : {}),
+      ...(typeof rawStatusReply.bgColor === 'string' && rawStatusReply.bgColor.trim()
+        ? { bgColor: rawStatusReply.bgColor.trim().slice(0, 64) }
+        : {}),
+    };
+  }
+
   return {
     id,
     clientTempId:
@@ -345,8 +383,10 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
     timestamp: toMillis(data.createdAt),
     status,
     replyToId: typeof data.replyToId === 'string' && data.replyToId ? data.replyToId : undefined,
+    ...(statusReply ? { statusReply } : {}),
     attachment,
     ...(linkPreview ? { linkPreview } : {}),
+    ...(data.isSystem === true ? { isSystem: true } : {}),
     reactions,
   };
 }
@@ -810,6 +850,26 @@ export async function sendFirestoreMessage(params: {
     };
   }
 
+  if (message.statusReply && message.statusReply.statusId && message.statusReply.authorName) {
+    const sr = message.statusReply;
+    const rawMediaUrl = typeof sr.mediaUrl === 'string' ? sr.mediaUrl.trim() : '';
+    const isSafeSrMedia =
+      rawMediaUrl.length >= 8 &&
+      rawMediaUrl.length <= 300000 &&
+      (/^https?:\/\//i.test(rawMediaUrl) || /^data:image\//i.test(rawMediaUrl));
+
+    payload.statusReply = {
+      statusId: sr.statusId.trim().slice(0, 128),
+      statusType: sr.statusType,
+      authorName: sr.authorName.trim().slice(0, 80) || 'SMessaging',
+      ...(sr.text && sr.text.trim() ? { text: sr.text.trim().slice(0, 300) } : {}),
+      ...(isSafeSrMedia ? { mediaUrl: rawMediaUrl } : {}),
+      ...(sr.bgColor && sr.bgColor.trim()
+        ? { bgColor: sr.bgColor.trim().slice(0, 64) }
+        : {}),
+    };
+  }
+
   try {
     const docRef = await addDoc(collection(db, 'chats', chatId, 'messages'), payload);
     const preview = message.attachment
@@ -820,7 +880,11 @@ export async function sendFirestoreMessage(params: {
         : message.text.trim()
           ? `Foto · ${message.text.trim()}`
           : 'Foto'
-      : message.text.trim() || 'Pesan';
+      : message.statusReply
+        ? message.text.trim()
+          ? `Status · ${message.text.trim()}`
+          : 'Status'
+        : message.text.trim() || 'Pesan';
 
     await updateDoc(doc(db, 'chats', chatId), {
       lastMessageText: preview.slice(0, 300),
@@ -1051,6 +1115,7 @@ export async function createGroupFirestoreThread(
       senderName: currentProfile.displayName.slice(0, 80),
       participantIds,
       text: `Grup "${title}" dibuat dengan ${participantIds.length} anggota.`,
+      isSystem: true,
       status: 'sent',
       createdAt: serverTimestamp(),
     });
@@ -1096,6 +1161,7 @@ export async function ensureStarterFirestoreThread(
       senderName: currentProfile.displayName.slice(0, 80),
       participantIds: [currentProfile.id],
       text: 'Selamat datang di SMessaging — Global Connection! Ruang ini terhubung langsung untuk komunikasi tim Anda.',
+      isSystem: true,
       status: 'sent',
       createdAt: serverTimestamp(),
     });

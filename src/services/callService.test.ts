@@ -4,6 +4,7 @@ import {
   getIceServers,
   mapMediaPermissionError,
   resolveIceServers,
+  tuneCallSdp,
   WebRTCCallSession,
 } from './callService';
 import { getCallNotificationId, getMessageNotificationId } from './notificationService';
@@ -421,5 +422,52 @@ test('WebRTCCallSession.switchCamera mempertahankan kamera aktif jika perangkat 
       value: originalNavigator,
     });
   }
+});
+
+test('tuneCallSdp mengaktifkan Opus FEC tanpa membatasi bitrate audio dan hanya membatasi video saat dataSaverMode aktif', () => {
+  const sampleSdp = [
+    'v=0',
+    'o=- 123 2 IN IP4 127.0.0.1',
+    's=-',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 111 0',
+    'c=IN IP4 0.0.0.0',
+    'a=rtpmap:111 opus/48000/2',
+    'a=fmtp:111 minptime=10',
+    'm=video 9 UDP/TLS/RTP/SAVPF 96',
+    'c=IN IP4 0.0.0.0',
+    'a=rtpmap:96 VP8/90000',
+  ].join('\r\n');
+
+  const normalVideoSdp = tuneCallSdp(sampleSdp, {
+    dataSaverMode: false,
+    isVideoCall: true,
+  });
+  assert.match(normalVideoSdp, /a=fmtp:111 minptime=10;useinbandfec=1;usedtx=0/);
+  assert.equal(normalVideoSdp.includes('b=AS:'), false);
+
+  const dataSaverVideoSdp = tuneCallSdp(sampleSdp, {
+    dataSaverMode: true,
+    isVideoCall: true,
+  });
+  const [audioSection, videoSection] = dataSaverVideoSdp.split('m=video ');
+  assert.equal(audioSection.includes('b=AS:'), false);
+  assert.match(audioSection, /useinbandfec=1/);
+  assert.match(videoSection, /c=IN IP4 0\.0\.0\.0\r\nb=AS:350/);
+});
+
+test('WebRTCCallSession.setPeerOnline beralih antara phase calling dan ringing secara real-time sebelum tersambung', () => {
+  const phases: string[] = [];
+  const session = new WebRTCCallSession({
+    callId: 'call_presence_test',
+    callType: 'audio',
+    currentUid: 'caller_1',
+    onSnapshotChange: (snap) => {
+      phases.push(snap.phase);
+    },
+  });
+
+  session.setPeerOnline(false);
+  session.setPeerOnline(true);
+  assert.deepEqual(phases, ['calling', 'ringing']);
 });
 

@@ -25,6 +25,7 @@ import {
   resetCallAudioRouting,
   setCallSpeakerEnabled,
 } from './androidAudioBridge';
+import { suspendSynthesizedCallAudio } from './notificationSound';
 import type {
   CallIceCandidate,
   CallRecord,
@@ -38,6 +39,7 @@ export const INCOMING_CALLS_QUERY_LIMIT = 20;
 export const CALL_HISTORY_QUERY_LIMIT = 40;
 
 export type CallSessionPhase =
+  | 'calling'
   | 'ringing'
   | 'connecting'
   | 'connected'
@@ -311,6 +313,127 @@ export async function requestLocalMedia(
     }
     throw new Error(mapMediaPermissionError(err, callType));
   }
+}
+
+function upsertFmtpParam(paramString: string, key: string, value: string): string {
+  const parts = paramString
+    .split(';')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  let replaced = false;
+  const next = parts.map((part) => {
+    const [k] = part.split('=');
+    if (k && k.trim().toLowerCase() === key.toLowerCase()) {
+      replaced = true;
+      return `${key}=${value}`;
+    }
+    return part;
+  });
+  if (!replaced) {
+    next.push(`${key}=${value}`);
+  }
+  return next.join(';');
+}
+
+export function tuneCallSdp(
+  sdp: string,
+  options?: { dataSaverMode?: boolean; isVideoCall?: boolean }
+): string {
+  if (!sdp || typeof sdp !== 'string') return sdp;
+  const lineSep = sdp.includes('\r\n') ? '\r\n' : '\n';
+  const lines = sdp.split(/\r?\n/);
+
+  const opusPayloadTypes = new Set<string>();
+  let currentSection: '' | 'audio' | 'video' | 'other' = '';
+  for (const line of lines) {
+    if (line.startsWith('m=')) {
+      if (line.startsWith('m=audio ')) currentSection = 'audio';
+      else if (line.startsWith('m=video ')) currentSection = 'video';
+      else currentSection = 'other';
+      continue;
+    }
+    if (currentSection === 'audio') {
+      const match = /^a=rtpmap:(\d+)\s+opus\/48000/i.exec(line);
+      if (match?.[1]) {
+        opusPayloadTypes.add(match[1]);
+      }
+    }
+  }
+
+  const out: string[] = [];
+  const capVideoBitrate = Boolean(options?.dataSaverMode && options?.isVideoCall);
+  currentSection = '';
+  let insertedVideoCap = false;
+  const updatedOpusFmtp = new Set<string>();
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+
+    if (line.startsWith('m=')) {
+      if (line.startsWith('m=audio ')) currentSection = 'audio';
+      else if (line.startsWith('m=video ')) currentSection = 'video';
+      else currentSection = 'other';
+      insertedVideoCap = false;
+      out.push(line);
+
+      if (capVideoBitrate && currentSection === 'video') {
+        const nextLine = lines[i + 1];
+        if (!nextLine || !nextLine.startsWith('c=')) {
+          out.push('b=AS:350');
+          insertedVideoCap = true;
+        }
+      }
+      continue;
+    }
+
+    if (currentSection === 'audio') {
+      const fmtpMatch = /^a=fmtp:(\d+)\s+(.*)$/i.exec(line);
+      if (fmtpMatch && opusPayloadTypes.has(fmtpMatch[1])) {
+        updatedOpusFmtp.add(fmtpMatch[1]);
+        let tunedParams = upsertFmtpParam(fmtpMatch[2], 'minptime', '10');
+        tunedParams = upsertFmtpParam(tunedParams, 'useinbandfec', '1');
+        tunedParams = upsertFmtpParam(tunedParams, 'usedtx', '0');
+        out.push(`a=fmtp:${fmtpMatch[1]} ${tunedParams}`);
+        continue;
+      }
+      out.push(line);
+      const rtpmapMatch = /^a=rtpmap:(\d+)\s+opus\/48000/i.exec(line);
+      if (rtpmapMatch?.[1]) {
+        const pt = rtpmapMatch[1];
+        const hasFmtpAhead = lines
+          .slice(i + 1)
+          .some((l) => !l.startsWith('m=') && new RegExp(`^a=fmtp:${pt}\\s+`, 'i').test(l));
+        if (!hasFmtpAhead && !updatedOpusFmtp.has(pt)) {
+          updatedOpusFmtp.add(pt);
+          out.push(`a=fmtp:${pt} minptime=10;useinbandfec=1;usedtx=0`);
+        }
+      }
+      continue;
+    }
+
+    if (currentSection === 'video' && capVideoBitrate) {
+      if (line.startsWith('b=AS:')) {
+        if (!insertedVideoCap) {
+          out.push('b=AS:350');
+          insertedVideoCap = true;
+        }
+        continue;
+      }
+      out.push(line);
+      if (line.startsWith('c=') && !insertedVideoCap) {
+        const nextLine = lines[i + 1];
+        if (!nextLine || !nextLine.startsWith('b=AS:')) {
+          out.push('b=AS:350');
+          insertedVideoCap = true;
+        }
+      }
+      continue;
+    }
+
+    out.push(line);
+  }
+
+  return out.join(lineSep);
 }
 
 function toMillis(value: unknown): number | undefined {
@@ -600,6 +723,7 @@ export class WebRTCCallSession {
   private isSwitchingCamera = false;
   private currentVideoDeviceId: string | undefined;
   private phase: CallSessionPhase = 'ringing';
+  private isPeerOnline = true;
   private errorMessage: string | undefined;
   private callDocCreated = false;
   private disposed = false;
@@ -626,6 +750,18 @@ export class WebRTCCallSession {
     this.dataSaverMode = Boolean(params.dataSaverMode);
     this.isSpeakerOn = params.callType === 'video';
     this.onSnapshotChange = params.onSnapshotChange;
+  }
+
+  setPeerOnline(online: boolean): void {
+    if (this.disposed) return;
+    this.isPeerOnline = online;
+    if (this.phase === 'calling' || this.phase === 'ringing') {
+      const nextPhase: CallSessionPhase = online ? 'ringing' : 'calling';
+      if (this.phase !== nextPhase) {
+        this.phase = nextPhase;
+        this.emit();
+      }
+    }
   }
 
   private emit() {
@@ -782,6 +918,7 @@ export class WebRTCCallSession {
         pc.addTrack(track, this.localStream);
       }
     }
+    this.applyVideoDataSaverParameters(pc);
 
     pc.ontrack = (event) => {
       this.handleIncomingTrack(event);
@@ -811,6 +948,7 @@ export class WebRTCCallSession {
         this.clearDisconnectRestartTimer();
         this.iceRestartAttempted = false;
         this.clearRingTimeout();
+        suspendSynthesizedCallAudio();
         if (this.phase !== 'connected') {
           this.phase = 'connected';
           this.emit();
@@ -835,6 +973,8 @@ export class WebRTCCallSession {
         this.clearDisconnectRestartTimer();
         this.iceRestartAttempted = false;
         this.clearRingTimeout();
+        suspendSynthesizedCallAudio();
+        this.applyVideoDataSaverParameters(pc);
         this.phase = 'connected';
         this.emit();
       } else if (pc.connectionState === 'failed') {
@@ -844,6 +984,7 @@ export class WebRTCCallSession {
           void this.triggerIceRestart();
           return;
         }
+        suspendSynthesizedCallAudio();
         this.phase = 'error';
         this.errorMessage =
           'Koneksi panggilan gagal tersambung lintas jaringan. Periksa koneksi internet atau konfigurasi TURN server.';
@@ -856,6 +997,30 @@ export class WebRTCCallSession {
 
     this.pc = pc;
     return pc;
+  }
+
+  private applyVideoDataSaverParameters(pc: RTCPeerConnection): void {
+    if (!this.dataSaverMode || this.callType !== 'video') return;
+    if (typeof pc.getSenders !== 'function') return;
+    for (const sender of pc.getSenders()) {
+      // Hanya batasi bitrate track video — JANGAN batasi track audio agar suara tetap jernih.
+      if (sender.track?.kind !== 'video') continue;
+      if (typeof sender.getParameters !== 'function' || typeof sender.setParameters !== 'function') {
+        continue;
+      }
+      try {
+        const params = sender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) {
+          params.encodings = [{}];
+        }
+        for (const encoding of params.encodings) {
+          encoding.maxBitrate = 350_000;
+        }
+        void sender.setParameters(params).catch(() => {});
+      } catch {
+        // Abaikan jika browser membatasi setParameters pada fase negosiasi awal.
+      }
+    }
   }
 
   private async writeIceCandidate(
@@ -952,9 +1117,11 @@ export class WebRTCCallSession {
     caller: UserProfile;
     calleeId: string;
     calleeName: string;
+    isPeerOnline?: boolean;
   }): Promise<void> {
     const { db } = requireFirebaseServices();
-    this.phase = 'ringing';
+    this.isPeerOnline = params.isPeerOnline ?? true;
+    this.phase = this.isPeerOnline ? 'ringing' : 'calling';
     configureCallAudioRouting(this.callType === 'video', this.isSpeakerOn);
     this.emit();
 
@@ -973,9 +1140,22 @@ export class WebRTCCallSession {
       offerToReceiveAudio: true,
       offerToReceiveVideo: this.callType === 'video',
     });
-    await pc.setLocalDescription(offer);
+    const tunedOfferSdp = offer.sdp
+      ? tuneCallSdp(offer.sdp, {
+          dataSaverMode: this.dataSaverMode,
+          isVideoCall: this.callType === 'video',
+        })
+      : '';
+    try {
+      await pc.setLocalDescription(
+        tunedOfferSdp ? { type: 'offer', sdp: tunedOfferSdp } : offer
+      );
+    } catch {
+      await pc.setLocalDescription(offer);
+    }
 
-    if (!offer.sdp) {
+    const finalOfferSdp = pc.localDescription?.sdp || tunedOfferSdp || offer.sdp;
+    if (!finalOfferSdp) {
       throw new Error(
         getStoredUiLanguage() === 'en'
           ? 'Failed to create call SDP offer signal.'
@@ -997,7 +1177,7 @@ export class WebRTCCallSession {
         status: 'ringing',
         offer: {
           type: 'offer',
-          sdp: offer.sdp.slice(0, 32000),
+          sdp: finalOfferSdp.slice(0, 32000),
         },
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1026,6 +1206,7 @@ export class WebRTCCallSession {
 
         if (call.status === 'accepted' && call.answer && pc.signalingState !== 'closed') {
           this.clearRingTimeout();
+          suspendSynthesizedCallAudio();
           if (!pc.currentRemoteDescription) {
             this.phase = 'connecting';
             this.emit();
@@ -1042,14 +1223,17 @@ export class WebRTCCallSession {
               });
           }
         } else if (call.status === 'rejected') {
+          suspendSynthesizedCallAudio();
           this.phase = 'rejected';
           this.emit();
           this.cleanupMediaAndListeners();
         } else if (call.status === 'missed') {
+          suspendSynthesizedCallAudio();
           this.phase = 'missed';
           this.emit();
           this.cleanupMediaAndListeners();
         } else if (call.status === 'ended') {
+          suspendSynthesizedCallAudio();
           this.phase = 'ended';
           this.emit();
           this.cleanupMediaAndListeners();
@@ -1083,6 +1267,7 @@ export class WebRTCCallSession {
     const { db } = requireFirebaseServices();
     this.latestRemoteStatus = call.status;
     this.phase = 'connecting';
+    suspendSynthesizedCallAudio();
     configureCallAudioRouting(this.callType === 'video', this.isSpeakerOn);
     this.emit();
 
@@ -1101,8 +1286,21 @@ export class WebRTCCallSession {
     await this.flushRemoteCandidates();
 
     const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    if (!answer.sdp) {
+    const tunedAnswerSdp = answer.sdp
+      ? tuneCallSdp(answer.sdp, {
+          dataSaverMode: this.dataSaverMode,
+          isVideoCall: this.callType === 'video',
+        })
+      : '';
+    try {
+      await pc.setLocalDescription(
+        tunedAnswerSdp ? { type: 'answer', sdp: tunedAnswerSdp } : answer
+      );
+    } catch {
+      await pc.setLocalDescription(answer);
+    }
+    const finalAnswerSdp = pc.localDescription?.sdp || tunedAnswerSdp || answer.sdp;
+    if (!finalAnswerSdp) {
       throw new Error(
         getStoredUiLanguage() === 'en'
           ? 'Failed to create call SDP answer signal.'
@@ -1116,7 +1314,7 @@ export class WebRTCCallSession {
         status: 'accepted',
         answer: {
           type: 'answer',
-          sdp: answer.sdp.slice(0, 32000),
+          sdp: finalAnswerSdp.slice(0, 32000),
         },
         updatedAt: serverTimestamp(),
       });
@@ -1137,6 +1335,7 @@ export class WebRTCCallSession {
         const latest = mapCallDoc(snap.id, snap.data() as Record<string, unknown>);
         this.latestRemoteStatus = latest.status;
         if (latest.status === 'ended' || latest.status === 'missed') {
+          suspendSynthesizedCallAudio();
           this.phase = latest.status === 'missed' ? 'missed' : 'ended';
           this.emit();
           this.cleanupMediaAndListeners();

@@ -59,11 +59,11 @@ export function isValidNormalizedPhone(phone?: string | null): boolean {
   return /^\+\d{7,15}$/.test(phone.trim());
 }
 
-export function toWhatsAppWaMeUrl(phone?: string | null): string | null {
+export function toTelUri(phone?: string | null): string | null {
   if (!phone) return null;
-  const digits = phone.replace(/[^\d]/g, '');
-  if (digits.length < 7 || digits.length > 15) return null;
-  return `https://wa.me/${digits}`;
+  const normalized = normalizePhoneNumber(phone);
+  if (!isValidNormalizedPhone(normalized)) return null;
+  return `tel:${normalized}`;
 }
 
 export function isSamePhoneNumber(

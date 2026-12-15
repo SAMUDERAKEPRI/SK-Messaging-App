@@ -7,6 +7,7 @@ import {
   normalizePastedOrDraftText,
   parseMessageTokens,
   sanitizeOutgoingMessageText,
+  stripRedundantPreviewUrl,
 } from './messageText';
 
 test('normalizePastedOrDraftText dan sanitizeOutgoingMessageText merapikan CRLF, spasi tak terlihat, tanpa memotong teks', () => {
@@ -75,5 +76,42 @@ test('parseMessageTokens menjaga literal XSS script dan memblokir host privat pa
   assert.equal(
     extractPrimaryUrlFromText('cek http://127.0.0.1/admin lalu https://samuderakepri.co.id/berita'),
     'https://samuderakepri.co.id/berita'
+  );
+});
+
+test('stripRedundantPreviewUrl menghapus URL mentah dan judul duplikat saat Link Preview aktif namun menjaga komentar pengguna', () => {
+  const readyPreview = {
+    url: 'https://samuderakepri.co.id/berita/batam-update/',
+    status: 'ready' as const,
+    title: 'Kabar Batam Terkini',
+  };
+
+  assert.equal(
+    stripRedundantPreviewUrl('https://samuderakepri.co.id/berita/batam-update/', readyPreview),
+    ''
+  );
+
+  assert.equal(
+    stripRedundantPreviewUrl(
+      'Kabar Batam Terkini\nhttps://samuderakepri.co.id/berita/batam-update/',
+      readyPreview
+    ),
+    ''
+  );
+
+  assert.equal(
+    stripRedundantPreviewUrl(
+      'Baca berita penting ini:\nhttps://samuderakepri.co.id/berita/batam-update/',
+      readyPreview
+    ),
+    'Baca berita penting ini:'
+  );
+
+  assert.equal(
+    stripRedundantPreviewUrl('https://samuderakepri.co.id/berita/batam-update/', {
+      url: 'https://samuderakepri.co.id/berita/batam-update/',
+      status: 'failed',
+    }),
+    'https://samuderakepri.co.id/berita/batam-update/'
   );
 });

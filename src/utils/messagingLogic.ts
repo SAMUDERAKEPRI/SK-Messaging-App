@@ -9,6 +9,7 @@ import type {
   UserAccountStatus,
   UserRole,
 } from '../types/messaging';
+import { extractStatusReplyBodyText } from './statusReplyUtils';
 
 const STATUS_RANK: Record<MessageStatus, number> = {
   queued: 0,
@@ -53,7 +54,8 @@ export function getMessagePreviewSummary(
 ): string {
   const isEn = lang === 'en';
   const prefix = message.senderId === currentUserId ? (isEn ? 'You: ' : 'Anda: ') : '';
-  const trimmedText = message.text.trim();
+  const cleanedText = extractStatusReplyBodyText(message.text);
+  const trimmedText = cleanedText.trim();
   if (message.attachment?.kind === 'image') {
     const photoWord = isEn ? 'Photo' : 'Foto';
     return trimmedText ? `${prefix}${photoWord} · ${trimmedText}` : `${prefix}${photoWord}`;
@@ -64,6 +66,9 @@ export function getMessagePreviewSummary(
     return trimmedText
       ? `${prefix}${fileWord} (${fileLabel}) · ${trimmedText}`
       : `${prefix}${fileWord} · ${fileLabel}`;
+  }
+  if (message.statusReply || cleanedText !== message.text.trim()) {
+    return trimmedText ? `${prefix}Status · ${trimmedText}` : `${prefix}Status`;
   }
   return `${prefix}${trimmedText || (isEn ? 'Message' : 'Pesan')}`;
 }
@@ -339,4 +344,37 @@ export function canDeleteGroupThread(
 
   const creatorUid = thread.createdBy?.trim() || thread.ownerId?.trim();
   return Boolean(creatorUid && creatorUid === currentUser.uid);
+}
+
+/**
+ * Mengenali pesan sistem (pembuatan grup / pesan selamat datang) agar dirender
+ * sebagai badge tengah ringkas tanpa tombol reaksi atau gelembung pengirim.
+ */
+export function isSystemChatMessage(
+  message: Pick<
+    ChatMessage,
+    'clientTempId' | 'text' | 'isSystem' | 'attachment' | 'statusReply'
+  > & { id?: string }
+): boolean {
+  if (message.isSystem) return true;
+  const docId = message.id || '';
+  const tempId = message.clientTempId || '';
+  if (
+    docId.startsWith('grp_init_') ||
+    docId.startsWith('welcome_') ||
+    tempId.startsWith('grp_init_') ||
+    tempId.startsWith('welcome_')
+  ) {
+    return true;
+  }
+  if (!message.attachment && !message.statusReply) {
+    const trimmed = message.text.trim();
+    if (/^Grup\s+".+"\s+dibuat\s+dengan\s+\d+\s+anggota\.?$/i.test(trimmed)) {
+      return true;
+    }
+    if (/^Group\s+".+"\s+created\s+with\s+\d+\s+members?\.?$/i.test(trimmed)) {
+      return true;
+    }
+  }
+  return false;
 }

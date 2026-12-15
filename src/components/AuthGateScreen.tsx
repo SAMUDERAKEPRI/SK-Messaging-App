@@ -59,7 +59,7 @@ function GoogleGlyph() {
 /**
  * Layar masuk & pendaftaran anggota baru SMessaging — Global Connection:
  * - Tab "Masuk": Email & Kata Sandi + Google Sign-In
- * - Tab "Daftar Akun": Nama Lengkap, Email, Nomor Telepon / WhatsApp Global E.164, dan Kata Sandi
+ * - Tab "Daftar Akun": Nama Lengkap, Email, Nomor Telepon Internasional (E.164), dan Kata Sandi
  */
 export function AuthGateScreen({
   appConfig,

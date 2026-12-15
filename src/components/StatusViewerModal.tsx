@@ -18,12 +18,17 @@ import {
 } from '../services/firebaseSyncService';
 import type {
   ConnectionMode,
+  MessageStatusReply,
   StatusFontStyle,
   StatusViewerEntry,
   UserProfile,
   UserStatusItem,
 } from '../types/messaging';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
+import {
+  buildStructuredStatusReply,
+  rememberActiveStatusItem,
+} from '../utils/statusReplyUtils';
 import { formatThreadTimestamp } from '../utils/validation';
 import { Avatar } from './Avatar';
 
@@ -133,10 +138,7 @@ interface StatusViewerModalProps {
     authorAvatarColor: string;
     statusSummary: string;
     replyText: string;
-    statusId?: string;
-    statusType?: 'text' | 'image' | 'video';
-    mediaUrl?: string;
-    bgColor?: string;
+    statusReply: MessageStatusReply;
   }) => Promise<void> | void;
   onClose: () => void;
 }
@@ -232,9 +234,11 @@ export function StatusViewerModal({
     viewersSheetOpen ||
     inputFocused;
 
-  // Tandai dilihat (lokal & Firestore views) saat slide aktif
+  // Tandai dilihat (lokal & Firestore views) saat slide aktif & daftarkan ke cache viewer
   useEffect(() => {
-    if (!feed || !currentItem || isOwnFeed) return;
+    if (!currentItem) return;
+    rememberActiveStatusItem(currentItem);
+    if (!feed || isOwnFeed) return;
     onMarkViewed(currentItem.id);
     if (
       connectionMode === 'firebase' &&
@@ -386,16 +390,14 @@ export function StatusViewerModal({
     const cleanReply = replyText.trim();
     if (!cleanReply) return;
 
+    const statusReply = await buildStructuredStatusReply(currentItem);
     await onReplyToStatus({
       authorId: feed.authorId,
       authorName: feed.authorName,
       authorAvatarColor: feed.authorAvatarColor,
       statusSummary: buildStatusSummary(),
       replyText: cleanReply,
-      statusId: currentItem.id,
-      statusType: currentItem.mediaType,
-      mediaUrl: currentItem.mediaDataUrl,
-      bgColor: currentItem.bgStyle,
+      statusReply,
     });
     setReplyText('');
     setInputFocused(false);
@@ -403,16 +405,14 @@ export function StatusViewerModal({
   };
 
   const handleQuickEmojiReact = async (emoji: string) => {
+    const statusReply = await buildStructuredStatusReply(currentItem);
     await onReplyToStatus({
       authorId: feed.authorId,
       authorName: feed.authorName,
       authorAvatarColor: feed.authorAvatarColor,
       statusSummary: buildStatusSummary(),
       replyText: emoji,
-      statusId: currentItem.id,
-      statusType: currentItem.mediaType,
-      mediaUrl: currentItem.mediaDataUrl,
-      bgColor: currentItem.bgStyle,
+      statusReply,
     });
     showToast(
       isEnglish

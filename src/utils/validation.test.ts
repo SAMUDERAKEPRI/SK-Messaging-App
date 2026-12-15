@@ -9,6 +9,9 @@ import {
   formatThreadTimestamp,
   getInitials,
   isSamePhoneNumber,
+  localizeGroupPresenceLabel,
+  localizePrivateFallbackLabel,
+  localizeThreadSubtitle,
   normalizeComparablePhone,
   normalizeCountryDialCode,
   normalizePhoneNumber,
@@ -206,3 +209,20 @@ test('getStoredUiLanguage mendeteksi bahasa peramban otomatis saat belum tersimp
     (globalThis as { window?: unknown }).window = prevWindow;
   }
 });
+
+test('localizeThreadSubtitle, localizePrivateFallbackLabel, dan localizeGroupPresenceLabel menyesuaikan bahasa ID/EN', () => {
+  assert.equal(localizeThreadSubtitle('Aktif', 'en'), 'Active');
+  assert.equal(localizeThreadSubtitle('Active', 'id'), 'Aktif');
+  assert.equal(localizeThreadSubtitle('Grup SMessaging', 'en'), 'SMessaging Group');
+  assert.equal(localizePrivateFallbackLabel('Catatan Pribadi · Online', 'en'), 'Personal Notes · Online');
+  assert.equal(localizePrivateFallbackLabel('Terakhir dilihat Kemarin 10:30', 'en'), 'Last seen Yesterday 10:30');
+  assert.equal(
+    localizeGroupPresenceLabel({ lastSeenLabel: '5 anggota · 2 aktif' }, 'en'),
+    '5 members · 2 online'
+  );
+  assert.equal(
+    localizeGroupPresenceLabel({ lastSeenLabel: '5 members · 2 online' }, 'id'),
+    '5 anggota · 2 online'
+  );
+});
+

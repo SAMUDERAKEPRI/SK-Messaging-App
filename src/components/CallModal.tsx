@@ -6,11 +6,11 @@ import {
   PhoneCall,
   PhoneIncoming,
   PhoneOff,
-  Smartphone,
   SwitchCamera,
   Video,
   VideoOff,
   Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -28,9 +28,11 @@ export interface ActiveCallModalView {
   mode: 'incoming' | 'active';
   callId: string;
   callType: CallType;
+  peerId?: string;
   peerName: string;
   peerPhotoUrl?: string;
   peerAvatarColor?: string;
+  peerIsOnline?: boolean;
   isOutgoing?: boolean;
   phase: CallSessionPhase;
   localStream: MediaStream | null;
@@ -190,7 +192,12 @@ export function CallModal({
   // Hitung durasi panggilan saat status sudah terhubung.
   useEffect(() => {
     if (!call || call.mode !== 'active' || call.phase !== 'connected') {
-      if (!call || call.phase === 'ringing' || call.phase === 'connecting') {
+      if (
+        !call ||
+        call.phase === 'calling' ||
+        call.phase === 'ringing' ||
+        call.phase === 'connecting'
+      ) {
         setElapsedSeconds(0);
       }
       return;
@@ -434,12 +441,10 @@ export function CallModal({
           : 'Panggilan Suara Masuk...';
     }
     switch (call.phase) {
+      case 'calling':
+        return t.callModal.callingTitle;
       case 'ringing':
-        return call.isOutgoing
-          ? isEnglish
-            ? 'Calling...'
-            : 'Memanggil...'
-          : t.callModal.ringingTitle;
+        return t.callModal.ringingTitle;
       case 'connecting':
         return t.callModal.connectingTitle;
       case 'connected':
@@ -447,7 +452,7 @@ export function CallModal({
       case 'rejected':
         return isEnglish ? 'Call Declined' : 'Panggilan Ditolak';
       case 'missed':
-        return isEnglish ? 'No Answer' : 'Tidak Dijawab';
+        return t.callModal.noAnswerTitle;
       case 'ended':
         return t.callModal.endedTitle;
       case 'error':
@@ -540,34 +545,43 @@ export function CallModal({
           <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
         )}
 
-        {/* Header informasi panggilan */}
-        <header className="relative z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-[#041224]/85 to-transparent px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-3.5">
+        {/* Header informasi panggilan (hanya ikon + jenis panggilan, tanpa duplikasi nama & status) */}
+        <header className="relative z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-[#041224]/90 to-[#041224]/25 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#38BDF8]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#38BDF8]">
               {call.callType === 'video' ? (
                 <Video className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <PhoneCall className="h-4 w-4" aria-hidden="true" />
               )}
             </span>
-            <div className="min-w-0">
-              <h2 id="active-call-title" className="truncate text-sm font-bold text-white sm:text-base">
-                {call.peerName}
-              </h2>
-              <p className="text-xs font-medium text-sky-200 tabular-nums">{statusText}</p>
-            </div>
+            <span className="truncate text-sm font-semibold text-sky-100">
+              {call.callType === 'video'
+                ? t.callModal.videoTypeLabel
+                : t.callModal.audioTypeLabel}
+            </span>
           </div>
 
-          {isTerminalPhase && (
-            <button
-              type="button"
-              onClick={onDismissEnded}
-              aria-label={t.callModal.closeWindowBtn}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {call.callType === 'video' &&
+              hasRemoteVideo &&
+              call.phase === 'connected' && (
+                <span className="rounded-full bg-[#041224]/60 px-2.5 py-1 text-xs font-semibold text-sky-100 tabular-nums backdrop-blur-xs">
+                  {formatDuration(elapsedSeconds)}
+                </span>
+              )}
+
+            {isTerminalPhase && (
+              <button
+                type="button"
+                onClick={onDismissEnded}
+                aria-label={t.callModal.closeWindowBtn}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </header>
 
         {/* Area Video / Avatar Utama + Stage pembatas PIP */}
@@ -595,7 +609,9 @@ export function CallModal({
             (call.phase !== 'connected' && call.phase !== 'connecting')) && (
             <div className="relative z-10 flex flex-col items-center text-center">
               <div className="relative flex h-28 w-28 items-center justify-center">
-                {(call.phase === 'ringing' || call.phase === 'connecting') && (
+                {(call.phase === 'calling' ||
+                  call.phase === 'ringing' ||
+                  call.phase === 'connecting') && (
                   <span className="absolute inset-0 animate-ping rounded-full bg-[#00B4F0]/20" />
                 )}
                 <Avatar
@@ -605,8 +621,33 @@ export function CallModal({
                   size="lg"
                 />
               </div>
-              <p className="mt-4 text-lg font-bold text-white">{call.peerName}</p>
-              <p className="mt-1 text-sm text-sky-200 tabular-nums">{statusText}</p>
+              <h2
+                id="active-call-title"
+                className="mt-4 max-w-[280px] truncate text-xl font-bold text-white"
+              >
+                {call.peerName}
+              </h2>
+              <p className="mt-1 text-sm font-medium text-sky-200 tabular-nums">
+                {statusText}
+              </p>
+
+              {call.isOutgoing &&
+                (call.phase === 'calling' || call.phase === 'ringing') &&
+                typeof call.peerIsOnline === 'boolean' && (
+                  <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-sky-100/90 backdrop-blur-xs">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        call.peerIsOnline ? 'bg-emerald-400' : 'bg-amber-400/85'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {call.peerIsOnline
+                        ? t.callModal.peerActiveStatus
+                        : t.callModal.peerOfflineWaiting}
+                    </span>
+                  </div>
+                )}
             </div>
           )}
 
@@ -671,118 +712,143 @@ export function CallModal({
           )}
 
           {/* Bilah Kontrol Panggilan */}
-          <footer className="relative z-20 flex items-center justify-center gap-3 bg-gradient-to-t from-slate-950/95 via-slate-950/70 to-transparent px-4 pt-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:gap-3.5 sm:px-5 sm:pb-6">
+          <footer className="relative z-20 flex items-start justify-center gap-2.5 bg-gradient-to-t from-[#041224]/95 via-[#041224]/75 to-transparent px-3 pt-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:gap-4 sm:px-5 sm:pb-6">
             {!isTerminalPhase ? (
               <>
-                <button
-                  type="button"
-                  onClick={onToggleMute}
-                  aria-label={call.isMuted ? t.callModal.muteOnAria : t.callModal.muteOffAria}
-                  title={call.isMuted ? t.callModal.muteOnAria : t.callModal.muteOffAria}
-                  className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-                    call.isMuted
-                      ? 'bg-white text-slate-900'
-                      : 'bg-white/15 text-white hover:bg-white/25'
-                  }`}
-                >
-                  {call.isMuted ? (
-                    <MicOff className="h-5 w-5" aria-hidden="true" />
-                  ) : (
-                    <Mic className="h-5 w-5" aria-hidden="true" />
-                  )}
-                </button>
+                <div className="flex flex-col items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onToggleMute}
+                    aria-label={call.isMuted ? t.callModal.muteOnAria : t.callModal.muteOffAria}
+                    title={call.isMuted ? t.callModal.muteOnAria : t.callModal.muteOffAria}
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                      call.isMuted
+                        ? 'bg-white text-slate-900'
+                        : 'bg-white/15 text-white hover:bg-white/25'
+                    }`}
+                  >
+                    {call.isMuted ? (
+                      <MicOff className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <Mic className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </button>
+                  <span className="text-[11px] font-medium text-sky-100/90">
+                    {call.isMuted ? t.callModal.mutedShortLabel : t.callModal.micShortLabel}
+                  </span>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={onToggleSpeaker}
-                  aria-label={
-                    call.isSpeakerOn
-                      ? t.callModal.speakerOnAria
-                      : t.callModal.speakerOffAria
-                  }
-                  title={
-                    call.isSpeakerOn
-                      ? t.callModal.speakerOnAria
-                      : t.callModal.speakerOffAria
-                  }
-                  className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-                    call.isSpeakerOn
-                      ? 'bg-white text-slate-900'
-                      : 'bg-white/15 text-white hover:bg-white/25'
-                  }`}
-                >
-                  {call.isSpeakerOn ? (
-                    <Volume2 className="h-5 w-5" aria-hidden="true" />
-                  ) : (
-                    <Smartphone className="h-5 w-5" aria-hidden="true" />
-                  )}
-                </button>
+                <div className="flex flex-col items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onToggleSpeaker}
+                    aria-label={
+                      call.isSpeakerOn
+                        ? t.callModal.speakerOnAria
+                        : t.callModal.speakerOffAria
+                    }
+                    title={
+                      call.isSpeakerOn
+                        ? t.callModal.speakerOnAria
+                        : t.callModal.speakerOffAria
+                    }
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                      call.isSpeakerOn
+                        ? 'bg-white text-slate-900'
+                        : 'bg-white/15 text-white hover:bg-white/25'
+                    }`}
+                  >
+                    {call.isSpeakerOn ? (
+                      <Volume2 className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <VolumeX className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </button>
+                  <span className="text-[11px] font-medium text-sky-100/90">
+                    {t.callModal.speakerShortLabel}
+                  </span>
+                </div>
 
                 {call.callType === 'video' && (
                   <>
-                    <button
-                      type="button"
-                      onClick={onToggleCamera}
-                      aria-label={
-                        call.isCameraOff
-                          ? t.callModal.cameraOnAria
-                          : t.callModal.cameraOffAria
-                      }
-                      title={
-                        call.isCameraOff
-                          ? t.callModal.cameraOnAria
-                          : t.callModal.cameraOffAria
-                      }
-                      className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-                        call.isCameraOff
-                          ? 'bg-white text-slate-900'
-                          : 'bg-white/15 text-white hover:bg-white/25'
-                      }`}
-                    >
-                      {call.isCameraOff ? (
-                        <VideoOff className="h-5 w-5" aria-hidden="true" />
-                      ) : (
-                        <Video className="h-5 w-5" aria-hidden="true" />
-                      )}
-                    </button>
+                    <div className="flex flex-col items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={onToggleCamera}
+                        aria-label={
+                          call.isCameraOff
+                            ? t.callModal.cameraOnAria
+                            : t.callModal.cameraOffAria
+                        }
+                        title={
+                          call.isCameraOff
+                            ? t.callModal.cameraOnAria
+                            : t.callModal.cameraOffAria
+                        }
+                        className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                          call.isCameraOff
+                            ? 'bg-white text-slate-900'
+                            : 'bg-white/15 text-white hover:bg-white/25'
+                        }`}
+                      >
+                        {call.isCameraOff ? (
+                          <VideoOff className="h-5 w-5" aria-hidden="true" />
+                        ) : (
+                          <Video className="h-5 w-5" aria-hidden="true" />
+                        )}
+                      </button>
+                      <span className="text-[11px] font-medium text-sky-100/90">
+                        {t.callModal.cameraShortLabel}
+                      </span>
+                    </div>
 
-                    <button
-                      type="button"
-                      disabled={Boolean(call.isSwitchingCamera)}
-                      aria-busy={Boolean(call.isSwitchingCamera)}
-                      onClick={onSwitchCamera}
-                      aria-label={
-                        call.isSwitchingCamera
-                          ? isEnglish
-                            ? 'Switching camera...'
-                            : 'Sedang mengganti kamera...'
-                          : t.callModal.switchCameraAria
-                      }
-                      title={t.callModal.switchCameraLabel}
-                      className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-                        call.facingMode === 'environment'
-                          ? 'bg-white text-slate-900'
-                          : 'bg-white/15 text-white hover:bg-white/25'
-                      } disabled:opacity-60`}
-                    >
-                      {call.isSwitchingCamera ? (
-                        <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <SwitchCamera className="h-5 w-5" aria-hidden="true" />
-                      )}
-                    </button>
+                    <div className="flex flex-col items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={Boolean(call.isSwitchingCamera)}
+                        aria-busy={Boolean(call.isSwitchingCamera)}
+                        onClick={onSwitchCamera}
+                        aria-label={
+                          call.isSwitchingCamera
+                            ? isEnglish
+                              ? 'Switching camera...'
+                              : 'Sedang mengganti kamera...'
+                            : t.callModal.switchCameraAria
+                        }
+                        title={t.callModal.switchCameraLabel}
+                        className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                          call.facingMode === 'environment'
+                            ? 'bg-white text-slate-900'
+                            : 'bg-white/15 text-white hover:bg-white/25'
+                        } disabled:opacity-60`}
+                      >
+                        {call.isSwitchingCamera ? (
+                          <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <SwitchCamera className="h-5 w-5" aria-hidden="true" />
+                        )}
+                      </button>
+                      <span className="text-[11px] font-medium text-sky-100/90">
+                        {t.callModal.flipShortLabel}
+                      </span>
+                    </div>
                   </>
                 )}
 
-                <button
-                  type="button"
-                  onClick={onEndCall}
-                  aria-label={t.callModal.endCallAria}
-                  title={t.callModal.endCallAria}
-                  className="flex h-13 w-13 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition-transform hover:scale-105 hover:bg-rose-700"
-                >
-                  <PhoneOff className="h-5.5 w-5.5" aria-hidden="true" />
-                </button>
+                <div className="flex flex-col items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onEndCall}
+                    aria-label={t.callModal.endCallAria}
+                    title={t.callModal.endCallAria}
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition-transform hover:scale-105 hover:bg-rose-700"
+                  >
+                    <PhoneOff className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                  <span className="text-[11px] font-medium text-rose-200">
+                    {t.callModal.endShortLabel}
+                  </span>
+                </div>
               </>
             ) : (
               <button

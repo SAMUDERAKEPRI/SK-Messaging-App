@@ -21,6 +21,7 @@ import type {
   ConnectionMode,
   ContactEntry,
   MessageAttachment,
+  MessageStatusReply,
   NetworkState,
   UserAccountStatus,
 } from '../types/messaging';
@@ -28,7 +29,13 @@ import { useNowTick } from '../hooks/useNowTick';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
 import { saveAttachmentToDevice } from '../utils/imageAttachment';
 import { canDeleteGroupThread } from '../utils/messagingLogic';
-import { formatLastSeenStatus, sanitizeContactSubtitle } from '../utils/validation';
+import { extractStatusReplyBodyText } from '../utils/statusReplyUtils';
+import {
+  formatLastSeenStatus,
+  localizeGroupPresenceLabel,
+  localizePrivateFallbackLabel,
+  localizeThreadSubtitle,
+} from '../utils/validation';
 import { Avatar } from './Avatar';
 import { BrandWordmark } from './BrandLogo';
 import { ChatMediaViewer } from './ChatMediaViewer';
@@ -76,6 +83,7 @@ interface ChatRoomViewProps {
   ) => Promise<void>;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onDeleteMessage: (messageId: string) => void;
+  onOpenStatusReply?: (statusReply: MessageStatusReply) => Promise<boolean> | boolean | void;
   onTypingChange?: (threadId: string, isTyping: boolean) => void;
 }
 
@@ -132,6 +140,7 @@ export function ChatRoomView({
   onForwardMessage,
   onToggleReaction,
   onDeleteMessage,
+  onOpenStatusReply,
   onTypingChange,
 }: ChatRoomViewProps) {
   const { language, isEnglish, t } = useLanguage();
@@ -257,7 +266,8 @@ export function ChatRoomView({
   };
 
   const handleCopyMessage = async (target: ChatMessage) => {
-    const content = target.text.trim() || target.attachment?.fileName || '';
+    const cleanText = extractStatusReplyBodyText(target.text);
+    const content = cleanText || target.attachment?.fileName || '';
     if (!content) return;
     const ok = await copyTextSafely(content);
     showToast(
@@ -379,14 +389,21 @@ export function ChatRoomView({
       ? formatLastSeenStatus(
           thread.isOnline,
           thread.lastSeenAt,
-          thread.lastSeenLabel,
-          Date.now(),
+          localizePrivateFallbackLabel(thread.lastSeenLabel, language),
+          now,
           language
         )
-      : thread.lastSeenLabel;
+      : localizeGroupPresenceLabel(
+          {
+            participantCount: thread.participantCount,
+            members: thread.members,
+            lastSeenLabel: thread.lastSeenLabel,
+          },
+          language
+        );
 
   const isGroup = thread.type === 'group';
-  const roomSubtitle = isGroup ? thread.subtitle : sanitizeContactSubtitle(thread.subtitle);
+  const roomSubtitle = localizeThreadSubtitle(thread.subtitle, language);
   const contactUid = thread.peerUserId ?? thread.id;
   const isSelfNotes = thread.type === 'private' && contactUid === currentUserId;
   const canDeleteGroup = canDeleteGroupThread(thread, {
@@ -640,6 +657,7 @@ export function ChatRoomView({
               message={msg}
               isOwn={msg.senderId === currentUserId}
               isGroup={thread.type === 'group'}
+              threadTitle={thread.title}
               currentUserId={currentUserId}
               replyToMessage={msg.replyToId ? messageMap.get(msg.replyToId) : undefined}
               isMenuOpen={activeMenuMessageId === msg.id}
@@ -653,6 +671,24 @@ export function ChatRoomView({
               onDelete={handleDelete}
               onRetryMessage={onRetryMessage}
               onToggleReaction={onToggleReaction}
+              onOpenStatusReply={
+                onOpenStatusReply
+                  ? (statusReply) => {
+                      void Promise.resolve(onOpenStatusReply(statusReply)).then(
+                        (opened) => {
+                          if (opened === false) {
+                            showToast(
+                              isEnglish
+                                ? 'This status has expired or is no longer available'
+                                : 'Status ini sudah kedaluwarsa atau tidak lagi tersedia',
+                              'info'
+                            );
+                          }
+                        }
+                      );
+                    }
+                  : undefined
+              }
               onPreviewAttachment={(_att, msg) => setPreviewMessageId(msg.id)}
               onSaveAttachment={(att, onProgress) => handleSaveAttachment(att, false, onProgress)}
               onImageLoaded={() => scrollToBottom('smooth')}

@@ -11,13 +11,15 @@ import {
   FileArchive,
   FileText,
   Globe,
+  ImageIcon,
   ImageOff,
   Loader2,
+  Play,
   RotateCcw,
   Share2,
   SmilePlus,
-  Sparkles,
   Trash2,
+  Video,
 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -28,19 +30,27 @@ import {
   type MessageAttachment,
   type MessageLinkPreview,
   type MessageStatus,
+  type MessageStatusReply,
 } from '../types/messaging';
 import {
   extractFileExtension,
   formatFileSizeLabel,
   isZipAttachment,
 } from '../utils/imageAttachment';
-import { extractPrimaryUrlFromText, parseMessageTokens } from '../utils/messageText';
+import {
+  extractPrimaryUrlFromText,
+  parseMessageTokens,
+  stripRedundantPreviewUrl,
+} from '../utils/messageText';
+import { isSystemChatMessage } from '../utils/messagingLogic';
+import { isSingleEmojiText, parseStatusReplyMessage } from '../utils/statusReplyUtils';
 import { formatChatTimestamp, formatFullDateTime } from '../utils/validation';
 
 interface MessageBubbleProps {
   message: ChatMessage;
   isOwn: boolean;
   isGroup: boolean;
+  threadTitle?: string;
   currentUserId: string;
   replyToMessage?: ChatMessage;
   isMenuOpen: boolean;
@@ -52,6 +62,7 @@ interface MessageBubbleProps {
   onDelete: (message: ChatMessage) => void;
   onRetryMessage?: (message: ChatMessage) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
+  onOpenStatusReply?: (statusReply: MessageStatusReply) => void;
   onPreviewAttachment?: (attachment: MessageAttachment, message: ChatMessage) => void;
   onSaveAttachment?: (
     attachment: MessageAttachment,
@@ -67,34 +78,34 @@ function StatusTicks({ status }: { status: MessageStatus }) {
     case 'queued':
       return (
         <span
-          className="inline-flex items-center gap-0.5 text-amber-100"
+          className="inline-flex items-center gap-0.5 text-amber-700"
           title={t.bubble.statusQueued}
         >
           <Clock className="h-3 w-3" aria-hidden="true" />
-          <span className="text-[10px]">{isEnglish ? 'Queued' : 'Antre'}</span>
+          <span className="text-[10px] font-medium">{isEnglish ? 'Queued' : 'Antre'}</span>
         </span>
       );
     case 'sending':
       return (
         <span className="inline-flex items-center" title={t.bubble.statusSending}>
-          <Loader2 className="h-3 w-3 animate-spin text-white" aria-hidden="true" />
+          <Loader2 className="h-3 w-3 animate-spin text-[#0077B6]" aria-hidden="true" />
         </span>
       );
     case 'sent':
       return (
-        <span className="inline-flex items-center text-sky-100" title={t.bubble.statusSent}>
+        <span className="inline-flex items-center text-[#4A6B86]" title={t.bubble.statusSent}>
           <Check className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       );
     case 'delivered':
       return (
-        <span className="inline-flex items-center text-sky-100" title={t.bubble.statusDelivered}>
+        <span className="inline-flex items-center text-[#4A6B86]" title={t.bubble.statusDelivered}>
           <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       );
     case 'read':
       return (
-        <span className="inline-flex items-center text-white" title={t.bubble.statusRead}>
+        <span className="inline-flex items-center text-[#0088CC]" title={t.bubble.statusRead}>
           <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       );
@@ -105,6 +116,7 @@ export function MessageBubble({
   message,
   isOwn,
   isGroup,
+  threadTitle,
   currentUserId,
   replyToMessage,
   isMenuOpen,
@@ -116,6 +128,7 @@ export function MessageBubble({
   onDelete,
   onRetryMessage,
   onToggleReaction,
+  onOpenStatusReply,
   onPreviewAttachment,
   onSaveAttachment,
   onImageLoaded,
@@ -125,13 +138,32 @@ export function MessageBubble({
   const imageSrc = message.attachment?.downloadUrl || message.attachment?.dataUrl || '';
   const [imageBroken, setImageBroken] = useState(false);
   const [imageReloadKey, setImageReloadKey] = useState(0);
+  const [statusThumbBroken, setStatusThumbBroken] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveProgress, setSaveProgress] = useState<number | null>(null);
   const saveResetTimerRef = useRef<number | null>(null);
 
+  const parsedStatusReply = useMemo(
+    () =>
+      parseStatusReplyMessage(
+        message,
+        isOwn ? threadTitle || message.senderName : message.senderName
+      ),
+    [isOwn, message, threadTitle]
+  );
+
+  const displayBodyText = parsedStatusReply
+    ? parsedStatusReply.bodyText
+    : message.text;
+
+  const isEnlargedSingleEmoji = useMemo(
+    () => Boolean(parsedStatusReply && isSingleEmojiText(displayBodyText)),
+    [displayBodyText, parsedStatusReply]
+  );
+
   const primaryUrl = useMemo(
-    () => message.linkPreview?.url ?? extractPrimaryUrlFromText(message.text),
-    [message.linkPreview?.url, message.text]
+    () => message.linkPreview?.url ?? extractPrimaryUrlFromText(displayBodyText),
+    [displayBodyText, message.linkPreview?.url]
   );
 
   const [resolvedLinkPreview, setResolvedLinkPreview] =
@@ -140,14 +172,26 @@ export function MessageBubble({
     );
   const [previewImageBroken, setPreviewImageBroken] = useState(false);
 
+  const visibleBodyText = useMemo(
+    () =>
+      resolvedLinkPreview
+        ? stripRedundantPreviewUrl(displayBodyText, resolvedLinkPreview)
+        : displayBodyText,
+    [displayBodyText, resolvedLinkPreview]
+  );
+
   const messageTokens = useMemo(
-    () => (message.text.trim() ? parseMessageTokens(message.text) : []),
-    [message.text]
+    () => (visibleBodyText.trim() ? parseMessageTokens(visibleBodyText) : []),
+    [visibleBodyText]
   );
 
   useEffect(() => {
     setImageBroken(false);
   }, [imageSrc]);
+
+  useEffect(() => {
+    setStatusThumbBroken(false);
+  }, [parsedStatusReply?.quotedStatus.mediaUrl]);
 
   useEffect(() => {
     setPreviewImageBroken(false);
@@ -235,7 +279,7 @@ export function MessageBubble({
             : replyToMessage.text
     : '';
 
-  const hasCopyableText = Boolean(message.text.trim() || message.attachment?.fileName);
+  const hasCopyableText = Boolean(displayBodyText.trim() || message.attachment?.fileName);
   const canDownloadAttachment = Boolean(
     message.attachment && (message.attachment.downloadUrl || message.attachment.dataUrl)
   );
@@ -253,6 +297,17 @@ export function MessageBubble({
         .toUpperCase()
         .slice(0, 5)
     : 'FILE';
+
+  const isSystemMessage = isSystemChatMessage(message);
+  if (isSystemMessage) {
+    return (
+      <div className="my-1.5 flex justify-center px-4">
+        <div className="max-w-[85%] rounded-full border border-sky-200/75 bg-white/85 px-3.5 py-1 text-center text-[11.5px] font-medium text-[#476079] shadow-2xs backdrop-blur-[4px]">
+          <span>{message.text}</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -377,7 +432,7 @@ export function MessageBubble({
       </div>
 
       <div
-        className={`flex min-w-0 max-w-[88%] items-end gap-1.5 sm:max-w-[72%] ${
+        className={`flex min-w-0 max-w-[78%] items-end gap-1.5 md:max-w-[520px] ${
           isOwn ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
@@ -385,68 +440,136 @@ export function MessageBubble({
           onClick={() => onToggleMenu(message.id)}
           className={`min-w-0 max-w-full overflow-hidden rounded-2xl px-3.5 py-2.5 transition-colors ${
             isOwn
-              ? 'rounded-br-sm bg-gradient-to-br from-[#0088CC]/90 to-[#0077B6]/90 text-white backdrop-blur-md border border-white/20 shadow-xs'
-              : 'rounded-bl-sm border border-sky-200/80 bg-white/90 text-[#0A2540] backdrop-blur-md shadow-2xs'
+              ? 'rounded-br-sm border border-[rgba(14,116,174,0.16)] bg-[rgba(214,236,250,0.88)] text-[#0F2942] shadow-2xs backdrop-blur-[6px]'
+              : 'rounded-bl-sm border border-sky-200/75 bg-[rgba(255,255,255,0.92)] text-[#0A2540] shadow-2xs backdrop-blur-[6px]'
           }`}
         >
           {!isOwn && isGroup && (
-            <p className="mb-0.5 truncate text-xs font-bold text-[#0099E5]">
+            <p className="mb-0.5 truncate text-xs font-bold text-[#0088CC]">
               {message.senderName}
             </p>
           )}
 
-          {message.statusReply && (
-            <div
-              className={`mb-2 min-w-0 rounded-xl border p-2 text-xs backdrop-blur-xs ${
-                isOwn
-                  ? 'border-white/30 bg-white/20 text-white'
-                  : 'border-sky-200/90 bg-[#F4FAFF] text-[#0A2540]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1.5 pb-1">
-                <span className="inline-flex items-center gap-1 rounded-md bg-white/25 px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide uppercase">
-                  <Sparkles className="h-3 w-3" aria-hidden="true" />
-                  <span>{isEnglish ? 'Status Reply' : 'Balasan Status'}</span>
-                </span>
-                {message.statusReply.authorName && (
-                  <span className="truncate text-[10.5px] font-semibold opacity-90">
-                    {message.statusReply.authorName}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 pt-0.5">
-                {message.statusReply.mediaUrl ? (
-                  <img
-                    src={message.statusReply.mediaUrl}
-                    alt=""
-                    className="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-black/10"
-                  />
-                ) : message.statusReply.bgColor ? (
-                  <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white font-bold text-[10px] ${message.statusReply.bgColor}`}
-                  >
-                    Aa
-                  </div>
-                ) : null}
+          {parsedStatusReply && (() => {
+            const quoted = parsedStatusReply.quotedStatus;
+            const isMediaQuoted =
+              quoted.statusType === 'image' ||
+              quoted.statusType === 'video' ||
+              Boolean(quoted.mediaUrl);
+            const isClickable = Boolean(quoted.statusId && onOpenStatusReply);
+            const quotedFallbackSnippet =
+              quoted.statusType === 'video'
+                ? isEnglish
+                  ? 'Video Status'
+                  : 'Status Video'
+                : quoted.statusType === 'image'
+                  ? isEnglish
+                    ? 'Photo Status'
+                    : 'Status Foto'
+                  : 'Status';
+            const cardClasses = `mb-2 flex w-full min-w-0 items-center justify-between gap-2.5 rounded-xl border-l-4 px-2.5 py-2 text-left text-xs transition-colors ${
+              isOwn
+                ? 'border-l-[#0088CC] bg-[#C1E2F6]/80 text-[#0F2942] hover:bg-[#B6DBF2]/85'
+                : 'border-l-[#0099E5] bg-[#EAF6FF] text-[#0A2540] hover:bg-[#DFF1FE]'
+            }`;
+            const cardInner = (
+              <>
                 <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 text-[11.5px] leading-snug font-medium italic opacity-95">
-                    "{message.statusReply.text || (isEnglish ? 'Status' : 'Status')}"
+                  <p
+                    className={`truncate text-[10.5px] font-bold ${
+                      isOwn ? 'text-[#006B9E]' : 'text-[#0088CC]'
+                    }`}
+                  >
+                    {isEnglish ? 'Status reply' : 'Membalas Status'} · {quoted.authorName}
+                  </p>
+                  <p
+                    className={`mt-0.5 line-clamp-2 break-words text-[11.5px] leading-snug ${
+                      isOwn ? 'text-[#1E3A5F]' : 'text-[#334155]'
+                    }`}
+                  >
+                    {quoted.text || quotedFallbackSnippet}
                   </p>
                 </div>
-              </div>
-            </div>
-          )}
+
+                {isMediaQuoted && (
+                  <div
+                    className={`relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg ring-1 ${
+                      isOwn
+                        ? 'bg-sky-200/70 ring-[#0E74AE]/20'
+                        : 'bg-sky-100 ring-sky-200/80'
+                    }`}
+                  >
+                    {quoted.mediaUrl && !statusThumbBroken ? (
+                      <>
+                        <img
+                          src={quoted.mediaUrl}
+                          alt=""
+                          onError={() => setStatusThumbBroken(true)}
+                          className="h-full w-full object-cover"
+                        />
+                        {quoted.statusType === 'video' && (
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/30">
+                            <Play
+                              className="h-3.5 w-3.5 fill-white text-white"
+                              aria-hidden="true"
+                            />
+                          </span>
+                        )}
+                      </>
+                    ) : quoted.statusType === 'video' ? (
+                      <Video
+                        className={`h-4.5 w-4.5 ${
+                          isOwn ? 'text-[#0077B6]' : 'text-[#0088CC]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ImageIcon
+                        className={`h-4.5 w-4.5 ${
+                          isOwn ? 'text-[#0077B6]' : 'text-[#0088CC]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                )}
+              </>
+            );
+
+            return isClickable ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenStatusReply?.(quoted);
+                }}
+                aria-label={
+                  isEnglish
+                    ? `Open status by ${quoted.authorName}`
+                    : `Buka status milik ${quoted.authorName}`
+                }
+                className={cardClasses}
+              >
+                {cardInner}
+              </button>
+            ) : (
+              <div className={cardClasses}>{cardInner}</div>
+            );
+          })()}
 
           {replyToMessage && (
             <div
-              className={`mb-1.5 min-w-0 rounded-xl px-2.5 py-1.5 text-xs ${
+              className={`mb-1.5 min-w-0 rounded-xl border-l-3 px-2.5 py-1.5 text-xs ${
                 isOwn
-                  ? 'bg-white/20 text-white'
-                  : 'bg-[#F4FAFF] text-[#0A2540]'
+                  ? 'border-l-[#0088CC] bg-[#C2E3F7]/75 text-[#0F2942]'
+                  : 'border-l-[#0099E5] bg-[#F4FAFF] text-[#0A2540]'
               }`}
             >
-              <div className="flex items-center gap-1 font-semibold">
+              <div
+                className={`flex items-center gap-1 font-semibold ${
+                  isOwn ? 'text-[#006B9E]' : 'text-[#0088CC]'
+                }`}
+              >
                 <CornerUpLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span className="truncate">{replyToMessage.senderName}</span>
               </div>
@@ -463,7 +586,7 @@ export function MessageBubble({
           )}
 
           {message.attachment?.kind === 'image' && (
-            <div className={message.text.trim() ? 'mb-1.5' : 'mb-1'}>
+            <div className={visibleBodyText.trim() ? 'mb-1.5' : 'mb-1'}>
               {!imageBroken && imageSrc ? (
                 <div className="relative inline-block max-w-full overflow-hidden rounded-xl bg-slate-900/5 ring-1 ring-black/10">
                   <button
@@ -480,7 +603,7 @@ export function MessageBubble({
                     <img
                       key={imageReloadKey}
                       src={imageSrc}
-                      alt={message.text.trim() || message.attachment.fileName}
+                      alt={displayBodyText.trim() || message.attachment.fileName}
                       decoding="async"
                       referrerPolicy="no-referrer"
                       onLoad={onImageLoaded}
@@ -563,7 +686,7 @@ export function MessageBubble({
               onClick={(e) => e.stopPropagation()}
               className={`mb-1.5 w-full min-w-[210px] max-w-[280px] rounded-xl p-2.5 ${
                 isOwn
-                  ? 'border border-white/25 bg-white/15 text-white'
+                  ? 'border border-[rgba(14,116,174,0.18)] bg-white/75 text-[#0F2942]'
                   : 'border border-sky-200/80 bg-[#F4FAFF] text-[#0A2540]'
               }`}
             >
@@ -571,7 +694,7 @@ export function MessageBubble({
                 <div
                   className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl ${
                     isOwn
-                      ? 'bg-white/20 text-white'
+                      ? 'bg-[#D6ECFA] text-[#0077B6]'
                       : 'bg-[#E0F2FE] text-[#0088CC]'
                   }`}
                 >
@@ -588,7 +711,7 @@ export function MessageBubble({
                   </p>
                   <p
                     className={`mt-0.5 text-[11px] font-medium tabular-nums ${
-                      isOwn ? 'text-sky-100' : 'text-[#52667A]'
+                      isOwn ? 'text-[#4A6B86]' : 'text-[#52667A]'
                     }`}
                   >
                     {fileExtBadge} · {formatFileSizeLabel(fileAttachment.sizeBytes)}
@@ -611,7 +734,7 @@ export function MessageBubble({
                         : saveState === 'error'
                           ? 'bg-rose-600 text-white'
                           : isOwn
-                            ? 'bg-white text-[#0A2540] hover:bg-sky-50'
+                            ? 'bg-[#0088CC] text-white hover:bg-[#0077B6]'
                             : 'bg-[#0099E5] text-white hover:bg-[#0082C8]'
                     }`}
                   >
@@ -654,12 +777,12 @@ export function MessageBubble({
                     </div>
                     <div
                       className={`h-1.5 w-full overflow-hidden rounded-full ${
-                        isOwn ? 'bg-white/25' : 'bg-sky-100'
+                        isOwn ? 'bg-sky-200/80' : 'bg-sky-100'
                       }`}
                     >
                       <div
                         className={`h-full rounded-full transition-all duration-200 ${
-                          isOwn ? 'bg-white' : 'bg-[#0099E5]'
+                          isOwn ? 'bg-[#0088CC]' : 'bg-[#0099E5]'
                         }`}
                         style={{ width: `${Math.max(4, message.uploadProgress)}%` }}
                       />
@@ -677,7 +800,7 @@ export function MessageBubble({
               onClick={(e) => e.stopPropagation()}
               className={`mb-2 block max-w-full overflow-hidden rounded-xl border transition-colors ${
                 isOwn
-                  ? 'border-white/25 bg-white/15 text-white hover:bg-white/20'
+                  ? 'border-[rgba(14,116,174,0.18)] bg-white/80 text-[#0F2942] hover:bg-white/95'
                   : 'border-sky-200/80 bg-[#F4FAFF] text-[#0A2540] hover:bg-[#E8F5FE]'
               }`}
             >
@@ -703,7 +826,7 @@ export function MessageBubble({
                 {resolvedLinkPreview.description && (
                   <p
                     className={`mt-1 line-clamp-2 text-[11px] leading-snug break-words ${
-                      isOwn ? 'text-sky-100/90' : 'text-[#52667A]'
+                      isOwn ? 'text-[#476079]' : 'text-[#52667A]'
                     }`}
                   >
                     {resolvedLinkPreview.description}
@@ -712,7 +835,7 @@ export function MessageBubble({
 
                 <div
                   className={`mt-1.5 flex items-center justify-between gap-2 text-[10.5px] font-semibold ${
-                    isOwn ? 'text-sky-100/95' : 'text-[#0088CC]'
+                    isOwn ? 'text-[#0077B6]' : 'text-[#0088CC]'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-1 truncate">
@@ -737,7 +860,7 @@ export function MessageBubble({
               onClick={(e) => e.stopPropagation()}
               className={`mb-1.5 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] ${
                 isOwn
-                  ? 'bg-rose-950/35 text-amber-100'
+                  ? 'border border-rose-200 bg-rose-50/95 text-rose-800'
                   : 'bg-rose-50 text-rose-700'
               }`}
             >
@@ -760,7 +883,9 @@ export function MessageBubble({
           )}
 
           <div className="flex min-w-0 max-w-full flex-wrap items-end justify-between gap-x-3 gap-y-0.5">
-            {messageTokens.length > 0 ? (
+            {isEnlargedSingleEmoji ? (
+              <p className="py-0.5 text-3xl leading-none select-text">{displayBodyText.trim()}</p>
+            ) : messageTokens.length > 0 ? (
               <p className="min-w-0 max-w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[14.5px] leading-snug">
                 {messageTokens.map((token, idx) => {
                   if (token.type === 'bold') {
@@ -778,7 +903,11 @@ export function MessageBubble({
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="font-medium underline decoration-current/75 underline-offset-2 break-all [overflow-wrap:anywhere]"
+                        className={`font-medium underline underline-offset-2 break-all [overflow-wrap:anywhere] ${
+                          isOwn
+                            ? 'text-[#006B9E] decoration-[#006B9E]/65 hover:text-[#00517A]'
+                            : 'text-[#0077B6] decoration-[#0077B6]/65 hover:text-[#005A8D]'
+                        }`}
                       >
                         {token.value}
                       </a>
@@ -794,7 +923,7 @@ export function MessageBubble({
             <span
               title={formatFullDateTime(message.timestamp, language)}
               className={`ml-auto inline-flex shrink-0 items-center gap-1 pt-0.5 text-[11px] leading-none tabular-nums ${
-                isOwn ? 'text-sky-100' : 'text-[#52667A]'
+                isOwn ? 'text-[#4A6B86]' : 'text-[#52667A]'
               }`}
             >
               <span>{formatChatTimestamp(message.timestamp, now, language)}</span>

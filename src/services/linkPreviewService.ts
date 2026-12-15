@@ -798,6 +798,31 @@ export async function resolveLinkPreview(
         }
       }
 
+      // 4b. Fallback WordPress REST API untuk portal WordPress umum bila Microlink belum memuat foto berita
+      if (
+        !controller.signal.aborted &&
+        !isSamuderaKepriHostname(parsed.hostname) &&
+        (!bestPartial || !bestPartial.imageUrl)
+      ) {
+        const genericWpSlug = extractWordPressSlug(parsed);
+        if (genericWpSlug) {
+          const genericWpUrl = `https://${parsed.hostname}/wp-json/wp/v2/posts?slug=${encodeURIComponent(genericWpSlug)}&_embed`;
+          const genericWpJson = await fetchJsonSmart(
+            genericWpUrl,
+            controller.signal,
+            timeoutMs
+          );
+          const genericWpPreview = parseWordPressPostPreview(genericWpJson, key);
+          if (genericWpPreview) {
+            bestPartial = mergePreviews(bestPartial, genericWpPreview);
+            if (bestPartial?.imageUrl && bestPartial.status === 'ready') {
+              writePersistedCacheEntry(key, bestPartial);
+              return bestPartial;
+            }
+          }
+        }
+      }
+
       // 5. Endpoint opsional kustom jika dikonfigurasi lewat environment variable
       const explicitEndpoint = getExplicitPreviewEndpoint();
       if (!controller.signal.aborted && explicitEndpoint) {

@@ -88,6 +88,35 @@ export function setDriveBackupFrequency(frequency: BackupFrequency, userEmail?: 
   return updated;
 }
 
+function compactBackupItem(item: unknown): unknown {
+  if (!item || typeof item !== 'object') return item;
+  const record = { ...(item as Record<string, unknown>) };
+  if (
+    record.attachment &&
+    typeof record.attachment === 'object' &&
+    typeof (record.attachment as Record<string, unknown>).dataUrl === 'string' &&
+    ((record.attachment as Record<string, unknown>).dataUrl as string).length > 16384
+  ) {
+    record.attachment = {
+      ...(record.attachment as Record<string, unknown>),
+      dataUrl: '',
+    };
+  }
+  if (
+    record.statusReply &&
+    typeof record.statusReply === 'object' &&
+    typeof (record.statusReply as Record<string, unknown>).mediaUrl === 'string' &&
+    ((record.statusReply as Record<string, unknown>).mediaUrl as string).startsWith('data:') &&
+    ((record.statusReply as Record<string, unknown>).mediaUrl as string).length > 16384
+  ) {
+    record.statusReply = {
+      ...(record.statusReply as Record<string, unknown>),
+      mediaUrl: undefined,
+    };
+  }
+  return record;
+}
+
 /**
  * Melakukan pencadangan pesan on-demand.
  * Menghasilkan snapshot terkompresi/terstruktur ringan tanpa membebani UI thread.
@@ -95,31 +124,40 @@ export function setDriveBackupFrequency(frequency: BackupFrequency, userEmail?: 
 export async function performDriveBackupNow(
   threads: unknown[],
   messages: unknown[],
-  userEmail?: string | null
+  userEmail?: string | null,
+  isEnglish = false
 ): Promise<{ success: boolean; status: DriveBackupStatus; message: string }> {
   const now = Date.now();
-  const threadCount = Array.isArray(threads) ? threads.length : 0;
-  const messageCount = Array.isArray(messages) ? messages.length : 0;
+  const safeThreads = Array.isArray(threads) ? threads : [];
+  const safeMessages = Array.isArray(messages) ? messages : [];
+  const threadCount = safeThreads.length;
+  const messageCount = safeMessages.length;
 
   try {
-    const backupPayload = {
-      version: '1.1-build2',
-      appId: 'com.samuderakepri.messaging',
-      createdAt: now,
-      accountEmail: userEmail ?? null,
-      threads,
-      messages,
-    };
+    const buildPayload = (msgList: unknown[]) =>
+      JSON.stringify({
+        version: '1.1-build2',
+        appId: 'com.samuderakepri.messaging',
+        createdAt: now,
+        accountEmail: userEmail ?? null,
+        threads: safeThreads,
+        messages: msgList,
+      });
 
-    const serialized = JSON.stringify(backupPayload);
+    let serialized = buildPayload(safeMessages);
+    try {
+      localStorage.setItem(DRIVE_BACKUP_PAYLOAD_KEY, serialized);
+    } catch {
+      // Fallback: buang dataUrl base64 besar jika kuota localStorage penuh.
+      serialized = buildPayload(safeMessages.map(compactBackupItem));
+      localStorage.setItem(DRIVE_BACKUP_PAYLOAD_KEY, serialized);
+    }
+
     const sizeBytes = new Blob([serialized]).size;
     const sizeKb = (sizeBytes / 1024).toFixed(1);
     const backupSizeLabel = sizeBytes > 1024 * 1024
       ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`
       : `${sizeKb} KB`;
-
-    // Simpan snapshot aman lokal
-    localStorage.setItem(DRIVE_BACKUP_PAYLOAD_KEY, serialized);
 
     const meta: DriveBackupStatus = {
       isDriveAvailable: true,
@@ -136,14 +174,21 @@ export async function performDriveBackupNow(
     return {
       success: true,
       status: meta,
-      message: `Cadangkan berhasil (${messageCount} pesan, ${threadCount} obrolan · ${backupSizeLabel}).`,
+      message: isEnglish
+        ? `Backup complete (${messageCount} messages, ${threadCount} chats · ${backupSizeLabel}).`
+        : `Cadangan berhasil (${messageCount} pesan, ${threadCount} obrolan · ${backupSizeLabel}).`,
     };
   } catch (err) {
     const current = getDriveBackupStatus(userEmail);
     return {
       success: false,
       status: current,
-      message: err instanceof Error ? err.message : 'Gagal membuat cadangan pesan.',
+      message:
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to create message backup.'
+            : 'Gagal membuat cadangan pesan.',
     };
   }
 }

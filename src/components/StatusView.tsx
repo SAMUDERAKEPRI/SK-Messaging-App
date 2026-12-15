@@ -42,11 +42,13 @@ import type {
   ConnectionMode,
   ContactEntry,
   GlobalAnnouncement,
+  MessageStatusReply,
   StatusFontStyle,
   UserProfile,
   UserStatusItem,
 } from '../types/messaging';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
+import { rememberActiveStatusItem } from '../utils/statusReplyUtils';
 import { formatThreadTimestamp } from '../utils/validation';
 import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
@@ -72,10 +74,7 @@ interface StatusViewProps {
     authorAvatarColor: string;
     statusSummary: string;
     replyText: string;
-    statusId?: string;
-    statusType?: 'text' | 'image' | 'video';
-    mediaUrl?: string;
-    bgColor?: string;
+    statusReply: MessageStatusReply;
   }) => Promise<void> | void;
   adEligible?: boolean;
 }
@@ -225,7 +224,9 @@ export function StatusView({
   useRegisterBackOverlay(composerMode !== null, () => setComposerMode(null));
 
   useEffect(() => {
-    setOwnStatuses(loadActiveUserStatuses(profile.id));
+    const initialOwn = loadActiveUserStatuses(profile.id);
+    initialOwn.forEach(rememberActiveStatusItem);
+    setOwnStatuses(initialOwn);
     setViewedIds(loadViewedStatusIds(profile.id));
     setStatusSyncNotice(null);
 
@@ -242,6 +243,7 @@ export function StatusView({
     const unsubStatuses = subscribeActiveStatuses(
       profile.id,
       (items) => {
+        items.forEach(rememberActiveStatusItem);
         setRemoteStatuses(items);
         const ownRemote = items.filter((item) => item.authorId === profile.id);
         if (ownRemote.length > 0) {
@@ -443,6 +445,7 @@ export function StatusView({
         viewedByMe: isViewed,
       };
 
+      rememberActiveStatusItem(item);
       groups.push({
         authorId: peer.uid,
         authorName: peer.name,
@@ -586,6 +589,7 @@ export function StatusView({
       );
       return;
     }
+    rememberActiveStatusItem(newItem);
     setOwnStatuses(next);
     setTextDraft('');
     setTextFontStyle('sans');
@@ -662,6 +666,7 @@ export function StatusView({
       );
       return;
     }
+    rememberActiveStatusItem(newItem);
     setOwnStatuses(next);
     setMediaPreviewUrl(null);
     setMediaCaption('');

@@ -83,7 +83,7 @@ import type {
   UserRole,
 } from '../types/messaging';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
-import { toWhatsAppWaMeUrl } from '../utils/phoneUtils';
+import { toTelUri } from '../utils/phoneUtils';
 import { formatFullDateTime } from '../utils/validation';
 import { Avatar } from './Avatar';
 import { BrandMark } from './BrandLogo';
@@ -123,7 +123,7 @@ const SECTION_META: Record<
   },
   queue: {
     title: 'Antrean Verifikasi Akun',
-    subtitle: 'Tinjau pendaftar baru beserta verifikasi email, kode negara, dan kontak WhatsApp.',
+    subtitle: 'Tinjau pendaftar baru beserta verifikasi email, kode negara, dan kontak telepon.',
   },
   accounts: {
     title: 'Direktori Pengguna',
@@ -2344,7 +2344,7 @@ export function AdminOperatorPage({
                       busyKey === `user:${applicant.uid}` ||
                       busyKey === 'batch:approve';
                     const isChecked = selectedPendingUids.includes(applicant.uid);
-                    const waUrl = toWhatsAppWaMeUrl(applicant.phoneNumber);
+                    const telUrl = toTelUri(applicant.phoneNumber);
                     const resolvedCountry =
                       applicant.countryName ||
                       findCountryByDialCode(applicant.countryCode || applicant.phoneNumber)
@@ -2440,15 +2440,13 @@ export function AdminOperatorPage({
                               <p className="font-mono text-[11px] text-slate-500 tabular-nums">
                                 Daftar: {formatDateSafe(applicant.createdAt)}
                               </p>
-                              {waUrl && (
+                              {telUrl && (
                                 <a
-                                  href={waUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                                  href={telUrl}
+                                  className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-[#0077B6] hover:bg-sky-100"
                                 >
-                                  <MessageCircle className="h-3 w-3" aria-hidden="true" />
-                                  <span>Chat WA</span>
+                                  <Phone className="h-3 w-3" aria-hidden="true" />
+                                  <span>Hubungi</span>
                                 </a>
                               )}
                             </div>
@@ -3837,15 +3835,13 @@ export function AdminOperatorPage({
                   <dt className="text-slate-600">Nomor Telepon</dt>
                   <dd className="flex items-center gap-2 font-mono font-semibold text-[#0A2540] tabular-nums">
                     <span>{inspectedUser.phoneNumber || '-'}</span>
-                    {toWhatsAppWaMeUrl(inspectedUser.phoneNumber) && (
+                    {toTelUri(inspectedUser.phoneNumber) && (
                       <a
-                        href={toWhatsAppWaMeUrl(inspectedUser.phoneNumber) || '#'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                        href={toTelUri(inspectedUser.phoneNumber) || '#'}
+                        className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 font-sans text-[11px] font-bold text-[#0077B6] hover:bg-sky-100"
                       >
-                        <MessageCircle className="h-3 w-3" aria-hidden="true" />
-                        <span>Chat WA</span>
+                        <Phone className="h-3 w-3" aria-hidden="true" />
+                        <span>Hubungi</span>
                       </a>
                     )}
                   </dd>

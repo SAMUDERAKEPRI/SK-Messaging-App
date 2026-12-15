@@ -374,9 +374,8 @@ export function SiteFooter({
 
           <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-sky-200">
-              <span>com.samuderakepri.messaging</span>
-              <span aria-hidden="true">·</span>
-              <span>{copy.versionText}</span>
+              <BrandMark size="xs" className="ring-white/20" />
+              <span>SMessaging · PT Media Samudera Kepri · {copy.versionText}</span>
             </div>
 
             <div
@@ -418,6 +417,31 @@ export function SiteFooter({
           </div>
         </div>
       </div>
+    </footer>
+  );
+}
+
+interface CompactBrandFooterProps {
+  showLogo?: boolean;
+  className?: string;
+}
+
+/**
+ * Footer ringkas resmi di dalam aplikasi dengan ikon logo SMessaging yang jelas
+ * tepat di atas teks identitas SMessaging · PT Media Samudera Kepri · v1.1 (Build 2).
+ */
+export function CompactBrandFooter({
+  showLogo = true,
+  className = '',
+}: CompactBrandFooterProps) {
+  return (
+    <footer
+      className={`flex flex-col items-center justify-center gap-2 pt-4 pb-2 text-center ${className}`}
+    >
+      {showLogo && <BrandMark size="sm" className="ring-sky-200/70" />}
+      <p className="text-[11px] font-medium text-[#52667A]/85 tabular-nums">
+        SMessaging · PT Media Samudera Kepri · v1.1 (Build 2)
+      </p>
     </footer>
   );
 }

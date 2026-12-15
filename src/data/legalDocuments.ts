@@ -58,7 +58,7 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
             'Untuk menyediakan layanan komunikasi real-time yang terverifikasi, SMessaging hanya memproses data yang diperlukan saat Anda mendaftar dan menggunakan aplikasi.',
           ],
           bullets: [
-            'Identitas akun: nama tampilan, alamat email, nomor telepon/WhatsApp, foto profil opsional, serta bio singkat yang Anda isi.',
+            'Identitas akun: nama tampilan, alamat email, nomor telepon internasional, foto profil opsional, serta bio singkat yang Anda isi.',
             'Daftar kontak & nama panggilan: catatan kontak pribadi dan label nama panggilan lokal yang Anda simpan untuk mempermudah pencarian kontak.',
             'Konten percakapan & media: pesan teks, balasan kutipan, reaksi emoji, serta lampiran gambar yang Anda kirim di obrolan privat maupun grup.',
             'Data teknis & pensinyalan panggilan: status kehadiran online/terakhir dilihat, penanda antrean pesan offline, serta metadata sesi panggilan suara/video WebRTC.',
@@ -216,7 +216,7 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
             'To deliver verified real-time communication services, SMessaging only processes data required when you register and use the application.',
           ],
           bullets: [
-            'Account identity: display name, email address, phone/WhatsApp number, optional profile photo, and short bio you provide.',
+            'Account identity: display name, email address, international phone number, optional profile photo, and short bio you provide.',
             'Contacts & nicknames: personal contact records and local nickname labels you save to make finding contacts easier.',
             'Conversation content & media: text messages, quote replies, emoji reactions, and image attachments you send in private or group chats.',
             'Technical & call signaling data: online/last-seen presence status, offline message queue markers, and WebRTC voice/video call session metadata.',

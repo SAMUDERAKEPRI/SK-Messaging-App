@@ -20,6 +20,10 @@ import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { ProfileSettingsDrawer } from './components/ProfileSettingsDrawer';
 import type { ForwardTarget } from './components/ShareMessageModal';
 import { SplashScreen } from './components/SplashScreen';
+import {
+  StatusViewerModal,
+  type GroupedStatusFeed,
+} from './components/StatusViewerModal';
 import { auth, isFirebaseConfigured, testFirestoreConnection } from './lib/firebase';
 import {
   DEFAULT_APP_CONFIG,
@@ -66,10 +70,18 @@ import {
   requestNotificationAndSoundPermission,
   type NotificationPermissionState,
 } from './services/notificationService';
-import { unlockNotificationAudio } from './services/notificationSound';
+import {
+  prepareOutgoingCallAudioContext,
+  startOutgoingRingbackTone,
+  stopOutgoingRingbackTone,
+  suspendSynthesizedCallAudio,
+  unlockNotificationAudio,
+} from './services/notificationSound';
 import { syncWebPushToken } from './services/pushRegistrationService';
 import {
   clearLocalSourceCallLogsFirestore,
+  deleteFirestoreStatus,
+  fetchActiveFirestoreStatusById,
   saveUserSyncSettingsFirestore,
   subscribeUserCallLogs,
   subscribeUserSyncSettings,
@@ -106,8 +118,11 @@ import {
 import {
   appendLocalCallHistory,
   clearLocalCallHistory,
+  loadActiveUserStatuses,
   loadLocalCallHistory,
+  loadViewedStatusIds,
   saveFavoriteCallIds,
+  saveUserStatuses,
   saveViewedStatusIds,
 } from './storage/callsAndStatusRepository';
 import { chatRepository, DEFAULT_USER_PREFERENCES } from './storage/chatRepository';
@@ -123,6 +138,7 @@ import type {
   ContactEntry,
   MessageAttachment,
   MessageStatus,
+  MessageStatusReply,
   NetworkState,
   PersistedMessagingState,
   ThreadFilter,
@@ -172,6 +188,10 @@ import {
   type UiLanguage,
 } from './i18n/translations';
 import { LanguageProvider } from './i18n/LanguageContext';
+import {
+  findRememberedActiveStatus,
+  rememberActiveStatusItem,
+} from './utils/statusReplyUtils';
 import { pickAvatarColor } from './utils/validation';
 
 type MobileView = 'list' | 'chat';
@@ -275,6 +295,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [drawerMode, setDrawerMode] = useState<'profile' | 'settings'>('settings');
   const [directHelpTopic, setDirectHelpTopic] = useState<HelpAboutModalTopic>(null);
+  const [quotedViewerFeed, setQuotedViewerFeed] = useState<{
+    feed: GroupedStatusFeed;
+    initialIndex: number;
+  } | null>(null);
   const [newChatOpen, setNewChatOpen] = useState<boolean>(false);
   const [newContactOpen, setNewContactOpen] = useState<boolean>(false);
   const [contactNotice, setContactNotice] = useState<string | null>(null);
@@ -2504,6 +2528,7 @@ export default function App() {
 
   const cleanupCallState = useCallback(() => {
     clearLocalDemoCallTimers();
+    stopOutgoingRingbackTone();
     callSessionRef.current?.dispose();
     callSessionRef.current = null;
     resetCallAudioRouting();
@@ -3055,6 +3080,8 @@ export default function App() {
       return;
     }
 
+    // Aktifkan AudioContext sinkron di dalam gestur klik agar nada sambung keluar diizinkan Android/Browser.
+    prepareOutgoingCallAudioContext();
     cleanupCallState();
 
     if (current.serverConfig.mode !== 'firebase') {
@@ -3081,9 +3108,11 @@ export default function App() {
         mode: 'active',
         callId: demoCallId,
         callType,
+        peerId: target.peerId,
         peerName: target.peerName,
         peerPhotoUrl: target.peerPhotoUrl,
         peerAvatarColor: target.peerAvatarColor,
+        peerIsOnline: true,
         isOutgoing: true,
         phase: 'ringing',
         localStream: null,
@@ -3131,17 +3160,20 @@ export default function App() {
     const peerName = target.peerName || peerUser.displayName;
     const peerAvatarColor = target.peerAvatarColor || peerUser.avatarColor;
     const peerPhotoUrl = target.peerPhotoUrl || peerUser.photoURL;
+    const initialPeerIsOnline = Boolean(peerUser.isOnline);
     const defaultSpeaker = callType === 'video';
 
     setActiveCall({
       mode: 'active',
       callId,
       callType,
+      peerId: peerUser.uid,
       peerName,
       peerPhotoUrl,
       peerAvatarColor,
+      peerIsOnline: initialPeerIsOnline,
       isOutgoing: true,
-      phase: 'ringing',
+      phase: initialPeerIsOnline ? 'ringing' : 'calling',
       localStream: null,
       remoteStream: null,
       remoteStreamRevision: 0,
@@ -3162,9 +3194,11 @@ export default function App() {
           mode: 'active',
           callId: snap.callId,
           callType,
+          peerId: prev?.peerId ?? peerUser.uid,
           peerName: prev?.peerName ?? peerName,
           peerPhotoUrl: prev?.peerPhotoUrl ?? peerPhotoUrl,
           peerAvatarColor: prev?.peerAvatarColor ?? peerAvatarColor,
+          peerIsOnline: prev?.peerIsOnline ?? initialPeerIsOnline,
           isOutgoing: true,
           phase: snap.phase,
           localStream: snap.localStream,
@@ -3186,6 +3220,7 @@ export default function App() {
         caller: current.profile,
         calleeId: peerUser.uid,
         calleeName: peerName,
+        isPeerOnline: initialPeerIsOnline,
       })
       .catch((err) => {
         session.dispose();
@@ -3245,10 +3280,7 @@ export default function App() {
     authorAvatarColor: string;
     statusSummary: string;
     replyText: string;
-    statusId?: string;
-    statusType?: 'text' | 'image' | 'video';
-    mediaUrl?: string;
-    bgColor?: string;
+    statusReply: MessageStatusReply;
   }) => {
     const current = stateRef.current;
     if (!current.session || !current.profile) return;
@@ -3312,10 +3344,8 @@ export default function App() {
     const clientTempId = `stat_rep_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
     const initialStatus: MessageStatus =
       current.networkState === 'online' ? 'sending' : 'queued';
-    const messageBody = getTranslation(activeUiLanguageRef.current).app.statusReplyPrefix(
-      params.statusSummary.slice(0, 60),
-      params.replyText
-    );
+    const messageBody = params.replyText.trim();
+    const lastMessagePreview = messageBody ? `Status · ${messageBody}` : 'Status';
 
     const replyMessage: ChatMessage = {
       id: clientTempId,
@@ -3326,14 +3356,7 @@ export default function App() {
       text: messageBody,
       timestamp: nowTs,
       status: initialStatus,
-      statusReply: {
-        statusId: params.statusId ?? `status_${nowTs}`,
-        statusType: params.statusType ?? 'text',
-        text: params.statusSummary,
-        mediaUrl: params.mediaUrl,
-        bgColor: params.bgColor,
-        authorName: params.authorName,
-      },
+      statusReply: params.statusReply,
     };
 
     setState((prev) => ({
@@ -3342,12 +3365,59 @@ export default function App() {
       messages: upsertMessageSafely(prev.messages, replyMessage),
       threads: prev.threads.map((t) =>
         t.id === targetThreadId
-          ? { ...t, lastMessageAt: nowTs, lastMessageText: messageBody, unreadCount: 0 }
+          ? {
+              ...t,
+              lastMessageAt: nowTs,
+              lastMessageText: lastMessagePreview,
+              unreadCount: 0,
+            }
           : t
       ),
     }));
 
     transportRef.current?.sendMessage(replyMessage, targetThread);
+  };
+
+  const handleOpenStatusFromReply = async (
+    statusReply: MessageStatusReply
+  ): Promise<boolean> => {
+    const current = stateRef.current;
+    if (!current.session || !current.profile || !statusReply.statusId) {
+      return false;
+    }
+
+    let item = findRememberedActiveStatus(statusReply.statusId);
+    if (!item) {
+      item =
+        loadActiveUserStatuses(current.profile.id).find(
+          (entry) => entry.id === statusReply.statusId && entry.expiresAt > Date.now()
+        ) ?? null;
+    }
+    if (!item && current.serverConfig.mode === 'firebase') {
+      item = await fetchActiveFirestoreStatusById(
+        statusReply.statusId,
+        current.session.userId
+      );
+    }
+
+    if (!item || item.expiresAt <= Date.now()) {
+      return false;
+    }
+
+    rememberActiveStatusItem(item);
+    setQuotedViewerFeed({
+      feed: {
+        authorId: item.authorId,
+        authorName: item.authorName || statusReply.authorName,
+        authorAvatarColor: item.authorAvatarColor || pickAvatarColor(item.authorId),
+        authorPhotoUrl: item.authorPhotoUrl,
+        items: [item],
+        latestAt: item.createdAt,
+        hasUnviewed: false,
+      },
+      initialIndex: 0,
+    });
+    return true;
   };
 
   const handleAcceptIncomingCall = (overrideRecord?: CallRecord | null) => {
@@ -3372,9 +3442,11 @@ export default function App() {
       mode: 'active',
       callId,
       callType,
+      peerId: incoming.callerId,
       peerName: incoming.callerName,
       peerPhotoUrl: incoming.callerPhotoURL,
       peerAvatarColor: pickAvatarColor(incoming.callerId),
+      peerIsOnline: true,
       isOutgoing: false,
       phase: 'connecting',
       localStream: null,
@@ -3397,9 +3469,11 @@ export default function App() {
           mode: 'active',
           callId: snap.callId,
           callType,
+          peerId: prev?.peerId ?? incoming.callerId,
           peerName: prev?.peerName ?? incoming.callerName,
           peerPhotoUrl: prev?.peerPhotoUrl ?? incoming.callerPhotoURL,
           peerAvatarColor: prev?.peerAvatarColor ?? pickAvatarColor(incoming.callerId),
+          peerIsOnline: prev?.peerIsOnline ?? true,
           isOutgoing: false,
           phase: snap.phase,
           localStream: snap.localStream,
@@ -3452,6 +3526,7 @@ export default function App() {
 
   const handleEndCall = () => {
     clearLocalDemoCallTimers();
+    stopOutgoingRingbackTone();
     const session = callSessionRef.current;
     callSessionRef.current = null;
     resetCallAudioRouting();
@@ -3530,6 +3605,95 @@ export default function App() {
     );
   };
 
+  // Sinkronkan status kehadiran lawan bicara secara real-time saat panggilan keluar masih menunggu jawaban.
+  useEffect(() => {
+    if (
+      !activeCall ||
+      !activeCall.isOutgoing ||
+      !activeCall.peerId ||
+      (activeCall.phase !== 'calling' && activeCall.phase !== 'ringing') ||
+      state.serverConfig.mode !== 'firebase'
+    ) {
+      return;
+    }
+
+    const peerEntry = directoryUsers.find((u) => u.uid === activeCall.peerId);
+    const nextOnline = Boolean(peerEntry?.isOnline);
+    if (activeCall.peerIsOnline !== nextOnline) {
+      setActiveCall((prev) =>
+        prev && prev.callId === activeCall.callId
+          ? {
+              ...prev,
+              peerIsOnline: nextOnline,
+              phase:
+                prev.phase === 'calling' || prev.phase === 'ringing'
+                  ? nextOnline
+                    ? 'ringing'
+                    : 'calling'
+                  : prev.phase,
+            }
+          : prev
+      );
+    }
+    callSessionRef.current?.setPeerOnline(nextOnline);
+  }, [
+    activeCall?.callId,
+    activeCall?.isOutgoing,
+    activeCall?.peerId,
+    activeCall?.phase,
+    activeCall?.peerIsOnline,
+    directoryUsers,
+    state.serverConfig.mode,
+  ]);
+
+  // Kelola nada sambung panggilan keluar (dial ringback) dan tutup otomatis setelah 2 detik jika tidak dijawab.
+  useEffect(() => {
+    if (!activeCall || activeCall.mode !== 'active') {
+      stopOutgoingRingbackTone();
+      return;
+    }
+
+    if (
+      activeCall.isOutgoing &&
+      (activeCall.phase === 'calling' || activeCall.phase === 'ringing') &&
+      preferences.notificationsAndSound
+    ) {
+      startOutgoingRingbackTone();
+    } else {
+      stopOutgoingRingbackTone();
+      if (activeCall.phase === 'connecting' || activeCall.phase === 'connected') {
+        suspendSynthesizedCallAudio();
+      }
+    }
+
+    if (activeCall.phase === 'missed') {
+      const targetCallId = activeCall.callId;
+      const dismissTimer = window.setTimeout(() => {
+        setActiveCall((prev) =>
+          prev && prev.callId === targetCallId && prev.phase === 'missed' ? null : prev
+        );
+        if (callSessionRef.current?.callId === targetCallId) {
+          callSessionRef.current.dispose();
+          callSessionRef.current = null;
+        }
+      }, 2000);
+      return () => {
+        window.clearTimeout(dismissTimer);
+        stopOutgoingRingbackTone();
+      };
+    }
+
+    return () => {
+      stopOutgoingRingbackTone();
+    };
+  }, [
+    activeCall?.callId,
+    activeCall?.mode,
+    activeCall?.isOutgoing,
+    activeCall?.phase,
+    preferences.notificationsAndSound,
+  ]);
+
   const modalCallView: ActiveCallModalView | null = activeCall
     ? activeCall
     : incomingCallRecord
@@ -3537,9 +3701,11 @@ export default function App() {
           mode: 'incoming',
           callId: incomingCallRecord.id,
           callType: incomingCallRecord.callType,
+          peerId: incomingCallRecord.callerId,
           peerName: incomingCallRecord.callerName,
           peerPhotoUrl: incomingCallRecord.callerPhotoURL,
           peerAvatarColor: pickAvatarColor(incomingCallRecord.callerId),
+          peerIsOnline: true,
           isOutgoing: false,
           phase: 'ringing',
           localStream: null,
@@ -3563,7 +3729,8 @@ export default function App() {
       newChatOpen ||
       newContactOpen ||
       manageModalFocus ||
-      incomingSharePayload
+      incomingSharePayload ||
+      quotedViewerFeed
   );
   const adPlacementContext: AdMobPlacementContext = {
     isAdminRoute: adminRouteActive,
@@ -4137,6 +4304,7 @@ export default function App() {
             onForwardMessage={handleForwardMessage}
             onToggleReaction={handleToggleReaction}
             onDeleteMessage={handleDeleteMessage}
+            onOpenStatusReply={handleOpenStatusFromReply}
             onTypingChange={(threadId, isTyping) => {
               transportRef.current?.sendTyping?.(threadId, isTyping);
             }}
@@ -4211,6 +4379,7 @@ export default function App() {
         mode={drawerMode}
         profile={state.profile}
         connectionMode={state.serverConfig.mode}
+        appConfig={appConfig}
         preferences={preferences}
         userEmail={state.profile.email}
         threads={state.threads}
@@ -4311,6 +4480,50 @@ export default function App() {
           setIncomingSharePayload(null);
         }}
         onSendShare={handleSendIncomingShare}
+      />
+
+      <StatusViewerModal
+        feed={quotedViewerFeed?.feed ?? null}
+        initialIndex={quotedViewerFeed?.initialIndex ?? 0}
+        profile={state.profile}
+        connectionMode={state.serverConfig.mode}
+        now={Date.now()}
+        formatRemaining24h={(expiresAt) => {
+          const diffMs = Math.max(0, expiresAt - Date.now());
+          const hours = Math.floor(diffMs / 3_600_000);
+          const mins = Math.floor((diffMs % 3_600_000) / 60_000);
+          const statusTrans = getTranslation(activeUiLanguage).status;
+          if (hours >= 1) return statusTrans.remainingHours(hours);
+          return statusTrans.remainingMinutes(Math.max(1, mins));
+        }}
+        onMarkViewed={(statusId) => {
+          if (!state.profile) return;
+          const currentViewed = loadViewedStatusIds(state.profile.id);
+          if (currentViewed.includes(statusId)) return;
+          const nextViewed = [...currentViewed, statusId].slice(-200);
+          saveViewedStatusIds(state.profile.id, nextViewed);
+          if (state.serverConfig.mode === 'firebase') {
+            void saveUserSyncSettingsFirestore(state.profile.id, {
+              viewedStatusIds: nextViewed,
+            }).catch(() => {});
+          }
+        }}
+        onDeleteOwnStatus={(statusId) => {
+          if (!state.profile) return;
+          const nextOwn = loadActiveUserStatuses(state.profile.id).filter(
+            (item) => item.id !== statusId
+          );
+          saveUserStatuses(state.profile.id, nextOwn);
+          if (state.serverConfig.mode === 'firebase') {
+            void deleteFirestoreStatus(state.profile.id, statusId).catch(() => {});
+          }
+          setQuotedViewerFeed(null);
+        }}
+        onReplyToStatus={async (replyParams) => {
+          setQuotedViewerFeed(null);
+          await handleReplyToStatus(replyParams);
+        }}
+        onClose={() => setQuotedViewerFeed(null)}
       />
 
       {backExitToastOverlay}

@@ -28,6 +28,7 @@ import type {
   ConnectionMode,
   ContactEntry,
   MessageStatus,
+  MessageStatusReply,
   ThreadFilter,
   UserAppPreferences,
   UserProfile,
@@ -40,10 +41,12 @@ import {
   getLastMessageForThread,
   getMessagePreviewSummary,
 } from '../utils/messagingLogic';
+import { extractStatusReplyBodyText } from '../utils/statusReplyUtils';
 import { useNowTick } from '../hooks/useNowTick';
 import {
   formatFullDateTime,
   formatThreadTimestamp,
+  localizeThreadSubtitle,
 } from '../utils/validation';
 import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
@@ -92,10 +95,7 @@ interface ChatSidebarProps {
     authorAvatarColor: string;
     statusSummary: string;
     replyText: string;
-    statusId?: string;
-    statusType?: 'text' | 'image' | 'video';
-    mediaUrl?: string;
-    bgColor?: string;
+    statusReply: MessageStatusReply;
   }) => Promise<void> | void;
   onChangeSearch: (value: string) => void;
   onChangeFilter: (filter: ThreadFilter) => void;
@@ -272,9 +272,6 @@ export function ChatSidebar({
             preferences={preferences}
             onOpenProfile={onOpenProfile}
             onOpenSettings={onOpenSettings}
-            onOpenNewChat={onOpenNewChat}
-            onOpenContactsTab={() => onChangeMainTab('contacts')}
-            onOpenHelpTopic={onOpenHelpTopic}
           />
         )}
 
@@ -413,7 +410,11 @@ export function ChatSidebar({
                         : t.chats.typing
                       : lastMessage
                         ? getMessagePreviewSummary(lastMessage, profile.id, language)
-                        : thread.lastMessageText ?? thread.subtitle ?? t.chats.noMessagesYet;
+                        : (thread.lastMessageText
+                            ? extractStatusReplyBodyText(thread.lastMessageText)
+                            : undefined) ??
+                          localizeThreadSubtitle(thread.subtitle, language) ??
+                          t.chats.noMessagesYet;
 
                     return (
                       <li key={thread.id}>

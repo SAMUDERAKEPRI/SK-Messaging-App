@@ -10,6 +10,8 @@ let ringtoneAudioEl: HTMLAudioElement | null = null;
 let ringtoneIntervalId: number | null = null;
 let vibrateIntervalId: number | null = null;
 let activeRingtoneCallId: string | null = null;
+let outgoingRingbackIntervalId: number | null = null;
+let activeRingbackStopFn: (() => void) | null = null;
 
 function getAudioContextCtor(): typeof AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -34,6 +36,14 @@ function ensureAudioContext(): AudioContext | null {
     void sharedAudioCtx.resume().catch(() => {});
   }
   return sharedAudioCtx;
+}
+
+export function prepareOutgoingCallAudioContext(): void {
+  if (typeof window === 'undefined') return;
+  const ctx = ensureAudioContext();
+  if (ctx && ctx.state === 'suspended') {
+    void ctx.resume().catch(() => {});
+  }
 }
 
 function getMessageAudioElement(): HTMLAudioElement | null {
@@ -166,6 +176,102 @@ function playSynthesizedRingPulse(): void {
   }
 }
 
+function playOutgoingRingbackPulse(): void {
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => {});
+  }
+
+  activeRingbackStopFn?.();
+  activeRingbackStopFn = null;
+
+  try {
+    const now = ctx.currentTime;
+    const oscA = ctx.createOscillator();
+    const oscB = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscA.type = 'sine';
+    oscB.type = 'sine';
+    oscA.frequency.setValueAtTime(440, now);
+    oscB.frequency.setValueAtTime(480, now);
+
+    gain.gain.setValueAtTime(0.0005, now);
+    gain.gain.exponentialRampToValueAtTime(0.055, now + 0.03);
+    gain.gain.setValueAtTime(0.055, now + 0.94);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 1.0);
+
+    oscA.connect(gain);
+    oscB.connect(gain);
+    gain.connect(ctx.destination);
+
+    let stopped = false;
+    const stopNow = () => {
+      if (stopped) return;
+      stopped = true;
+      try {
+        const stopAt = ctx.currentTime;
+        gain.gain.cancelScheduledValues(stopAt);
+        gain.gain.setValueAtTime(0.0005, stopAt);
+        oscA.stop(stopAt + 0.01);
+        oscB.stop(stopAt + 0.01);
+      } catch {
+        // Abaikan jika oscillator sudah selesai.
+      }
+      try {
+        gain.disconnect();
+      } catch {
+        // Abaikan.
+      }
+    };
+
+    activeRingbackStopFn = stopNow;
+    oscA.onended = () => {
+      if (activeRingbackStopFn === stopNow) {
+        activeRingbackStopFn = null;
+      }
+    };
+
+    oscA.start(now);
+    oscB.start(now);
+    oscA.stop(now + 1.02);
+    oscB.stop(now + 1.02);
+  } catch {
+    // Abaikan pembatasan autoplay peramban.
+  }
+}
+
+export function startOutgoingRingbackTone(): void {
+  if (typeof window === 'undefined') return;
+  if (outgoingRingbackIntervalId !== null) return;
+
+  stopIncomingCallRingtone();
+  playOutgoingRingbackPulse();
+  outgoingRingbackIntervalId = window.setInterval(() => {
+    playOutgoingRingbackPulse();
+  }, 3000);
+}
+
+export function stopOutgoingRingbackTone(): void {
+  if (outgoingRingbackIntervalId !== null && typeof window !== 'undefined') {
+    window.clearInterval(outgoingRingbackIntervalId);
+    outgoingRingbackIntervalId = null;
+  }
+  activeRingbackStopFn?.();
+  activeRingbackStopFn = null;
+}
+
+export const playRingbackTone = startOutgoingRingbackTone;
+export const stopRingbackTone = stopOutgoingRingbackTone;
+
+export function suspendSynthesizedCallAudio(): void {
+  stopOutgoingRingbackTone();
+  stopIncomingCallRingtone();
+  if (sharedAudioCtx && sharedAudioCtx.state === 'running') {
+    void sharedAudioCtx.suspend().catch(() => {});
+  }
+}
+
 export function playMessageNotificationSound(): void {
   if (typeof window === 'undefined') return;
 
@@ -211,6 +317,7 @@ export function startIncomingCallRingtone(callId?: string): void {
     return;
   }
 
+  stopOutgoingRingbackTone();
   stopIncomingCallRingtone();
   activeRingtoneCallId = callId ?? '__active_ring__';
 

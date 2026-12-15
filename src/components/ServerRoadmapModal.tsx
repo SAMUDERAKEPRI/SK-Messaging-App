@@ -34,7 +34,7 @@ const FIREBASE_ARCH_HIGHLIGHTS = [
     horizon: 'Email · Sandi · Telepon',
     icon: ShieldCheck,
     summary:
-      'Setiap pengirim mendaftar dengan Email, Kata Sandi, dan Nomor Telepon / WhatsApp, lalu tersimpan di koleksi users dengan role member dan status pending hingga disetujui Admin.',
+      'Setiap pengirim mendaftar dengan Email, Kata Sandi, dan Nomor Telepon Internasional, lalu tersimpan di koleksi users dengan role member dan status pending hingga disetujui Admin.',
     deliverables: [
       'Login dengan Email & Kata Sandi serta pendaftaran anggota baru dengan Nomor Telepon wajib.',
       'Status persetujuan (pending, active, suspended) dan role (admin, member) dikelola lewat Panel Admin.',

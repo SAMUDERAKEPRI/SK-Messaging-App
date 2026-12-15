@@ -378,6 +378,115 @@ export function sanitizeContactSubtitle(value?: string | null): string | undefin
   return trimmed.replace(/\bSK[\s-]?Messaging\b/gi, 'SMessaging');
 }
 
+export function localizeThreadSubtitle(
+  value?: string | null,
+  lang: UiLanguage = 'id'
+): string | undefined {
+  const cleaned = sanitizeContactSubtitle(value);
+  if (!cleaned) return undefined;
+  const lower = cleaned.toLowerCase();
+
+  if (lower === 'aktif' || lower === 'active') {
+    return lang === 'en' ? 'Active' : 'Aktif';
+  }
+  if (lower === 'aktif di smessaging' || lower === 'active on smessaging') {
+    return lang === 'en' ? 'Active on SMessaging' : 'Aktif di SMessaging';
+  }
+  if (
+    lower === 'aktif di smessaging · pt media samudera kepri' ||
+    lower === 'active on smessaging · pt media samudera kepri'
+  ) {
+    return lang === 'en'
+      ? 'Active on SMessaging · PT Media Samudera Kepri'
+      : 'Aktif di SMessaging · PT Media Samudera Kepri';
+  }
+  if (lower === 'anggota smessaging' || lower === 'smessaging member') {
+    return lang === 'en' ? 'SMessaging Member' : 'Anggota SMessaging';
+  }
+  if (lower === 'grup smessaging' || lower === 'smessaging group') {
+    return lang === 'en' ? 'SMessaging Group' : 'Grup SMessaging';
+  }
+  if (lower === 'slive · tujuan obrolan' || lower === 'slive · chat destination') {
+    return lang === 'en' ? 'SLive · Chat Destination' : 'SLive · Tujuan Obrolan';
+  }
+  if (lower === 'kontak pribadi smessaging' || lower === 'smessaging private contact') {
+    return lang === 'en' ? 'SMessaging Private Contact' : 'Kontak Pribadi SMessaging';
+  }
+
+  return cleaned;
+}
+
+export function localizePrivateFallbackLabel(
+  label?: string | null,
+  lang: UiLanguage = 'id'
+): string {
+  const trimmed = label?.trim();
+  if (!trimmed) return 'Offline';
+  const lower = trimmed.toLowerCase();
+
+  if (lower === 'online') return 'Online';
+  if (lower === 'offline') return 'Offline';
+  if (lower === 'catatan pribadi · online' || lower === 'personal notes · online') {
+    return lang === 'en' ? 'Personal Notes · Online' : 'Catatan Pribadi · Online';
+  }
+  if (lower === 'siap kirim pesan' || lower === 'ready to message') {
+    return lang === 'en' ? 'Ready to message' : 'Siap kirim pesan';
+  }
+  if (lower === 'terakhir dilihat kemarin' || lower === 'last seen yesterday') {
+    return lang === 'en' ? 'Last seen yesterday' : 'Terakhir dilihat kemarin';
+  }
+
+  const lastSeenTimeMatch = trimmed.match(/^(?:Terakhir dilihat|Last seen)\s+(.+)$/i);
+  if (lastSeenTimeMatch) {
+    const rest = lastSeenTimeMatch[1]
+      .replace(/^Kemarin\b/i, lang === 'en' ? 'Yesterday' : 'Kemarin')
+      .replace(/^Yesterday\b/i, lang === 'en' ? 'Yesterday' : 'Kemarin');
+    return lang === 'en' ? `Last seen ${rest}` : `Terakhir dilihat ${rest}`;
+  }
+
+  return trimmed;
+}
+
+export function localizeGroupPresenceLabel(
+  params: {
+    participantCount?: number;
+    members?: Array<{ isOnline?: boolean }>;
+    lastSeenLabel?: string;
+  },
+  lang: UiLanguage = 'id'
+): string {
+  if (params.members && params.members.length > 0) {
+    const total = params.participantCount ?? params.members.length;
+    const onlineCount = params.members.filter((m) => Boolean(m.isOnline)).length;
+    if (lang === 'en') {
+      return onlineCount > 0
+        ? `${total} ${total === 1 ? 'member' : 'members'} · ${onlineCount} online`
+        : `${total} ${total === 1 ? 'member' : 'members'}`;
+    }
+    return onlineCount > 0
+      ? `${total} anggota · ${onlineCount} online`
+      : `${total} anggota`;
+  }
+
+  const raw = params.lastSeenLabel?.trim() || '';
+  const match = raw.match(
+    /^(\d+)\s+(?:anggota|members?)(?:\s+aktif|\s+active)?(?:\s*[·•]\s*(\d+)\s+(?:aktif|active|online))?$/i
+  );
+  if (match) {
+    const total = Number(match[1]);
+    const active = match[2] ? Number(match[2]) : 0;
+    if (lang === 'en') {
+      return active > 0
+        ? `${total} ${total === 1 ? 'member' : 'members'} · ${active} online`
+        : `${total} ${total === 1 ? 'member' : 'members'}`;
+    }
+    return active > 0 ? `${total} anggota · ${active} online` : `${total} anggota`;
+  }
+
+  if (raw) return raw;
+  return lang === 'en' ? 'Group chat' : 'Obrolan grup';
+}
+
 export function combineContactFullName(
   firstName: string,
   lastName: string

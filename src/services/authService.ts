@@ -727,8 +727,8 @@ export class AuthService {
     if (!isValidNormalizedPhone(cleanedPhone)) {
       throw new Error(
         isEn
-          ? 'Please enter a valid international phone / WhatsApp number (E.164).'
-          : 'Nomor telepon / WhatsApp internasional wajib diisi dengan format yang valid.'
+          ? 'Please enter a valid international phone number (E.164).'
+          : 'Nomor telepon internasional wajib diisi dengan format yang valid.'
       );
     }
 
@@ -872,8 +872,8 @@ export class AuthService {
     if (!isValidNormalizedPhone(normalizedPhone)) {
       throw new Error(
         isEn
-          ? 'Please enter a valid international phone / WhatsApp number (7–15 digits).'
-          : 'Masukkan nomor telepon / WhatsApp internasional yang valid (7–15 digit).'
+          ? 'Please enter a valid international phone number (7–15 digits).'
+          : 'Masukkan nomor telepon internasional yang valid (7–15 digit).'
       );
     }
 

@@ -2,6 +2,7 @@ import { ArrowLeft, Check, Save, User, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { NotificationPermissionState } from '../services/notificationService';
 import type {
+  AppGlobalConfig,
   ChatMessage,
   ChatThread,
   ConnectionMode,
@@ -12,9 +13,9 @@ import { admobService } from '../services/admobService';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
 import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
-import { BrandMark } from './BrandLogo';
 import { HelpAndAboutModals, type HelpAboutModalTopic } from './HelpAndAboutModals';
 import { SettingsGroupedSections } from './SettingsGroupedSections';
+import { CompactBrandFooter } from './SiteFooter';
 
 export type DrawerMode = 'profile' | 'settings';
 
@@ -23,6 +24,7 @@ interface ProfileSettingsDrawerProps {
   mode?: DrawerMode;
   profile: UserProfile;
   connectionMode?: ConnectionMode;
+  appConfig?: AppGlobalConfig;
   preferences: UserAppPreferences;
   userEmail?: string | null;
   threads?: ChatThread[];
@@ -41,6 +43,7 @@ export function ProfileSettingsDrawer({
   mode = 'settings',
   profile,
   connectionMode = 'simulasi_lokal',
+  appConfig,
   preferences,
   userEmail,
   threads = [],
@@ -267,13 +270,8 @@ export function ProfileSettingsDrawer({
                 </div>
               </form>
 
-              {/* Footer dengan logo di Halaman Profil */}
-              <footer className="mt-8 flex flex-col items-center justify-center gap-1.5 border-t border-slate-100 pt-4 text-center">
-                <BrandMark size="xs" className="ring-sky-200/50" />
-                <p className="text-[11px] font-medium text-[#52667A]/80 tabular-nums">
-                  SMessaging · PT Media Samudera Kepri · v1.1 (Build 2)
-                </p>
-              </footer>
+              {/* Footer resmi dengan logo di Halaman Profil */}
+              <CompactBrandFooter className="mt-8 border-t border-slate-100" />
             </section>
           ) : (
             /* Halaman Pengaturan Komponen Berkelompok */
@@ -305,6 +303,7 @@ export function ProfileSettingsDrawer({
           topic={modalTopic}
           profile={profile}
           connectionMode={connectionMode}
+          appConfig={appConfig}
           isEnglish={isEnglish}
           onSelectTopic={setModalTopic}
           onClose={() => setModalTopic(null)}

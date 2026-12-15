@@ -4,7 +4,6 @@ import {
   BellRing,
   ChevronRight,
   Cloud,
-  CloudDownload,
   CloudUpload,
   Download,
   Eye,
@@ -15,7 +14,6 @@ import {
   Lock,
   LogOut,
   MessageSquarePlus,
-  RefreshCw,
   RotateCcw,
   Volume2,
 } from 'lucide-react';
@@ -40,8 +38,8 @@ import {
   type NotificationPermissionState,
 } from '../services/notificationService';
 import type { ChatMessage, ChatThread, UserAppPreferences } from '../types/messaging';
-import { BrandMark } from './BrandLogo';
 import type { HelpAboutModalTopic } from './HelpAndAboutModals';
+import { CompactBrandFooter } from './SiteFooter';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -226,11 +224,17 @@ export function SettingsGroupedSections({
     setIsBackingUpDrive(true);
     setDriveFeedback(null);
     try {
-      const res = await performDriveBackupNow(threads, messages, userEmail);
+      const res = await performDriveBackupNow(threads, messages, userEmail, isEnglish);
       setDriveStatus(res.status);
       setDriveFeedback(res.message);
     } catch (err) {
-      setDriveFeedback(err instanceof Error ? err.message : 'Gagal membuat cadangan pesan.');
+      setDriveFeedback(
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to create message backup.'
+            : 'Gagal membuat cadangan pesan.'
+      );
     } finally {
       setIsBackingUpDrive(false);
     }
@@ -846,14 +850,7 @@ export function SettingsGroupedSections({
       </section>
 
       {/* Footer resmi dengan logo */}
-      <footer className="flex flex-col items-center justify-center gap-1.5 pt-3 pb-1 text-center">
-        {includeBrandMarkInFooter && (
-          <BrandMark size="xs" className="ring-sky-200/50" />
-        )}
-        <p className="text-[11px] font-medium text-[#52667A]/80 tabular-nums">
-          SMessaging · PT Media Samudera Kepri · v1.1 (Build 2)
-        </p>
-      </footer>
+      <CompactBrandFooter showLogo={includeBrandMarkInFooter} className="pt-3 pb-1" />
     </div>
   );
 }

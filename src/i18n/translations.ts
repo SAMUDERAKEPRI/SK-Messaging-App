@@ -608,7 +608,11 @@ export interface AppTranslations {
     errorTitle: string;
     connectedTitle: string;
     connectingTitle: string;
+    callingTitle: string;
     ringingTitle: string;
+    noAnswerTitle: string;
+    peerActiveStatus: string;
+    peerOfflineWaiting: string;
     incomingVideoSubtitle: string;
     incomingAudioSubtitle: string;
     waitingPeerAudio: string;
@@ -627,17 +631,23 @@ export interface AppTranslations {
     muteOnAria: string;
     muteLabel: string;
     unmuteLabel: string;
+    micShortLabel: string;
+    mutedShortLabel: string;
     speakerOnAria: string;
     speakerOffAria: string;
     speakerLabel: string;
+    speakerShortLabel: string;
     earpieceLabel: string;
     cameraOffAria: string;
     cameraOnAria: string;
     cameraOnLabel: string;
     cameraOffLabel: string;
+    cameraShortLabel: string;
     switchCameraAria: string;
     switchCameraLabel: string;
+    flipShortLabel: string;
     endCallAria: string;
+    endShortLabel: string;
   };
   confirmDialog: {
     defaultCancel: string;
@@ -1030,7 +1040,7 @@ const ID_TRANSLATIONS: AppTranslations = {
   },
   features: {
     title: 'Fitur',
-    subtitle: 'Obrolan, profil, notifikasi, bahasa, & pengaturan',
+    subtitle: 'Layanan, tautan resmi & pengaturan SMessaging',
     profileFallbackBio: 'Siap terhubung di SMessaging',
     profileButtonSubtitle: 'Profil, notifikasi, privasi, tampilan & aplikasi',
     sectionCommunication: 'Komunikasi',
@@ -1180,7 +1190,7 @@ const ID_TRANSLATIONS: AppTranslations = {
     closeAria: 'Tutup tambah kontak',
     tabQuick: 'Berdasarkan Nomor',
     tabDirectory: 'Direktori',
-    phoneLabel: 'Nomor Telepon / WhatsApp',
+    phoneLabel: 'Nomor Telepon / HP',
     phonePlaceholder: '+6281234567890',
     nicknameLabel: 'Nama Panggilan / Kontak',
     nicknamePlaceholder: 'Contoh: Andi (Kantor Pusat)',
@@ -1397,7 +1407,11 @@ const ID_TRANSLATIONS: AppTranslations = {
     errorTitle: 'Panggilan Terkendala',
     connectedTitle: 'Terhubung',
     connectingTitle: 'Menyambungkan...',
+    callingTitle: 'Memanggil...',
     ringingTitle: 'Berdering...',
+    noAnswerTitle: 'Tidak ada jawaban',
+    peerActiveStatus: 'Aktif',
+    peerOfflineWaiting: 'Pengguna tidak aktif · Menunggu tersambung',
     incomingVideoSubtitle: 'Panggilan video masuk dari SMessaging',
     incomingAudioSubtitle: 'Panggilan suara masuk dari SMessaging',
     waitingPeerAudio: 'Menunggu lawan bicara bergabung...',
@@ -1416,17 +1430,23 @@ const ID_TRANSLATIONS: AppTranslations = {
     muteOnAria: 'Aktifkan mikrofon',
     muteLabel: 'Bisukan',
     unmuteLabel: 'Aktifkan Mic',
+    micShortLabel: 'Mikrofon',
+    mutedShortLabel: 'Bisu',
     speakerOnAria: 'Matikan speaker dan gunakan earpiece',
     speakerOffAria: 'Aktifkan speaker',
     speakerLabel: 'Speaker',
+    speakerShortLabel: 'Speaker',
     earpieceLabel: 'Earpiece',
     cameraOffAria: 'Matikan kamera',
     cameraOnAria: 'Nyalakan kamera',
     cameraOnLabel: 'Kamera Mati',
     cameraOffLabel: 'Kamera Aktif',
+    cameraShortLabel: 'Kamera',
     switchCameraAria: 'Ganti kamera depan atau belakang',
     switchCameraLabel: 'Putar Kamera',
+    flipShortLabel: 'Putar',
     endCallAria: 'Akhiri panggilan',
+    endShortLabel: 'Akhiri',
   },
   confirmDialog: {
     defaultCancel: 'Batal',
@@ -1444,7 +1464,7 @@ const ID_TRANSLATIONS: AppTranslations = {
     registerPasswordPlaceholder: 'Minimal 6 karakter',
     fullNameLabel: 'Nama Lengkap',
     fullNamePlaceholder: 'Nama lengkap Anda',
-    phoneLabel: 'Nomor Telepon / WhatsApp',
+    phoneLabel: 'Nomor Telepon / HP',
     phonePlaceholder: '+6281234567890',
     registerEmailLabel: 'Alamat Email',
     registerEmailPlaceholder: 'nama@email.com',
@@ -1452,7 +1472,7 @@ const ID_TRANSLATIONS: AppTranslations = {
     pendingNotice:
       'Akun baru wajib memverifikasi email dan disetujui oleh pengelola sebelum aktif.',
     autoVerifiedNotice:
-      'Setelah memverifikasi email asli dan nomor WhatsApp/HP, akun Anda akan aktif otomatis.',
+      'Setelah memverifikasi email asli dan nomor telepon internasional, akun Anda akan aktif otomatis.',
     registrationClosedBanner:
       'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola. Silakan masuk jika Anda sudah memiliki akun.',
     orDivider: 'atau',
@@ -1472,7 +1492,7 @@ const ID_TRANSLATIONS: AppTranslations = {
     submittingLogin: 'Memverifikasi...',
     submittingRegister: 'Mendaftarkan akun...',
     errorFullNameMin: 'Nama lengkap wajib diisi minimal 2 karakter.',
-    errorPhoneInvalid: 'Masukkan nomor telepon / WhatsApp internasional yang valid.',
+    errorPhoneInvalid: 'Masukkan nomor telepon internasional yang valid.',
     errorEmailInvalid: 'Format alamat email tidak valid.',
     errorPasswordMin: 'Kata sandi minimal 6 karakter.',
     errorLoginRequired: 'Masukkan email dan kata sandi terlebih dahulu.',
@@ -1491,7 +1511,7 @@ const ID_TRANSLATIONS: AppTranslations = {
     titleSuspended: 'Akses Akun Ditangguhkan',
     titlePending: 'Akun Anda Sedang Ditinjau',
     titleEmailVerify: 'Verifikasi Alamat Email Anda',
-    titleCompletePhone: 'Lengkapi Nomor HP / WhatsApp',
+    titleCompletePhone: 'Lengkapi Nomor Telepon',
     descMaintenance:
       'Kami sedang melakukan pemeliharaan terjadwal untuk menjaga stabilitas layanan. Silakan periksa kembali beberapa saat lagi.',
     descSuspended:
@@ -1501,7 +1521,7 @@ const ID_TRANSLATIONS: AppTranslations = {
     descEmailVerify: (email) =>
       `Kami telah mengirimkan tautan verifikasi asli ke ${email}. Buka kotak masuk atau folder spam Anda, klik tautan verifikasi, lalu tekan tombol cek ulang di bawah.`,
     descCompletePhone:
-      'Untuk terhubung dengan kontak global di SMessaging, masukkan nomor HP / WhatsApp internasional Anda (format E.164).',
+      'Untuk terhubung dengan kontak global di SMessaging, masukkan nomor telepon internasional Anda (format E.164).',
     accountSummaryTitle: 'Informasi Akun',
     accountNameLabel: 'Nama Pengguna',
     accountEmailLabel: 'Email Terdaftar',
@@ -1846,7 +1866,7 @@ const EN_TRANSLATIONS: AppTranslations = {
   },
   features: {
     title: 'Features',
-    subtitle: 'Chats, profile, notifications, language, & settings',
+    subtitle: 'Services, official links & SMessaging settings',
     profileFallbackBio: 'Ready to connect on SMessaging',
     profileButtonSubtitle: 'Profile, notifications, privacy, display & app',
     sectionCommunication: 'Communication',
@@ -1996,7 +2016,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     closeAria: 'Close add contact',
     tabQuick: 'By Phone Number',
     tabDirectory: 'Directory',
-    phoneLabel: 'Phone / WhatsApp Number',
+    phoneLabel: 'Phone Number',
     phonePlaceholder: '+6281234567890',
     nicknameLabel: 'Display / Nickname',
     nicknamePlaceholder: 'Example: Alex (Main Office)',
@@ -2213,7 +2233,11 @@ const EN_TRANSLATIONS: AppTranslations = {
     errorTitle: 'Call Connection Issue',
     connectedTitle: 'Connected',
     connectingTitle: 'Connecting...',
+    callingTitle: 'Calling...',
     ringingTitle: 'Ringing...',
+    noAnswerTitle: 'No Answer',
+    peerActiveStatus: 'Active',
+    peerOfflineWaiting: 'User offline · Waiting to connect',
     incomingVideoSubtitle: 'Incoming SMessaging video call',
     incomingAudioSubtitle: 'Incoming SMessaging voice call',
     waitingPeerAudio: 'Waiting for contact to join...',
@@ -2232,17 +2256,23 @@ const EN_TRANSLATIONS: AppTranslations = {
     muteOnAria: 'Unmute microphone',
     muteLabel: 'Mute',
     unmuteLabel: 'Unmute',
+    micShortLabel: 'Mic',
+    mutedShortLabel: 'Muted',
     speakerOnAria: 'Turn off speaker and switch to earpiece',
     speakerOffAria: 'Turn on speaker',
     speakerLabel: 'Speaker',
+    speakerShortLabel: 'Speaker',
     earpieceLabel: 'Earpiece',
     cameraOffAria: 'Turn off camera',
     cameraOnAria: 'Turn on camera',
     cameraOnLabel: 'Camera Off',
     cameraOffLabel: 'Camera On',
+    cameraShortLabel: 'Camera',
     switchCameraAria: 'Switch front or back camera',
     switchCameraLabel: 'Flip Camera',
+    flipShortLabel: 'Flip',
     endCallAria: 'End call',
+    endShortLabel: 'End',
   },
   confirmDialog: {
     defaultCancel: 'Cancel',
@@ -2260,7 +2290,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     registerPasswordPlaceholder: 'At least 6 characters',
     fullNameLabel: 'Full Name',
     fullNamePlaceholder: 'Your full name',
-    phoneLabel: 'Phone / WhatsApp Number',
+    phoneLabel: 'Phone Number',
     phonePlaceholder: '+6281234567890',
     registerEmailLabel: 'Email Address',
     registerEmailPlaceholder: 'name@email.com',
@@ -2268,7 +2298,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     pendingNotice:
       'Newly registered accounts require email verification and operator approval before becoming active.',
     autoVerifiedNotice:
-      'Once your email and international phone/WhatsApp number are verified, your account activates automatically.',
+      'Once your email and international phone number are verified, your account activates automatically.',
     registrationClosedBanner:
       'New member registration is temporarily paused by the administrator. Please sign in if you already have an account.',
     orDivider: 'or',
@@ -2288,7 +2318,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     submittingLogin: 'Verifying...',
     submittingRegister: 'Creating account...',
     errorFullNameMin: 'Full name must be at least 2 characters.',
-    errorPhoneInvalid: 'Please enter a valid international phone / WhatsApp number.',
+    errorPhoneInvalid: 'Please enter a valid international phone number.',
     errorEmailInvalid: 'Invalid email address format.',
     errorPasswordMin: 'Password must be at least 6 characters.',
     errorLoginRequired: 'Please enter both email and password.',
@@ -2307,7 +2337,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     titleSuspended: 'Account Access Suspended',
     titlePending: 'Your Account Is Under Review',
     titleEmailVerify: 'Verify Your Email Address',
-    titleCompletePhone: 'Complete Your Phone / WhatsApp Number',
+    titleCompletePhone: 'Complete Your Phone Number',
     descMaintenance:
       'We are performing scheduled maintenance to keep the service reliable. Please check back shortly.',
     descSuspended:
@@ -2317,7 +2347,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     descEmailVerify: (email) =>
       `We sent a verification link to ${email}. Open your inbox or spam folder, click the link, then tap Check Again below.`,
     descCompletePhone:
-      'To connect with contacts globally on SMessaging, enter your international Phone / WhatsApp number (E.164 format).',
+      'To connect with contacts globally on SMessaging, enter your international phone number (E.164 format).',
     accountSummaryTitle: 'Account Details',
     accountNameLabel: 'Display Name',
     accountEmailLabel: 'Registered Email',

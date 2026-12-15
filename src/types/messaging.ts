@@ -80,6 +80,17 @@ export interface MessageLinkPreview {
   status?: 'ready' | 'fallback';
 }
 
+export interface MessageStatusReply {
+  statusId: string;
+  statusType: StatusMediaType;
+  text?: string;
+  mediaUrl?: string;
+  bgColor?: string;
+  authorName: string;
+}
+
+export type StatusReplyMetadata = MessageStatusReply;
+
 export type MessageReactions = Record<string, string[]>;
 
 export interface ServerConfig {
@@ -161,15 +172,6 @@ export interface ChatThread {
   roleTag?: string;
 }
 
-export interface StatusReplyMetadata {
-  statusId: string;
-  statusType: 'text' | 'image' | 'video';
-  text?: string;
-  mediaUrl?: string;
-  bgColor?: string;
-  authorName?: string;
-}
-
 export interface ChatMessage {
   id: string;
   clientTempId: string;
@@ -180,12 +182,13 @@ export interface ChatMessage {
   timestamp: number;
   status: MessageStatus;
   replyToId?: string;
-  statusReply?: StatusReplyMetadata;
+  statusReply?: MessageStatusReply;
   attachment?: MessageAttachment;
   linkPreview?: MessageLinkPreview;
   reactions?: MessageReactions;
   uploadProgress?: number;
   uploadError?: string;
+  isSystem?: boolean;
 }
 
 export interface UserAppPreferences {

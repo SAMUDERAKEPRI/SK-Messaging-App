@@ -335,6 +335,25 @@ service cloud.firestore {
         (!('status' in lp) || lp.status in ['ready', 'fallback']);
     }
 
+    function isValidStatusReply(sr) {
+      return sr is map &&
+        sr.keys().hasAll(['statusId', 'statusType', 'authorName']) &&
+        sr.keys().hasOnly([
+          'statusId',
+          'statusType',
+          'text',
+          'mediaUrl',
+          'bgColor',
+          'authorName'
+        ]) &&
+        sr.statusId is string && sr.statusId.size() >= 1 && sr.statusId.size() <= 128 &&
+        sr.statusType in ['text', 'image', 'video'] &&
+        (!('text' in sr) || (sr.text is string && sr.text.size() <= 300)) &&
+        (!('mediaUrl' in sr) || (sr.mediaUrl is string && sr.mediaUrl.size() >= 8 && sr.mediaUrl.size() <= 300000 && (sr.mediaUrl.matches('^https?://.*') || sr.mediaUrl.matches('^data:image/.*')))) &&
+        (!('bgColor' in sr) || (sr.bgColor is string && sr.bgColor.size() <= 64)) &&
+        sr.authorName is string && sr.authorName.size() >= 1 && sr.authorName.size() <= 80;
+    }
+
     function isValidMessage(data, chatId) {
       return data.keys().hasAll([
         'clientTempId',
@@ -355,6 +374,7 @@ service cloud.firestore {
         'text',
         'status',
         'replyToId',
+        'statusReply',
         'attachment',
         'linkPreview',
         'reactions',
@@ -369,6 +389,7 @@ service cloud.firestore {
       data.text is string && data.text.size() <= 4000 &&
       data.status in ['sent', 'delivered', 'read'] &&
       (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() <= 128)) &&
+      (!('statusReply' in data) || isValidStatusReply(data.statusReply)) &&
       (!('attachment' in data) || isValidAttachment(data.attachment)) &&
       (!('linkPreview' in data) || isValidLinkPreview(data.linkPreview)) &&
       (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 12)) &&

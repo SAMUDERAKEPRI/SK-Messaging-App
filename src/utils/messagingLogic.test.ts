@@ -12,6 +12,7 @@ import {
   getQueuedOutboxMessages,
   removeThreadAndMessagesSafely,
   renameGroupThreadSafely,
+  isSystemChatMessage,
   toggleMessageReaction,
   upsertMessageSafely,
 } from './messagingLogic';
@@ -283,3 +284,52 @@ test('canDeleteGroupThread hanya mengizinkan pembuat grup atau admin berstatus a
     false
   );
 });
+
+test('getMessagePreviewSummary membersihkan prefix lama dan menampilkan label ringkas untuk balasan status', () => {
+  const legacyReply: ChatMessage = {
+    id: 'm-legacy',
+    clientTempId: 'tmp-legacy',
+    threadId: 't1',
+    senderId: 'usr-me',
+    senderName: 'Saya',
+    text: '[Replied to Status: "Foto Batam"] ❤️',
+    timestamp: 4000,
+    status: 'sent',
+  };
+  assert.equal(getMessagePreviewSummary(legacyReply, 'usr-me', 'id'), 'Anda: Status · ❤️');
+  assert.equal(getMessagePreviewSummary(legacyReply, 'usr-me', 'en'), 'You: Status · ❤️');
+  assert.equal(getMessagePreviewSummary(legacyReply, 'usr-other', 'en'), 'Status · ❤️');
+});
+
+test('isSystemChatMessage mendeteksi flag isSystem, prefix grp_init/welcome, serta teks pembuatan grup tanpa menandai chat biasa', () => {
+  assert.equal(
+    isSystemChatMessage({
+      ...sampleMessages[0],
+      isSystem: true,
+    }),
+    true
+  );
+  assert.equal(
+    isSystemChatMessage({
+      ...sampleMessages[0],
+      id: 'grp_init_1700000',
+    }),
+    true
+  );
+  assert.equal(
+    isSystemChatMessage({
+      ...sampleMessages[0],
+      clientTempId: 'welcome_1700000',
+    }),
+    true
+  );
+  assert.equal(
+    isSystemChatMessage({
+      ...sampleMessages[0],
+      text: 'Grup "Tim Produk SK" dibuat dengan 4 anggota.',
+    }),
+    true
+  );
+  assert.equal(isSystemChatMessage(sampleMessages[0]), false);
+});
+

@@ -304,3 +304,74 @@ export function extractPrimaryUrlFromText(rawText: string): string | null {
   }
   return null;
 }
+
+function normalizeUrlComparisonKey(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    parsed.hash = '';
+    return parsed.toString().replace(/\/+$/, '').toLowerCase();
+  } catch {
+    return rawUrl.trim().replace(/\/+$/, '').toLowerCase();
+  }
+}
+
+/**
+ * Menghapus URL mentah yang berdiri sendiri (satu-satunya isi pesan atau satu baris penuh)
+ * ketika Kartu Link Preview sudah menampilkannya, agar gelembung chat tetap bersih dan rapi.
+ */
+export function stripRedundantPreviewUrl(
+  rawText: string,
+  preview?: { url: string; title?: string; status?: 'ready' | 'fallback' | 'failed' } | null
+): string {
+  if (
+    !rawText ||
+    !preview?.url ||
+    (preview.status && preview.status !== 'ready' && preview.status !== 'fallback')
+  ) {
+    return rawText;
+  }
+  const targetKey = normalizeUrlComparisonKey(preview.url);
+  if (!targetKey) return rawText;
+
+  const lines = normalizePastedOrDraftText(rawText).split('\n');
+  let removedAny = false;
+
+  const keptLines = lines.filter((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return true;
+    const tokens = parseMessageTokens(trimmed);
+    const linkTokens = tokens.filter((t) => t.type === 'link');
+    if (linkTokens.length !== 1) return true;
+    const nonLinkText = tokens
+      .filter((t) => t.type !== 'link')
+      .map((t) => t.value)
+      .join('')
+      .trim();
+    if (nonLinkText) return true;
+    if (normalizeUrlComparisonKey(linkTokens[0].href) === targetKey) {
+      removedAny = true;
+      return false;
+    }
+    return true;
+  });
+
+  if (!removedAny) return rawText;
+
+  const collapsed = keptLines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (!collapsed) return '';
+
+  if (
+    preview.status === 'ready' &&
+    preview.title &&
+    collapsed.replace(/\s+/g, ' ').toLowerCase() ===
+      preview.title.trim().replace(/\s+/g, ' ').toLowerCase()
+  ) {
+    return '';
+  }
+
+  return collapsed;
+}

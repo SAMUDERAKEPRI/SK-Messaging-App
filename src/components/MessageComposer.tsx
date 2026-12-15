@@ -594,7 +594,7 @@ export function MessageComposer({
           type="file"
           accept="image/*,.zip,application/zip,application/x-zip-compressed,application/x-zip,multipart/x-zip,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv"
           onChange={(e) => void handleFileChange(e)}
-          className="sr-only"
+          className="hidden"
           aria-label={t.composer.attachFileAria}
         />
 
@@ -604,7 +604,7 @@ export function MessageComposer({
           type="file"
           accept="image/*"
           onChange={(e) => void handleFileChange(e)}
-          className="sr-only"
+          className="hidden"
           aria-label={t.composer.attachPhotoAria}
         />
 
