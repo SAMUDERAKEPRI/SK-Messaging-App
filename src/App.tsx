@@ -2408,6 +2408,72 @@ export default function App() {
     }
   };
 
+  const handleSendBroadcast = async (
+    targets: ForwardTarget[],
+    rawText: string
+  ): Promise<number> => {
+    const current = stateRef.current;
+    const text = rawText.trim();
+    if (!current.session || !current.profile || !text || targets.length === 0) {
+      return 0;
+    }
+
+    let sentCount = 0;
+
+    for (const target of targets) {
+      let targetThreadId: string;
+      let resolvedThread: ChatThread | undefined;
+
+      if (target.kind === 'thread') {
+        targetThreadId = target.threadId;
+        resolvedThread = stateRef.current.threads.find((t) => t.id === targetThreadId);
+      } else {
+        const existing = stateRef.current.threads.find(
+          (t) =>
+            t.type === 'private' &&
+            (t.peerUserId === target.peer.uid ||
+              t.participantIds?.includes(target.peer.uid))
+        );
+        if (existing) {
+          targetThreadId = existing.id;
+          resolvedThread = existing;
+        } else if (current.serverConfig.mode === 'firebase') {
+          targetThreadId = await createOrOpenDirectFirestoreThread(
+            current.profile,
+            target.peer
+          );
+          resolvedThread = {
+            id: targetThreadId,
+            type: 'private',
+            title: target.title,
+            peerUserId: target.peer.uid,
+            participantIds: [current.session.userId, target.peer.uid],
+            avatarColor: target.peer.avatarColor,
+            isOnline: target.peer.isOnline,
+            isTyping: false,
+            lastSeenLabel: target.peer.isOnline ? 'Online' : 'Offline',
+            unreadCount: 0,
+            lastMessageAt: Date.now(),
+          };
+        } else {
+          continue;
+        }
+      }
+
+      handleSendMessage(
+        targetThreadId,
+        text,
+        undefined,
+        undefined,
+        undefined,
+        resolvedThread
+      );
+      sentCount += 1;
+    }
+
+    return sentCount;
+  };
+
   const handleToggleReaction = useCallback((messageId: string, emoji: string) => {
     const userId = stateRef.current.session?.userId;
     if (!userId) return;
@@ -4223,6 +4289,7 @@ export default function App() {
               setDrawerMode('settings');
               setSettingsOpen(true);
             }}
+            onSendBroadcast={handleSendBroadcast}
             preferences={preferences}
             onUpdatePreferences={handleUpdatePreferences}
             onNotificationPermissionSynced={(perm) => {

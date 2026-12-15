@@ -19,6 +19,10 @@ export const SMESSAGING_INSTAGRAM_URL =
 export const SMESSAGING_FACEBOOK_URL =
   'https://www.facebook.com/profile.php?id=61597071631810';
 
+export const SAMUDERA_KEPRI_NEWS_URL = 'https://www.samuderakepri.co.id/';
+
+export const SAMUDERA_KEPRI_TV_URL = 'https://samuderakepri.net/';
+
 export const SMESSAGING_SUPPORT_EMAIL = 'support@smessaging.web.id';
 
 export const SMESSAGING_ADMIN_EMAIL = 'admin@smessaging.web.id';

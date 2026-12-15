@@ -275,23 +275,57 @@ export interface AppTranslations {
   features: {
     title: string;
     subtitle: string;
+    settingsShortcutAria: string;
     profileFallbackBio: string;
-    profileButtonSubtitle: string;
-    sectionCommunication: string;
-    newChatTitle: string;
-    newChatSubtitle: string;
-    sectionOfficialLinks: string;
-    officialPortalTitle: string;
-    webAppTitle: string;
-    downloadApkTitle: string;
-    downloadApkSubtitle: string;
+    profileButton: string;
+    broadcastTitle: string;
+    broadcastDesc: string;
+    qrTitle: string;
+    qrDesc: string;
+    mediaTitle: string;
+    mediaDesc: string;
+    settingsTitle: string;
+    settingsDesc: string;
     shareTitle: string;
+    shareDesc: string;
     shareCopiedToast: string;
-    shareActionSubtitle: string;
     shareInviteText: string;
     shareInviteTitle: string;
-    copyLinkAria: (title: string) => string;
-    openLinkAria: (title: string) => string;
+    broadcastModal: {
+      title: string;
+      subtitle: string;
+      searchPlaceholder: string;
+      selectAll: string;
+      clearSelection: string;
+      selectedCount: (count: number) => string;
+      emptyContacts: string;
+      messageLabel: string;
+      messagePlaceholder: string;
+      sending: string;
+      sendCta: (count: number) => string;
+      successToast: (count: number) => string;
+      errorToast: string;
+      closeAria: string;
+    };
+    qrModal: {
+      title: string;
+      subtitle: string;
+      scanHint: string;
+      linkLabel: string;
+      copyButton: string;
+      copiedButton: string;
+      shareButton: string;
+      closeAria: string;
+    };
+    mediaModal: {
+      title: string;
+      subtitle: string;
+      portalTitle: string;
+      portalDesc: string;
+      tvTitle: string;
+      tvDesc: string;
+      closeAria: string;
+    };
   };
   chatRoom: {
     emptyTitle: string;
@@ -1040,25 +1074,60 @@ const ID_TRANSLATIONS: AppTranslations = {
   },
   features: {
     title: 'Fitur',
-    subtitle: 'Layanan, tautan resmi & pengaturan SMessaging',
+    subtitle: 'Layanan & alat cepat SMessaging',
+    settingsShortcutAria: 'Buka Pengaturan Aplikasi',
     profileFallbackBio: 'Siap terhubung di SMessaging',
-    profileButtonSubtitle: 'Profil, notifikasi, privasi, tampilan & aplikasi',
-    sectionCommunication: 'Komunikasi',
-    newChatTitle: 'Obrolan & Grup Baru',
-    newChatSubtitle: 'Buat chat privat atau grup baru',
-    sectionOfficialLinks: 'Tautan Resmi & Bagikan',
-    officialPortalTitle: 'Portal Resmi SMessaging',
-    webAppTitle: 'Aplikasi Web SMessaging',
-    downloadApkTitle: 'Unduh APK Android (v1.1 Build 2)',
-    downloadApkSubtitle: 'Unduh langsung file APK resmi SMessaging untuk Android',
-    shareTitle: 'Bagikan SMessaging',
-    shareCopiedToast: 'Tautan SMessaging disalin ke clipboard!',
-    shareActionSubtitle: 'Bagikan ke teman, tim, & keluarga',
+    profileButton: 'Profil',
+    broadcastTitle: 'Siaran Pesan (Broadcast)',
+    broadcastDesc: 'Kirim pesan atau pengumuman ke beberapa kontak sekaligus',
+    qrTitle: 'Tautan & QR Profil Saya',
+    qrDesc: 'Bagikan tautan atau kode QR Anda untuk terhubung secara global',
+    mediaTitle: 'Berita & TV Samudera Kepri',
+    mediaDesc: 'Baca berita terkini & tonton siaran Samudera Kepri',
+    settingsTitle: 'Pengaturan Aplikasi',
+    settingsDesc: 'Notifikasi, privasi, bahasa, cadangan Google Drive, bantuan & akun',
+    shareTitle: 'Bagikan Aplikasi SMessaging',
+    shareDesc: 'Ajak teman & kolega bergabung di SMessaging',
+    shareCopiedToast: 'Tautan SMessaging disalin ke papan klip!',
     shareInviteText:
       'Ayo terhubung di SMessaging — aplikasi chat, suara, dan panggilan video resmi dari PT Media Samudera Kepri:',
     shareInviteTitle: 'SMessaging — Global Connection',
-    copyLinkAria: (title) => `Salin tautan ${title}`,
-    openLinkAria: (title) => `Buka ${title}`,
+    broadcastModal: {
+      title: 'Siaran Pesan (Broadcast)',
+      subtitle: 'Kirim pesan atau pengumuman ke beberapa kontak sekaligus secara privat',
+      searchPlaceholder: 'Cari kontak...',
+      selectAll: 'Pilih Semua',
+      clearSelection: 'Kosongkan',
+      selectedCount: (count) => `${count} kontak dipilih`,
+      emptyContacts: 'Belum ada kontak yang tersedia untuk dikirimi siaran.',
+      messageLabel: 'Pesan Siaran',
+      messagePlaceholder: 'Tulis pesan atau pengumuman yang ingin dikirim...',
+      sending: 'Mengirim...',
+      sendCta: (count) =>
+        count > 0 ? `Kirim ke ${count} Kontak` : 'Kirim Siaran',
+      successToast: (count) => `Siaran berhasil dikirim ke ${count} kontak.`,
+      errorToast: 'Gagal mengirim siaran pesan. Silakan coba lagi.',
+      closeAria: 'Tutup modal siaran pesan',
+    },
+    qrModal: {
+      title: 'Tautan & QR Profil Saya',
+      subtitle: 'Pindai kode QR atau bagikan tautan resmi untuk terhubung di SMessaging.',
+      scanHint: 'Pindai dengan kamera ponsel untuk membuka SMessaging',
+      linkLabel: 'Tautan Resmi SMessaging',
+      copyButton: 'Salin Tautan',
+      copiedButton: 'Tersalin',
+      shareButton: 'Bagikan',
+      closeAria: 'Tutup modal kode QR',
+    },
+    mediaModal: {
+      title: 'Berita & TV Samudera Kepri',
+      subtitle: 'Akses portal berita resmi dan siaran video Samudera Kepri.',
+      portalTitle: 'Portal Berita Samudera Kepri',
+      portalDesc: 'Berita terkini Kepulauan Riau, nasional & informasi publik',
+      tvTitle: 'Samudera Kepri TV',
+      tvDesc: 'Tonton siaran berita, liputan & tayangan video resmi',
+      closeAria: 'Tutup modal berita dan TV',
+    },
   },
   chatRoom: {
     emptyTitle: 'SMessaging — Siap Terhubung',
@@ -1866,25 +1935,62 @@ const EN_TRANSLATIONS: AppTranslations = {
   },
   features: {
     title: 'Features',
-    subtitle: 'Services, official links & SMessaging settings',
+    subtitle: 'SMessaging services & quick tools',
+    settingsShortcutAria: 'Open App Settings',
     profileFallbackBio: 'Ready to connect on SMessaging',
-    profileButtonSubtitle: 'Profile, notifications, privacy, display & app',
-    sectionCommunication: 'Communication',
-    newChatTitle: 'New Chat & Group',
-    newChatSubtitle: 'Start a private chat or new group',
-    sectionOfficialLinks: 'Official Links & Share',
-    officialPortalTitle: 'Official SMessaging Portal',
-    webAppTitle: 'SMessaging Web App',
-    downloadApkTitle: 'Download Android APK (v1.1 Build 2)',
-    downloadApkSubtitle: 'Download the official SMessaging Android APK directly',
-    shareTitle: 'Share SMessaging',
+    profileButton: 'Profile',
+    broadcastTitle: 'Broadcast',
+    broadcastDesc: 'Send a message or announcement to multiple contacts at once',
+    qrTitle: 'My Profile Link & QR Code',
+    qrDesc: 'Share your link or QR code to connect globally',
+    mediaTitle: 'Samudera Kepri News & TV',
+    mediaDesc: 'Read latest news & watch Samudera Kepri live',
+    settingsTitle: 'App Settings',
+    settingsDesc: 'Notifications, privacy, language, Google Drive backup, help & account',
+    shareTitle: 'Share SMessaging App',
+    shareDesc: 'Invite friends & colleagues to join SMessaging',
     shareCopiedToast: 'SMessaging link copied to clipboard!',
-    shareActionSubtitle: 'Share with friends, teams, & family',
     shareInviteText:
       'Let’s connect on SMessaging — the official chat, voice, and video call app by PT Media Samudera Kepri:',
     shareInviteTitle: 'SMessaging — Global Connection',
-    copyLinkAria: (title) => `Copy link for ${title}`,
-    openLinkAria: (title) => `Open ${title}`,
+    broadcastModal: {
+      title: 'Broadcast Message',
+      subtitle: 'Send a message or announcement privately to multiple contacts at once',
+      searchPlaceholder: 'Search contacts...',
+      selectAll: 'Select All',
+      clearSelection: 'Clear',
+      selectedCount: (count) =>
+        `${count} ${count === 1 ? 'contact' : 'contacts'} selected`,
+      emptyContacts: 'No contacts available to receive broadcasts yet.',
+      messageLabel: 'Broadcast Message',
+      messagePlaceholder: 'Write a message or announcement to send...',
+      sending: 'Sending...',
+      sendCta: (count) =>
+        count > 0 ? `Send to ${count} ${count === 1 ? 'Contact' : 'Contacts'}` : 'Send Broadcast',
+      successToast: (count) =>
+        `Broadcast sent to ${count} ${count === 1 ? 'contact' : 'contacts'}.`,
+      errorToast: 'Failed to send broadcast. Please try again.',
+      closeAria: 'Close broadcast modal',
+    },
+    qrModal: {
+      title: 'My Profile Link & QR Code',
+      subtitle: 'Scan the QR code or share the official link to connect on SMessaging.',
+      scanHint: 'Scan with your phone camera to open SMessaging',
+      linkLabel: 'Official SMessaging Link',
+      copyButton: 'Copy Link',
+      copiedButton: 'Copied',
+      shareButton: 'Share',
+      closeAria: 'Close QR code modal',
+    },
+    mediaModal: {
+      title: 'Samudera Kepri News & TV',
+      subtitle: 'Access the official news portal and video broadcasts from Samudera Kepri.',
+      portalTitle: 'Samudera Kepri News Portal',
+      portalDesc: 'Latest Riau Islands, national news & public updates',
+      tvTitle: 'Samudera Kepri TV',
+      tvDesc: 'Watch news coverage, reports & official video broadcasts',
+      closeAria: 'Close news and TV modal',
+    },
   },
   chatRoom: {
     emptyTitle: 'SMessaging — Ready to Connect',

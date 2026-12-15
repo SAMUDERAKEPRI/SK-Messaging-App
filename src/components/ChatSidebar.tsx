@@ -54,6 +54,7 @@ import { BrandWordmark } from './BrandLogo';
 import { CallsView, type CallPeerTarget } from './CallsView';
 import { ContactsView } from './ContactsView';
 import { FeaturesHubView } from './FeaturesHubView';
+import type { ForwardTarget } from './ShareMessageModal';
 import { StatusView } from './StatusView';
 
 export type MainNavTab = 'chats' | 'contacts' | 'calls' | 'status' | 'features';
@@ -107,6 +108,7 @@ interface ChatSidebarProps {
   onSyncPhoneContacts?: () => Promise<PhoneContactsSyncResult>;
   onOpenProfile?: () => void;
   onOpenSettings: () => void;
+  onSendBroadcast?: (targets: ForwardTarget[], text: string) => Promise<number>;
   preferences?: UserAppPreferences;
   onUpdatePreferences?: (next: UserAppPreferences) => void;
   onNotificationPermissionSynced?: (state: NotificationPermissionState) => void;
@@ -177,6 +179,7 @@ export function ChatSidebar({
   onSyncPhoneContacts,
   onOpenProfile,
   onOpenSettings,
+  onSendBroadcast,
   preferences,
   onUpdatePreferences,
   onNotificationPermissionSynced,
@@ -269,9 +272,14 @@ export function ChatSidebar({
         {activeMainTab === 'features' && (
           <FeaturesHubView
             profile={profile}
+            connectionMode={connectionMode}
+            threads={threads}
+            directoryUsers={directoryUsers}
+            contacts={contacts}
             preferences={preferences}
             onOpenProfile={onOpenProfile}
             onOpenSettings={onOpenSettings}
+            onSendBroadcast={onSendBroadcast}
           />
         )}
 
