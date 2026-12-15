@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Share2,
   SmilePlus,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -384,14 +385,57 @@ export function MessageBubble({
           onClick={() => onToggleMenu(message.id)}
           className={`min-w-0 max-w-full overflow-hidden rounded-2xl px-3.5 py-2.5 transition-colors ${
             isOwn
-              ? 'rounded-br-sm bg-gradient-to-br from-[#00B8F5] to-[#0095D9] text-white shadow-sm'
-              : 'rounded-bl-sm border border-sky-100 bg-white text-[#0A2540] shadow-2xs'
+              ? 'rounded-br-sm bg-gradient-to-br from-[#0088CC]/90 to-[#0077B6]/90 text-white backdrop-blur-md border border-white/20 shadow-xs'
+              : 'rounded-bl-sm border border-sky-200/80 bg-white/90 text-[#0A2540] backdrop-blur-md shadow-2xs'
           }`}
         >
           {!isOwn && isGroup && (
             <p className="mb-0.5 truncate text-xs font-bold text-[#0099E5]">
               {message.senderName}
             </p>
+          )}
+
+          {message.statusReply && (
+            <div
+              className={`mb-2 min-w-0 rounded-xl border p-2 text-xs backdrop-blur-xs ${
+                isOwn
+                  ? 'border-white/30 bg-white/20 text-white'
+                  : 'border-sky-200/90 bg-[#F4FAFF] text-[#0A2540]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5 pb-1">
+                <span className="inline-flex items-center gap-1 rounded-md bg-white/25 px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide uppercase">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  <span>{isEnglish ? 'Status Reply' : 'Balasan Status'}</span>
+                </span>
+                {message.statusReply.authorName && (
+                  <span className="truncate text-[10.5px] font-semibold opacity-90">
+                    {message.statusReply.authorName}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 pt-0.5">
+                {message.statusReply.mediaUrl ? (
+                  <img
+                    src={message.statusReply.mediaUrl}
+                    alt=""
+                    className="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-black/10"
+                  />
+                ) : message.statusReply.bgColor ? (
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white font-bold text-[10px] ${message.statusReply.bgColor}`}
+                  >
+                    Aa
+                  </div>
+                ) : null}
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-[11.5px] leading-snug font-medium italic opacity-95">
+                    "{message.statusReply.text || (isEnglish ? 'Status' : 'Status')}"
+                  </p>
+                </div>
+              </div>
+            </div>
           )}
 
           {replyToMessage && (

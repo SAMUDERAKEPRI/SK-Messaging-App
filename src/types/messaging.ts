@@ -161,6 +161,15 @@ export interface ChatThread {
   roleTag?: string;
 }
 
+export interface StatusReplyMetadata {
+  statusId: string;
+  statusType: 'text' | 'image' | 'video';
+  text?: string;
+  mediaUrl?: string;
+  bgColor?: string;
+  authorName?: string;
+}
+
 export interface ChatMessage {
   id: string;
   clientTempId: string;
@@ -171,6 +180,7 @@ export interface ChatMessage {
   timestamp: number;
   status: MessageStatus;
   replyToId?: string;
+  statusReply?: StatusReplyMetadata;
   attachment?: MessageAttachment;
   linkPreview?: MessageLinkPreview;
   reactions?: MessageReactions;

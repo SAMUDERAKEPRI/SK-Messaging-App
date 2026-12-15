@@ -273,6 +273,7 @@ export default function App() {
   const [appConfig, setAppConfig] = useState<AppGlobalConfig>(DEFAULT_APP_CONFIG);
 
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [drawerMode, setDrawerMode] = useState<'profile' | 'settings'>('settings');
   const [directHelpTopic, setDirectHelpTopic] = useState<HelpAboutModalTopic>(null);
   const [newChatOpen, setNewChatOpen] = useState<boolean>(false);
   const [newContactOpen, setNewContactOpen] = useState<boolean>(false);
@@ -3244,6 +3245,10 @@ export default function App() {
     authorAvatarColor: string;
     statusSummary: string;
     replyText: string;
+    statusId?: string;
+    statusType?: 'text' | 'image' | 'video';
+    mediaUrl?: string;
+    bgColor?: string;
   }) => {
     const current = stateRef.current;
     if (!current.session || !current.profile) return;
@@ -3321,6 +3326,14 @@ export default function App() {
       text: messageBody,
       timestamp: nowTs,
       status: initialStatus,
+      statusReply: {
+        statusId: params.statusId ?? `status_${nowTs}`,
+        statusType: params.statusType ?? 'text',
+        text: params.statusSummary,
+        mediaUrl: params.mediaUrl,
+        bgColor: params.bgColor,
+        authorName: params.authorName,
+      },
     };
 
     setState((prev) => ({
@@ -4035,7 +4048,14 @@ export default function App() {
             onDismissContactNotice={() => setContactNotice(null)}
             isSyncingPhoneContacts={isSyncingPhoneContacts}
             onSyncPhoneContacts={handleSyncPhoneContacts}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenProfile={() => {
+              setDrawerMode('profile');
+              setSettingsOpen(true);
+            }}
+            onOpenSettings={() => {
+              setDrawerMode('settings');
+              setSettingsOpen(true);
+            }}
             preferences={preferences}
             onUpdatePreferences={handleUpdatePreferences}
             onNotificationPermissionSynced={(perm) => {
@@ -4188,9 +4208,13 @@ export default function App() {
 
       <ProfileSettingsDrawer
         open={settingsOpen}
+        mode={drawerMode}
         profile={state.profile}
         connectionMode={state.serverConfig.mode}
         preferences={preferences}
+        userEmail={state.profile.email}
+        threads={state.threads}
+        messages={state.messages}
         onClose={() => setSettingsOpen(false)}
         onUpdateProfile={handleUpdateProfile}
         onUpdatePreferences={handleUpdatePreferences}

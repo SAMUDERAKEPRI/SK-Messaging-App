@@ -92,6 +92,10 @@ interface ChatSidebarProps {
     authorAvatarColor: string;
     statusSummary: string;
     replyText: string;
+    statusId?: string;
+    statusType?: 'text' | 'image' | 'video';
+    mediaUrl?: string;
+    bgColor?: string;
   }) => Promise<void> | void;
   onChangeSearch: (value: string) => void;
   onChangeFilter: (filter: ThreadFilter) => void;
@@ -101,6 +105,7 @@ interface ChatSidebarProps {
   onDismissContactNotice?: () => void;
   isSyncingPhoneContacts?: boolean;
   onSyncPhoneContacts?: () => Promise<PhoneContactsSyncResult>;
+  onOpenProfile?: () => void;
   onOpenSettings: () => void;
   preferences?: UserAppPreferences;
   onUpdatePreferences?: (next: UserAppPreferences) => void;
@@ -170,6 +175,7 @@ export function ChatSidebar({
   onDismissContactNotice,
   isSyncingPhoneContacts,
   onSyncPhoneContacts,
+  onOpenProfile,
   onOpenSettings,
   preferences,
   onUpdatePreferences,
@@ -264,13 +270,11 @@ export function ChatSidebar({
           <FeaturesHubView
             profile={profile}
             preferences={preferences}
-            onUpdatePreferences={onUpdatePreferences}
-            onNotificationPermissionSynced={onNotificationPermissionSynced}
-            onOpenHelpTopic={onOpenHelpTopic}
-            onRequestResetData={onRequestResetData}
-            onRequestLogout={onRequestLogout}
-            onOpenNewChat={onOpenNewChat}
+            onOpenProfile={onOpenProfile}
             onOpenSettings={onOpenSettings}
+            onOpenNewChat={onOpenNewChat}
+            onOpenContactsTab={() => onChangeMainTab('contacts')}
+            onOpenHelpTopic={onOpenHelpTopic}
           />
         )}
 

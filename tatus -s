@@ -1,0 +1,56 @@
+[1mdiff --git a/android/app/build.gradle b/android/app/build.gradle[m
+[1mindex 4ce3012..864a3c4 100644[m
+[1m--- a/android/app/build.gradle[m
+[1m+++ b/android/app/build.gradle[m
+[36m@@ -19,7 +19,7 @@[m [mandroid {[m
+     buildTypes {[m
+         release {[m
+             minifyEnabled false[m
+[31m-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'[m
+[32m+[m[32m            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'[m
+         }[m
+     }[m
+ }[m
+[1mdiff --git a/android/build.gradle b/android/build.gradle[m
+[1mindex f8f0e43..e27a4d7 100644[m
+[1m--- a/android/build.gradle[m
+[1m+++ b/android/build.gradle[m
+[36m@@ -7,7 +7,7 @@[m [mbuildscript {[m
+         mavenCentral()[m
+     }[m
+     dependencies {[m
+[31m-        classpath 'com.android.tools.build:gradle:8.13.0'[m
+[32m+[m[32m        classpath 'com.android.tools.build:gradle:9.5.3'[m
+         classpath 'com.google.gms:google-services:4.4.4'[m
+ [m
+         // NOTE: Do not place your application dependencies here; they belong[m
+[1mdiff --git a/android/gradle.properties b/android/gradle.properties[m
+[1mindex 2e87c52..65681bf 100644[m
+[1m--- a/android/gradle.properties[m
+[1m+++ b/android/gradle.properties[m
+[36m@@ -20,3 +20,13 @@[m [morg.gradle.jvmargs=-Xmx1536m[m
+ # Android operating system, and which are packaged with your app's APK[m
+ # https://developer.android.com/topic/libraries/support-library/androidx-rn[m
+ android.useAndroidX=true[m
+[32m+[m[32mandroid.defaults.buildfeatures.resvalues=true[m
+[32m+[m[32mandroid.sdk.defaultTargetSdkToCompileSdkIfUnset=false[m
+[32m+[m[32mandroid.enableAppCompileTimeRClass=false[m
+[32m+[m[32mandroid.usesSdkInManifest.disallowed=false[m
+[32m+[m[32mandroid.uniquePackageNames=false[m
+[32m+[m[32mandroid.dependency.useConstraints=true[m
+[32m+[m[32mandroid.r8.strictFullModeForKeepRules=false[m
+[32m+[m[32mandroid.r8.optimizedResourceShrinking=false[m
+[32m+[m[32mandroid.builtInKotlin=false[m
+[32m+[m[32mandroid.newDsl=false[m
+[1mdiff --git a/android/gradle/wrapper/gradle-wrapper.properties b/android/gradle/wrapper/gradle-wrapper.properties[m
+[1mindex 7705927..e2b7b1c 100644[m
+[1m--- a/android/gradle/wrapper/gradle-wrapper.properties[m
+[1m+++ b/android/gradle/wrapper/gradle-wrapper.properties[m
+[36m@@ -1,6 +1,6 @@[m
+ distributionBase=GRADLE_USER_HOME[m
+ distributionPath=wrapper/dists[m
+[31m-distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-all.zip[m
+[32m+[m[32mdistributionUrl=https\://services.gradle.org/distributions/gradle-9.6.0-all.zip[m
+ networkTimeout=10000[m
+ validateDistributionUrl=true[m
+ zipStoreBase=GRADLE_USER_HOME[m

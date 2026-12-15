@@ -3,6 +3,9 @@ import {
   Bell,
   BellRing,
   ChevronRight,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
   Download,
   Eye,
   Gauge,
@@ -12,6 +15,7 @@ import {
   Lock,
   LogOut,
   MessageSquarePlus,
+  RefreshCw,
   RotateCcw,
   Volume2,
 } from 'lucide-react';
@@ -22,12 +26,21 @@ import {
   requestAndroidBatteryOptimizationExemption,
 } from '../services/androidAudioBridge';
 import {
+  getDriveBackupStatus,
+  performDriveBackupNow,
+  pruneStaleCache,
+  setDriveBackupFrequency,
+  type BackupFrequency,
+  type DriveBackupStatus,
+} from '../services/driveBackupService';
+import {
   getNotificationPermissionState,
   requestNotificationAndSoundPermission,
   sendTestNotificationAndSound,
   type NotificationPermissionState,
 } from '../services/notificationService';
-import type { UserAppPreferences } from '../types/messaging';
+import type { ChatMessage, ChatThread, UserAppPreferences } from '../types/messaging';
+import { BrandMark } from './BrandLogo';
 import type { HelpAboutModalTopic } from './HelpAndAboutModals';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -39,6 +52,9 @@ interface SettingsGroupedSectionsProps {
   preferences: UserAppPreferences;
   isEnglish: boolean;
   refreshTrigger?: boolean | number;
+  userEmail?: string | null;
+  threads?: ChatThread[];
+  messages?: ChatMessage[];
   onUpdatePreferences: (next: UserAppPreferences) => void;
   onNotificationPermissionSynced?: (state: NotificationPermissionState) => void;
   onOpenTopic: (topic: Exclude<HelpAboutModalTopic, null>) => void;
@@ -51,11 +67,15 @@ export function SettingsGroupedSections({
   preferences,
   isEnglish,
   refreshTrigger,
+  userEmail,
+  threads = [],
+  messages = [],
   onUpdatePreferences,
   onNotificationPermissionSynced,
   onOpenTopic,
   onRequestResetData,
   onRequestLogout,
+  includeBrandMarkInFooter = true,
 }: SettingsGroupedSectionsProps) {
   const [notifPerm, setNotifPerm] = useState<NotificationPermissionState>('default');
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
@@ -64,6 +84,14 @@ export function SettingsGroupedSections({
   const [installPromptEvent, setInstallPromptEvent] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalledPwa, setIsInstalledPwa] = useState(false);
+
+  // Status Google Drive Backup
+  const [driveStatus, setDriveStatus] = useState<DriveBackupStatus>(() =>
+    getDriveBackupStatus(userEmail)
+  );
+  const [isBackingUpDrive, setIsBackingUpDrive] = useState(false);
+  const [driveFeedback, setDriveFeedback] = useState<string | null>(null);
+  const [cacheFeedback, setCacheFeedback] = useState<string | null>(null);
 
   const isAndroidNative = isAndroidCallAudioSupported();
   const currentLanguage = preferences.language ?? 'id';
@@ -93,6 +121,10 @@ export function SettingsGroupedSections({
 
   useEffect(() => {
     setNotifFeedback(null);
+    setDriveFeedback(null);
+    setCacheFeedback(null);
+    setDriveStatus(getDriveBackupStatus(userEmail));
+
     void getNotificationPermissionState().then((perm) => {
       setNotifPerm(perm);
       onNotificationPermissionSynced?.(perm);
@@ -100,7 +132,7 @@ export function SettingsGroupedSections({
     if (isAndroidNative) {
       setBatteryExempt(isAndroidBatteryOptimizationIgnored());
     }
-  }, [refreshTrigger, isAndroidNative, onNotificationPermissionSynced]);
+  }, [refreshTrigger, isAndroidNative, onNotificationPermissionSynced, userEmail]);
 
   const togglePreference = (
     key: 'notificationsAndSound' | 'showOnlineStatus' | 'dataSaverMode'
@@ -186,8 +218,49 @@ export function SettingsGroupedSections({
         setInstallPromptEvent(null);
       }
     } catch {
-      // Abaikan jika dibatalkan.
+      // Abaikan
     }
+  };
+
+  const handleBackupNow = async () => {
+    setIsBackingUpDrive(true);
+    setDriveFeedback(null);
+    try {
+      const res = await performDriveBackupNow(threads, messages, userEmail);
+      setDriveStatus(res.status);
+      setDriveFeedback(res.message);
+    } catch (err) {
+      setDriveFeedback(err instanceof Error ? err.message : 'Gagal membuat cadangan pesan.');
+    } finally {
+      setIsBackingUpDrive(false);
+    }
+  };
+
+  const handleChangeBackupFrequency = (freq: BackupFrequency) => {
+    const next = setDriveBackupFrequency(freq, userEmail);
+    setDriveStatus(next);
+  };
+
+  const handlePruneCache = () => {
+    const res = pruneStaleCache();
+    setCacheFeedback(
+      isEnglish
+        ? `Cleaned ${res.cleanedKeys} temporary items (${res.freedKb} KB freed).`
+        : `Berhasil membersihkan ${res.cleanedKeys} file temporer (${res.freedKb} KB dibebaskan).`
+    );
+    onRequestResetData();
+  };
+
+  const formatLastBackupTime = (ts: number | null) => {
+    if (!ts) return isEnglish ? 'Never backed up' : 'Belum pernah dicadangkan';
+    const d = new Date(ts);
+    return d.toLocaleString(isEnglish ? 'en-US' : 'id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   };
 
   return (
@@ -513,7 +586,104 @@ export function SettingsGroupedSections({
         </div>
       </section>
 
-      {/* c. Bantuan, Info & Legal */}
+      {/* c. Cadangan & Penyimpanan (Google Drive) */}
+      <section aria-label={isEnglish ? 'Backup & Storage' : 'Cadangan & Penyimpanan'}>
+        <h2 className="mb-2 px-1 text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
+          {isEnglish ? 'Backup & Storage (Google Drive)' : 'Cadangan & Penyimpanan'}
+        </h2>
+        <div className="space-y-3.5 rounded-2xl border border-sky-100/90 bg-white p-3.5 shadow-2xs">
+          <div className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-[#0088CC]">
+              <Cloud className="h-4.5 w-4.5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[13.5px] font-semibold text-[#0A2540]">
+                  {isEnglish ? 'Backup Messages (Google Drive)' : 'Cadangan Pesan (Google Drive)'}
+                </p>
+                <span className="inline-flex shrink-0 items-center rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-[#0088CC] ring-1 ring-sky-200/60">
+                  {isEnglish ? 'Ready' : 'Siap'}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-[#52667A]">
+                {isEnglish
+                  ? 'Backup your chat history and attachments securely'
+                  : 'Simpan riwayat obrolan & lampiran secara aman ke Google Drive / lokal'}
+              </p>
+
+              <div className="mt-2 space-y-1 rounded-xl bg-[#F4FAFF] p-2.5 text-xs text-[#0A2540] ring-1 ring-sky-100">
+                <p className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-[#52667A]">
+                    {isEnglish ? 'Last Backup:' : 'Cadangan Terakhir:'}
+                  </span>
+                  <span className="font-semibold text-[#0A2540]">
+                    {formatLastBackupTime(driveStatus.lastBackupTimestamp)}
+                  </span>
+                </p>
+                {driveStatus.backupSizeLabel && (
+                  <p className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-[#52667A]">
+                      {isEnglish ? 'Backup Size:' : 'Ukuran Data:'}
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-[#0088CC]">
+                      {driveStatus.backupSizeLabel}
+                    </span>
+                  </p>
+                )}
+                {userEmail && (
+                  <p className="truncate text-[11px] text-[#52667A]">
+                    {isEnglish ? 'Account:' : 'Akun:'} <span className="font-medium text-[#0A2540]">{userEmail}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Tombol Cadangkan Sekarang & Frekuensi */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={isBackingUpDrive}
+                  onClick={() => void handleBackupNow()}
+                  className="btn-sk-primary inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1 text-[11.5px] font-semibold text-white shadow-2xs disabled:opacity-60"
+                >
+                  <CloudUpload className={`h-3.5 w-3.5 ${isBackingUpDrive ? 'animate-bounce' : ''}`} aria-hidden="true" />
+                  <span>
+                    {isBackingUpDrive
+                      ? isEnglish
+                        ? 'Backing Up...'
+                        : 'Mencadangkan...'
+                      : isEnglish
+                        ? 'Backup Now'
+                        : 'Cadangkan Sekarang'}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px] font-semibold text-[#52667A]">
+                    {isEnglish ? 'Frequency:' : 'Frekuensi:'}
+                  </span>
+                  <select
+                    value={driveStatus.frequency}
+                    onChange={(e) => handleChangeBackupFrequency(e.target.value as BackupFrequency)}
+                    className="rounded-lg border border-sky-200 bg-[#F4FAFF] px-2 py-1 text-[11px] font-semibold text-[#0A2540] focus:border-[#00B4F0] focus:outline-none"
+                  >
+                    <option value="manual">{isEnglish ? 'Manual' : 'Manual'}</option>
+                    <option value="daily">{isEnglish ? 'Daily' : 'Harian'}</option>
+                    <option value="weekly">{isEnglish ? 'Weekly' : 'Mingguan'}</option>
+                  </select>
+                </div>
+              </div>
+
+              {driveFeedback && (
+                <p className="mt-2 text-[11px] font-medium text-[#0088CC]" role="status">
+                  {driveFeedback}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* d. Bantuan, Info & Legal */}
       <section aria-label={isEnglish ? 'Help, Info & Legal' : 'Bantuan, Info & Legal'}>
         <h2 className="mb-2 px-1 text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
           {isEnglish ? 'Help, Info & Legal' : 'Bantuan, Info & Legal'}
@@ -615,7 +785,7 @@ export function SettingsGroupedSections({
         </div>
       </section>
 
-      {/* d. Akun & Data */}
+      {/* e. Akun & Data */}
       <section aria-label={isEnglish ? 'Account & Data' : 'Akun & Data'}>
         <h2 className="mb-2 px-1 text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
           {isEnglish ? 'Account & Data' : 'Akun & Data'}
@@ -623,7 +793,7 @@ export function SettingsGroupedSections({
         <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-sky-100/90 bg-white shadow-2xs">
           <button
             type="button"
-            onClick={onRequestResetData}
+            onClick={handlePruneCache}
             className="flex min-h-[54px] w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-slate-50"
           >
             <div className="flex min-w-0 items-center gap-3">
@@ -636,13 +806,19 @@ export function SettingsGroupedSections({
                 </p>
                 <p className="mt-0.5 text-[11.5px] leading-snug text-[#52667A]">
                   {isEnglish
-                    ? 'Refresh device conversation data without signing out'
-                    : 'Segarkan data percakapan perangkat tanpa keluar akun'}
+                    ? 'Refresh device conversation data & prune temporary cache'
+                    : 'Segarkan data percakapan & bersihkan cache temporer'}
                 </p>
               </div>
             </div>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
           </button>
+
+          {cacheFeedback && (
+            <div className="bg-sky-50 px-4 py-2 text-xs font-medium text-[#0088CC]">
+              {cacheFeedback}
+            </div>
+          )}
 
           <button
             type="button"
@@ -669,8 +845,11 @@ export function SettingsGroupedSections({
         </div>
       </section>
 
-      {/* Footer halus */}
-      <footer className="pt-2 pb-1 text-center">
+      {/* Footer resmi dengan logo */}
+      <footer className="flex flex-col items-center justify-center gap-1.5 pt-3 pb-1 text-center">
+        {includeBrandMarkInFooter && (
+          <BrandMark size="xs" className="ring-sky-200/50" />
+        )}
         <p className="text-[11px] font-medium text-[#52667A]/80 tabular-nums">
           SMessaging · PT Media Samudera Kepri · v1.1 (Build 2)
         </p>

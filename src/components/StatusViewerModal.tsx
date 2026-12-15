@@ -133,6 +133,10 @@ interface StatusViewerModalProps {
     authorAvatarColor: string;
     statusSummary: string;
     replyText: string;
+    statusId?: string;
+    statusType?: 'text' | 'image' | 'video';
+    mediaUrl?: string;
+    bgColor?: string;
   }) => Promise<void> | void;
   onClose: () => void;
 }
@@ -388,6 +392,10 @@ export function StatusViewerModal({
       authorAvatarColor: feed.authorAvatarColor,
       statusSummary: buildStatusSummary(),
       replyText: cleanReply,
+      statusId: currentItem.id,
+      statusType: currentItem.mediaType,
+      mediaUrl: currentItem.mediaDataUrl,
+      bgColor: currentItem.bgStyle,
     });
     setReplyText('');
     setInputFocused(false);
@@ -401,6 +409,10 @@ export function StatusViewerModal({
       authorAvatarColor: feed.authorAvatarColor,
       statusSummary: buildStatusSummary(),
       replyText: emoji,
+      statusId: currentItem.id,
+      statusType: currentItem.mediaType,
+      mediaUrl: currentItem.mediaDataUrl,
+      bgColor: currentItem.bgStyle,
     });
     showToast(
       isEnglish

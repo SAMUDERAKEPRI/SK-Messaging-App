@@ -72,6 +72,10 @@ interface StatusViewProps {
     authorAvatarColor: string;
     statusSummary: string;
     replyText: string;
+    statusId?: string;
+    statusType?: 'text' | 'image' | 'video';
+    mediaUrl?: string;
+    bgColor?: string;
   }) => Promise<void> | void;
   adEligible?: boolean;
 }
