@@ -184,6 +184,48 @@ service cloud.firestore {
       (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidUserDirectoryEntry(data, userId) {
+      return data.keys().hasAll([
+        'uid',
+        'displayName',
+        'role',
+        'status',
+        'online',
+        'lastSeen',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'username',
+        'email',
+        'phoneNumber',
+        'phoneNormalized',
+        'photoURL',
+        'bio',
+        'avatarColor',
+        'role',
+        'status',
+        'online',
+        'lastSeen',
+        'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId &&
+      data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+      (!('username' in data) || (data.username is string && data.username.size() <= 80)) &&
+      (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+      (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24)) &&
+      (!('phoneNormalized' in data) || (data.phoneNormalized is string && data.phoneNormalized.size() <= 24)) &&
+      (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+      (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
+      (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 64)) &&
+      data.role in ['admin', 'member'] &&
+      data.status in ['pending', 'active', 'suspended'] &&
+      data.online is bool &&
+      data.lastSeen is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     function isValidContact(data, contactId) {
       return data.keys().hasAll(['contactUid', 'nickname', 'updatedAt']) &&
         data.keys().hasOnly([
@@ -987,6 +1029,37 @@ service cloud.firestore {
           isNotInMaintenanceOrAdmin()
         );
       }
+    }
+
+    // Koleksi lookup direktori ringan untuk pencarian kontak berdasarkan nomor E.164, email, atau username
+    match /user_directory/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        isOwner(userId) ||
+        isAdmin() ||
+        (
+          resource != null &&
+          'status' in existing() &&
+          existing().status == 'active'
+        )
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        ('status' in existing() && existing().status == 'active')
+      );
+      allow create, update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserDirectoryEntry(incoming(), userId) &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            hasUserDoc(userId) &&
+            incoming().status == userDoc(userId).status &&
+            incoming().role == userDoc(userId).role
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
     }
 
     // Koleksi ruang obrolan privat & grup (untuk pengguna aktif & Admin Operator)

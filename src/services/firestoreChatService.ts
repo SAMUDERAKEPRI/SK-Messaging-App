@@ -439,92 +439,203 @@ export type PhoneLookupResult =
   | { status: 'self'; user: FirestoreUserDirectoryEntry }
   | { status: 'not_found' };
 
+const FIRESTORE_LOOKUP_TIMEOUT_MS = 10_000;
+
+async function withLookupTimeout<T>(promise: Promise<T>, timeoutMs = FIRESTORE_LOOKUP_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Firestore lookup timeout')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+function pickBestPhoneMatch(
+  entries: FirestoreUserDirectoryEntry[],
+  targetPhone: string,
+  excludeUid?: string
+): PhoneLookupResult {
+  const matches = entries.filter(
+    (entry) =>
+      entry.status === 'active' &&
+      (isSameNormalizedPhone(entry.phoneNormalized || entry.phoneNumber, targetPhone) ||
+        isSamePhoneNumber(entry.phoneNumber, targetPhone))
+  );
+  if (matches.length === 0) {
+    return { status: 'not_found' };
+  }
+  const nonSelf = excludeUid ? matches.find((m) => m.uid !== excludeUid) : matches[0];
+  if (nonSelf) {
+    return { status: 'found', user: nonSelf };
+  }
+  return { status: 'self', user: matches[0] };
+}
+
+function pickBestIdentityMatch(
+  entries: FirestoreUserDirectoryEntry[],
+  rawQuery: string,
+  excludeUid?: string
+): PhoneLookupResult {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return { status: 'not_found' };
+
+  const lower = trimmed.toLowerCase();
+  const cleanedHandle = lower.replace(/^@+/, '');
+  const looksLikeEmail = trimmed.includes('@') && !trimmed.startsWith('@');
+  const normalizedPhone = !looksLikeEmail
+    ? normalizePhoneNumber(trimmed) || normalizeComparablePhone(trimmed)
+    : '';
+
+  const matches = entries.filter((entry) => {
+    if (entry.status !== 'active') return false;
+    if (
+      normalizedPhone &&
+      (isSameNormalizedPhone(entry.phoneNormalized || entry.phoneNumber, normalizedPhone) ||
+        isSamePhoneNumber(entry.phoneNumber, normalizedPhone))
+    ) {
+      return true;
+    }
+    const entryEmail = entry.email?.trim().toLowerCase() ?? '';
+    if (looksLikeEmail && entryEmail && entryEmail === lower) {
+      return true;
+    }
+    const entryUsername = entry.username?.trim().toLowerCase().replace(/^@+/, '') ?? '';
+    const entryHandle = entry.handle?.trim().toLowerCase().replace(/^@+/, '') ?? '';
+    const emailLocal = entryEmail.includes('@') ? entryEmail.split('@')[0] : '';
+    const displayLower = entry.displayName.trim().toLowerCase();
+    return Boolean(
+      cleanedHandle &&
+        (entryUsername === cleanedHandle ||
+          entryHandle === cleanedHandle ||
+          emailLocal === cleanedHandle ||
+          displayLower === cleanedHandle)
+    );
+  });
+
+  if (matches.length === 0) {
+    return { status: 'not_found' };
+  }
+  const nonSelf = excludeUid ? matches.find((m) => m.uid !== excludeUid) : matches[0];
+  if (nonSelf) {
+    return { status: 'found', user: nonSelf };
+  }
+  return { status: 'self', user: matches[0] };
+}
+
 export async function findFirestoreUserByPhone(
   rawOrNormalizedPhone: string,
   excludeUid?: string
 ): Promise<PhoneLookupResult> {
-  const { db } = requireFirebaseServices();
   const targetPhone =
     normalizePhoneNumber(rawOrNormalizedPhone) ||
     normalizeComparablePhone(rawOrNormalizedPhone);
   if (!targetPhone) {
     return { status: 'not_found' };
   }
+  return findFirestoreUserByIdentity(targetPhone, excludeUid);
+}
 
-  const path = 'users';
-  const pickBestMatch = (entries: FirestoreUserDirectoryEntry[]): PhoneLookupResult => {
-    const matches = entries.filter(
-      (entry) =>
-        entry.status === 'active' &&
-        (isSameNormalizedPhone(entry.phoneNormalized || entry.phoneNumber, targetPhone) ||
-          isSamePhoneNumber(entry.phoneNumber, targetPhone))
-    );
-    if (matches.length === 0) {
-      return { status: 'not_found' };
-    }
-    const nonSelf = excludeUid ? matches.find((m) => m.uid !== excludeUid) : matches[0];
-    if (nonSelf) {
-      return { status: 'found', user: nonSelf };
-    }
-    return { status: 'self', user: matches[0] };
-  };
-
-  try {
-    try {
-      const normalizedQuery = query(
-        collection(db, path),
-        where('status', '==', 'active'),
-        where('phoneNormalized', '==', targetPhone)
-      );
-      const normalizedSnap = await getDocs(normalizedQuery);
-      if (!normalizedSnap.empty) {
-        const entries = normalizedSnap.docs.map((d) => mapUserDirectoryDoc(d.id, d.data()));
-        const resolved = pickBestMatch(entries);
-        if (resolved.status !== 'not_found') return resolved;
-      }
-    } catch (normErr) {
-      const code =
-        typeof normErr === 'object' && normErr !== null && 'code' in normErr
-          ? String((normErr as { code?: unknown }).code)
-          : '';
-      if (code !== 'failed-precondition') {
-        throw normErr;
-      }
-    }
-
-    try {
-      const exactQuery = query(
-        collection(db, path),
-        where('status', '==', 'active'),
-        where('phoneNumber', '==', targetPhone)
-      );
-      const exactSnap = await getDocs(exactQuery);
-      if (!exactSnap.empty) {
-        const exactEntries = exactSnap.docs.map((d) => mapUserDirectoryDoc(d.id, d.data()));
-        const resolved = pickBestMatch(exactEntries);
-        if (resolved.status !== 'not_found') return resolved;
-      }
-    } catch (exactErr) {
-      const code =
-        typeof exactErr === 'object' && exactErr !== null && 'code' in exactErr
-          ? String((exactErr as { code?: unknown }).code)
-          : '';
-      if (code !== 'failed-precondition') {
-        throw exactErr;
-      }
-    }
-
-    // Fallback untuk akun lama tanpa phoneNormalized atau format lokal (mis. 08...)
-    const fallbackSnap = await getDocs(
-      query(collection(db, path), where('status', '==', 'active'))
-    );
-    const fallbackEntries = fallbackSnap.docs.map((d) =>
-      mapUserDirectoryDoc(d.id, d.data())
-    );
-    return pickBestMatch(fallbackEntries);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+export async function findFirestoreUserByIdentity(
+  rawQuery: string,
+  excludeUid?: string
+): Promise<PhoneLookupResult> {
+  const { db } = requireFirebaseServices();
+  const trimmed = rawQuery.trim();
+  if (!trimmed) {
+    return { status: 'not_found' };
   }
+
+  const lower = trimmed.toLowerCase();
+  const cleanedHandle = lower.replace(/^@+/, '');
+  const looksLikeEmail = trimmed.includes('@') && !trimmed.startsWith('@');
+  const targetPhone = !looksLikeEmail
+    ? normalizePhoneNumber(trimmed) || normalizeComparablePhone(trimmed)
+    : '';
+  const hasDigits = /\d{6,}/.test(trimmed.replace(/[^\d]/g, ''));
+
+  const collectionsToCheck = ['user_directory', 'users'] as const;
+  let lastPermissionOrNetworkError: unknown = null;
+  let anyCollectionReadable = false;
+
+  for (const colName of collectionsToCheck) {
+    const targetedFields: Array<{ field: string; value: string }> = [];
+    if (hasDigits && targetPhone) {
+      targetedFields.push({ field: 'phoneNormalized', value: targetPhone });
+      targetedFields.push({ field: 'phoneNumber', value: targetPhone });
+    }
+    if (looksLikeEmail) {
+      targetedFields.push({ field: 'email', value: lower });
+    }
+    if (colName === 'user_directory' && !hasDigits && !looksLikeEmail && cleanedHandle) {
+      targetedFields.push({ field: 'username', value: cleanedHandle });
+    }
+
+    for (const tf of targetedFields) {
+      try {
+        const snap = await withLookupTimeout(
+          getDocs(
+            query(
+              collection(db, colName),
+              where('status', '==', 'active'),
+              where(tf.field, '==', tf.value),
+              limit(10)
+            )
+          )
+        );
+        anyCollectionReadable = true;
+        if (!snap.empty) {
+          const entries = snap.docs.map((d) => mapUserDirectoryDoc(d.id, d.data()));
+          const resolved =
+            hasDigits && targetPhone
+              ? pickBestPhoneMatch(entries, targetPhone, excludeUid)
+              : pickBestIdentityMatch(entries, trimmed, excludeUid);
+          if (resolved.status !== 'not_found') {
+            return resolved;
+          }
+        }
+      } catch (err) {
+        lastPermissionOrNetworkError = err;
+      }
+    }
+
+    // Fallback scan aktif dibatasi untuk akun lama tanpa field ternormalisasi atau pencarian username/displayName
+    try {
+      const fallbackSnap = await withLookupTimeout(
+        getDocs(
+          query(
+            collection(db, colName),
+            where('status', '==', 'active'),
+            limit(DIRECTORY_USERS_QUERY_LIMIT)
+          )
+        )
+      );
+      anyCollectionReadable = true;
+      const fallbackEntries = fallbackSnap.docs.map((d) =>
+        mapUserDirectoryDoc(d.id, d.data())
+      );
+      const resolved =
+        hasDigits && targetPhone
+          ? pickBestPhoneMatch(fallbackEntries, targetPhone, excludeUid)
+          : pickBestIdentityMatch(fallbackEntries, trimmed, excludeUid);
+      if (resolved.status !== 'not_found') {
+        return resolved;
+      }
+    } catch (err) {
+      lastPermissionOrNetworkError = err;
+    }
+  }
+
+  if (!anyCollectionReadable && lastPermissionOrNetworkError) {
+    handleFirestoreError(lastPermissionOrNetworkError, OperationType.LIST, 'user_directory');
+  }
+  return { status: 'not_found' };
 }
 
 export async function matchFirestoreUsersByPhones(
@@ -540,33 +651,55 @@ export async function matchFirestoreUsersByPhones(
   }
 
   const targetSet = new Set(normalizedTargets);
-  let pool: FirestoreUserDirectoryEntry[] = options?.directoryUsers ?? [];
+  const mergedByUid = new Map<string, FirestoreUserDirectoryEntry>();
+  for (const cached of options?.directoryUsers ?? []) {
+    if (cached.status === 'active') {
+      mergedByUid.set(cached.uid, cached);
+    }
+  }
 
   if (isFirebaseConfigured && firebaseDb) {
-    try {
-      const snap = await getDocs(
-        query(collection(firebaseDb, 'users'), where('status', '==', 'active'))
-      );
-      pool = snap.docs.map((d) => mapUserDirectoryDoc(d.id, d.data()));
-    } catch (err) {
-      if (pool.length === 0) {
-        handleFirestoreError(err, OperationType.LIST, 'users');
+    const collectionsToRead = ['user_directory', 'users'] as const;
+    let lastErr: unknown = null;
+    let readSucceeded = false;
+
+    for (const colName of collectionsToRead) {
+      try {
+        const snap = await withLookupTimeout(
+          getDocs(
+            query(
+              collection(firebaseDb, colName),
+              where('status', '==', 'active'),
+              limit(DIRECTORY_USERS_QUERY_LIMIT)
+            )
+          )
+        );
+        readSucceeded = true;
+        for (const docSnap of snap.docs) {
+          const mapped = mapUserDirectoryDoc(docSnap.id, docSnap.data());
+          if (mapped.status === 'active' && !mergedByUid.has(mapped.uid)) {
+            mergedByUid.set(mapped.uid, mapped);
+          }
+        }
+      } catch (err) {
+        lastErr = err;
       }
+    }
+
+    if (!readSucceeded && mergedByUid.size === 0 && lastErr) {
+      handleFirestoreError(lastErr, OperationType.LIST, 'user_directory');
     }
   }
 
   const matched: FirestoreUserDirectoryEntry[] = [];
-  const seenUids = new Set<string>();
-  for (const user of pool) {
+  for (const user of mergedByUid.values()) {
     if (user.status !== 'active') continue;
     if (options?.excludeUid && user.uid === options.excludeUid) continue;
-    if (seenUids.has(user.uid)) continue;
 
     const candidateNormalized =
       user.phoneNormalized ||
       (user.phoneNumber ? normalizePhoneNumber(user.phoneNumber) : '');
     if (candidateNormalized && targetSet.has(candidateNormalized)) {
-      seenUids.add(user.uid);
       matched.push(user);
     }
   }
@@ -579,15 +712,17 @@ export function subscribeDirectoryUsers(
   onError?: (err: Error) => void
 ): Unsubscribe {
   const { db } = requireFirebaseServices();
-  const path = 'users';
-  const q = query(
-    collection(db, path),
+  let fallbackUnsub: Unsubscribe | null = null;
+  let stopped = false;
+
+  const primaryQuery = query(
+    collection(db, 'users'),
     where('status', '==', 'active'),
     limit(DIRECTORY_USERS_QUERY_LIMIT)
   );
 
-  return onSnapshot(
-    q,
+  const primaryUnsub = onSnapshot(
+    primaryQuery,
     (snapshot) => {
       const users: FirestoreUserDirectoryEntry[] = snapshot.docs
         .map((docSnap) => mapUserDirectoryDoc(docSnap.id, docSnap.data()))
@@ -596,13 +731,44 @@ export function subscribeDirectoryUsers(
       onUsers(users);
     },
     (error) => {
+      if (!stopped && !fallbackUnsub) {
+        const dirQuery = query(
+          collection(db, 'user_directory'),
+          where('status', '==', 'active'),
+          limit(DIRECTORY_USERS_QUERY_LIMIT)
+        );
+        fallbackUnsub = onSnapshot(
+          dirQuery,
+          (snap) => {
+            const users: FirestoreUserDirectoryEntry[] = snap.docs
+              .map((docSnap) => mapUserDirectoryDoc(docSnap.id, docSnap.data()))
+              .filter((u) => u.status === 'active')
+              .sort((a, b) => a.displayName.localeCompare(b.displayName, 'id-ID'));
+            onUsers(users);
+          },
+          () => {
+            try {
+              handleFirestoreError(error, OperationType.LIST, 'users');
+            } catch (wrapped) {
+              onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+            }
+          }
+        );
+        return;
+      }
       try {
-        handleFirestoreError(error, OperationType.LIST, path);
+        handleFirestoreError(error, OperationType.LIST, 'users');
       } catch (wrapped) {
         onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
     }
   );
+
+  return () => {
+    stopped = true;
+    primaryUnsub();
+    fallbackUnsub?.();
+  };
 }
 
 export function subscribeUserContacts(

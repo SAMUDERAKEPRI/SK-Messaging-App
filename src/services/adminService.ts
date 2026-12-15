@@ -31,6 +31,7 @@ import type {
   UserRole,
 } from '../types/messaging';
 import { pickAvatarColor } from '../utils/validation';
+import { syncUserDirectoryRecord } from './authService';
 import { deleteFirestoreChatThread } from './firestoreChatService';
 
 export interface AdminUserRecord {
@@ -420,6 +421,27 @@ export async function updateUserRoleAndStatus(
       status: updates.status,
       updatedAt: serverTimestamp(),
     });
+    const snap = await getDoc(doc(db, 'users', uid)).catch(() => null);
+    if (snap?.exists()) {
+      const d = snap.data() as Record<string, unknown>;
+      await syncUserDirectoryRecord({
+        uid,
+        displayName:
+          typeof d.displayName === 'string' && d.displayName.trim()
+            ? d.displayName
+            : 'Anggota SMessaging',
+        email: typeof d.email === 'string' ? d.email : undefined,
+        phoneNumber: typeof d.phoneNumber === 'string' ? d.phoneNumber : undefined,
+        phoneNormalized:
+          typeof d.phoneNormalized === 'string' ? d.phoneNormalized : undefined,
+        photoURL: typeof d.photoURL === 'string' ? d.photoURL : undefined,
+        bio: typeof d.bio === 'string' ? d.bio : undefined,
+        avatarColor: typeof d.avatarColor === 'string' ? d.avatarColor : undefined,
+        role: updates.role,
+        status: updates.status,
+        online: Boolean(d.online),
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -445,6 +467,12 @@ export async function deleteUserAccountAsAdmin(uid: string): Promise<void> {
     } catch {
       // Lanjutkan menghapus dokumen utama jika subkoleksi kosong atau tidak memiliki izin parsial.
     }
+  }
+
+  try {
+    await deleteDoc(doc(db, 'user_directory', uid));
+  } catch {
+    // Abaikan jika indeks user_directory tidak ada.
   }
 
   try {

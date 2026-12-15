@@ -129,13 +129,6 @@ export function FeaturesHubView({
       onClick: () => setMediaOpen(true),
     },
     {
-      id: 'settings',
-      icon: Settings,
-      title: t.features.settingsTitle,
-      description: t.features.settingsDesc,
-      onClick: onOpenSettings,
-    },
-    {
       id: 'share',
       icon: Share2,
       title: t.features.shareTitle,

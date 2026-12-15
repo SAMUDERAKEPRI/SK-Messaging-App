@@ -26,6 +26,28 @@
       },
       "required": ["uid", "displayName", "email", "role", "status", "online", "lastSeen"]
     },
+    "UserDirectoryEntry": {
+      "title": "UserDirectoryEntry",
+      "description": "Indeks pencarian publik ringan berisi uid, nomor telepon ternormalisasi E.164, username, email, nama tampilan, foto profil, dan status aktif.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "username": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phoneNumber": { "type": "string", "maxLength": 24 },
+        "phoneNormalized": { "type": "string", "maxLength": 24 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 160 },
+        "avatarColor": { "type": "string", "maxLength": 64 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
+        "online": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "status", "online", "lastSeen", "updatedAt"]
+    },
     "Contact": {
       "title": "Contact",
       "description": "Nama panggilan/label kontak pribadi milik pengguna di subkoleksi contacts tanpa mengubah profil asli lawan bicara.",
@@ -308,6 +330,10 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
       "description": "Profil pengguna, nomor telepon, role (admin/member), dan status persetujuan (pending/active/suspended)"
+    },
+    "/user_directory/{userId}": {
+      "schema": { "$ref": "#/entities/UserDirectoryEntry" },
+      "description": "Koleksi indeks pencarian kontak ringan (uid, nomor E.164, email, username, nama, foto, status) bagi pengguna terautentikasi"
     },
     "/users/{userId}/contacts/{contactId}": {
       "schema": { "$ref": "#/entities/Contact" },
