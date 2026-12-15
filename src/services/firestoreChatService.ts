@@ -1115,7 +1115,6 @@ export async function createGroupFirestoreThread(
       senderName: currentProfile.displayName.slice(0, 80),
       participantIds,
       text: `Grup "${title}" dibuat dengan ${participantIds.length} anggota.`,
-      isSystem: true,
       status: 'sent',
       createdAt: serverTimestamp(),
     });
@@ -1161,7 +1160,6 @@ export async function ensureStarterFirestoreThread(
       senderName: currentProfile.displayName.slice(0, 80),
       participantIds: [currentProfile.id],
       text: 'Selamat datang di SMessaging — Global Connection! Ruang ini terhubung langsung untuk komunikasi tim Anda.',
-      isSystem: true,
       status: 'sent',
       createdAt: serverTimestamp(),
     });
