@@ -8,3 +8,6 @@ coverage/
 !.env.example
 !server/.env.example
 .playwright-cli/
+.idea/
+android/.idea/
+android/app/release/
