@@ -3,6 +3,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -896,6 +897,23 @@ export class AuthService {
       if (this.activeRegistrationPromise === task) {
         this.activeRegistrationPromise = null;
       }
+    }
+  }
+
+  async sendPasswordReset(email: string): Promise<void> {
+    const { auth: fbAuth } = requireFirebaseServices();
+    const cleanedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
+      throw new Error(
+        getStoredUiLanguage() === 'en'
+          ? 'Please enter a valid email address first.'
+          : 'Masukkan alamat email yang valid terlebih dahulu.'
+      );
+    }
+    try {
+      await sendPasswordResetEmail(fbAuth, cleanedEmail);
+    } catch (error) {
+      throw new Error(mapFirebaseAuthError(error));
     }
   }
 

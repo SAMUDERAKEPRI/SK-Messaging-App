@@ -81,7 +81,42 @@ export function AuthGateScreen({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [isResettingPassword, setIsResettingPassword] = useState<boolean>(false);
   const [legalModalType, setLegalModalType] = useState<LegalDocumentType | null>(null);
+
+  const handleForgotPassword = async () => {
+    setErrorMessage(null);
+    setResetNotice(null);
+    const trimmed = loginEmail.trim();
+    if (!trimmed) {
+      setErrorMessage(
+        isEnglish
+          ? 'Enter your registered email address first, then tap Forgot password.'
+          : 'Masukkan alamat email terdaftar Anda terlebih dahulu, lalu tekan Lupa kata sandi.'
+      );
+      return;
+    }
+    setIsResettingPassword(true);
+    try {
+      await authService.sendPasswordReset(trimmed);
+      setResetNotice(
+        isEnglish
+          ? `Password reset link sent to ${trimmed}. Please check your inbox or Spam folder.`
+          : `Tautan atur ulang kata sandi telah dikirim ke ${trimmed}. Silakan periksa kotak masuk atau folder Spam Anda.`
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEnglish
+            ? 'Could not send reset email. Please try again.'
+            : 'Gagal mengirim email atur ulang kata sandi. Silakan coba lagi.'
+      );
+    } finally {
+      setIsResettingPassword(false);
+    }
+  };
 
   const isRegistrationOpen =
     appConfig.allowRegistration && appConfig.registrationMode !== 'closed';
@@ -390,12 +425,28 @@ export function AuthGateScreen({
               </div>
 
               <div>
-                <label
-                  htmlFor="auth-login-password"
-                  className="block text-xs font-medium text-[#0A2540] sm:text-sm"
-                >
-                  {isEnglish ? 'Password' : 'Kata Sandi'}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="auth-login-password"
+                    className="block text-xs font-medium text-[#0A2540] sm:text-sm"
+                  >
+                    {isEnglish ? 'Password' : 'Kata Sandi'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void handleForgotPassword()}
+                    disabled={busy || isResettingPassword || !isFirebaseConfigured}
+                    className="text-xs font-medium text-[#008EC4] hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isResettingPassword
+                      ? isEnglish
+                        ? 'Sending...'
+                        : 'Mengirim...'
+                      : isEnglish
+                        ? 'Forgot password?'
+                        : 'Lupa kata sandi?'}
+                  </button>
+                </div>
                 <div className="relative mt-1">
                   <Lock
                     className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#52667A]"
@@ -414,6 +465,15 @@ export function AuthGateScreen({
                   />
                 </div>
               </div>
+
+              {resetNotice && (
+                <div
+                  role="status"
+                  className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-800"
+                >
+                  {resetNotice}
+                </div>
+              )}
 
               {errorMessage && (
                 <div
@@ -541,6 +601,15 @@ export function AuthGateScreen({
                   />
                 </div>
               </div>
+
+              {resetNotice && (
+                <div
+                  role="status"
+                  className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-800"
+                >
+                  {resetNotice}
+                </div>
+              )}
 
               {errorMessage && (
                 <div
