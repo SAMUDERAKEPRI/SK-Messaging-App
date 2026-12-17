@@ -1,10 +1,10 @@
 export const SMESSAGING_ANDROID_APK_URL =
-  'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.2/SMessaging-v1.2-build3.apk';
+  'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.3/SMessaging-v1.3-build4.apk';
 
-export const SMESSAGING_ANDROID_APK_FILENAME = 'SMessaging-v1.2-build3.apk';
+export const SMESSAGING_ANDROID_APK_FILENAME = 'SMessaging-v1.3-build4.apk';
 
 export const SMESSAGING_ANDROID_RELEASE_URL =
-  'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/tag/v1.2';
+  'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/tag/v1.3';
 
 export const SMESSAGING_WEBSITE_URL = 'https://smessaging.web.id';
 
@@ -28,10 +28,10 @@ export const SMESSAGING_SUPPORT_EMAIL = 'support@smessaging.web.id';
 export const SMESSAGING_ADMIN_EMAIL = 'admin@smessaging.web.id';
 
 export const SMESSAGING_RELEASE_STATUS_ID =
-  'Rilis Resmi v1.2 (Build 3)';
+  'Rilis Resmi v1.3 (Build 4)';
 
 export const SMESSAGING_RELEASE_STATUS_EN =
-  'Official Release v1.2 (Build 3)';
+  'Official Release v1.3 (Build 4)';
 
 export const SMESSAGING_OPERATOR_FULL =
   'PT Media Samudera Kepri (Tanjungpinang, Kepulauan Riau)';
