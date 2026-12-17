@@ -1,6 +1,7 @@
 import {
   BookUser,
   CheckCircle2,
+  ExternalLink,
   Loader2,
   MessageSquare,
   Pencil,
@@ -8,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Sparkles,
   Trash2,
   UserPlus,
   Video,
@@ -25,8 +27,10 @@ import type {
   ChatThread,
   ConnectionMode,
   ContactEntry,
+  SponsorConfig,
   UserProfile,
 } from '../types/messaging';
+import { resolveSponsorDisplay } from '../utils/sponsorConfig';
 import {
   isSamePhoneNumber,
   isValidNormalizedPhone,
@@ -50,6 +54,8 @@ interface ContactsViewProps {
   threads: ChatThread[];
   directoryUsers: FirestoreUserDirectoryEntry[];
   contacts: Record<string, ContactEntry>;
+  sponsorConfig?: SponsorConfig;
+  onOpenSponsorInfo?: () => void;
   contactNotice?: string | null;
   onDismissContactNotice?: () => void;
   isSyncingPhoneContacts?: boolean;
@@ -93,6 +99,8 @@ export function ContactsView({
   threads,
   directoryUsers,
   contacts,
+  sponsorConfig,
+  onOpenSponsorInfo,
   contactNotice,
   onDismissContactNotice,
   isSyncingPhoneContacts = false,
@@ -107,6 +115,7 @@ export function ContactsView({
   onStartCallWithPeer,
 }: ContactsViewProps) {
   const { language, isEnglish, t } = useLanguage();
+  const sponsorDisplay = resolveSponsorDisplay(sponsorConfig, t);
   const [searchQuery, setSearchQuery] = useState('');
   const [syncResultBanner, setSyncResultBanner] = useState<{
     ok: boolean;
@@ -685,6 +694,62 @@ export function ContactsView({
               )}
             </div>
           )}
+
+        {sponsorDisplay.enabled && (
+          <section
+            data-contacts-sponsor-card="true"
+            aria-label={t.sponsor.modalTitle}
+            className="mx-4 mt-3 mb-1 rounded-2xl border border-[#0096C7]/20 bg-[#F4FAFF]/75 p-3.5 shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wide text-[#0077B6] uppercase">
+                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{t.sponsor.adBadge}</span>
+              </span>
+              <span className="text-[10px] font-semibold text-[#52667A]">
+                {t.sponsor.verifiedPartner}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs font-bold text-[#0A2540]">
+              {sponsorDisplay.title}
+            </p>
+            <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#52667A]">
+              {sponsorDisplay.description}
+            </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              {sponsorDisplay.ctaUrl ? (
+                <a
+                  href={sponsorDisplay.ctaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-sk-primary inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-semibold text-white"
+                >
+                  <span>{sponsorDisplay.ctaLabel}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenSponsorInfo}
+                  aria-label={t.sponsor.infoButtonAria}
+                  className="btn-sk-primary inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-semibold text-white"
+                >
+                  <span>{sponsorDisplay.ctaLabel}</span>
+                </button>
+              )}
+
+              {sponsorDisplay.ctaUrl && onOpenSponsorInfo && (
+                <button
+                  type="button"
+                  onClick={onOpenSponsorInfo}
+                  className="inline-flex min-h-[32px] items-center rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0A2540] transition-colors hover:bg-sky-50"
+                >
+                  {t.sponsor.modalTitle}
+                </button>
+              )}
+            </div>
+          </section>
+        )}
 
         {resolvedContacts.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-12 text-center">

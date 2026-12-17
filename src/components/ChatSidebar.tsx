@@ -12,10 +12,13 @@ import {
   Paperclip,
   Phone,
   Search,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { DEFAULT_SPONSOR_CONFIG } from '../services/adminService';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type { PhoneContactsSyncResult } from '../services/phoneContactsService';
 import type { NotificationPermissionState } from '../services/notificationService';
@@ -43,6 +46,7 @@ import {
 } from '../utils/messagingLogic';
 import { extractStatusReplyBodyText } from '../utils/statusReplyUtils';
 import { useNowTick } from '../hooks/useNowTick';
+import { resolveSponsorDisplay } from '../utils/sponsorConfig';
 import {
   formatFullDateTime,
   formatThreadTimestamp,
@@ -55,6 +59,7 @@ import { CallsView, type CallPeerTarget } from './CallsView';
 import { ContactsView } from './ContactsView';
 import { FeaturesHubView } from './FeaturesHubView';
 import type { ForwardTarget } from './ShareMessageModal';
+import { SponsorInfoModal } from './SponsorInfoModal';
 import { StatusView } from './StatusView';
 
 export type MainNavTab = 'chats' | 'contacts' | 'calls' | 'status' | 'features';
@@ -194,6 +199,10 @@ export function ChatSidebar({
 }: ChatSidebarProps) {
   const now = useNowTick();
   const { language, t } = useLanguage();
+  const [sponsorModalOpen, setSponsorModalOpen] = useState(false);
+
+  const sponsorConfig = appConfig?.sponsorConfig ?? DEFAULT_SPONSOR_CONFIG;
+  const sponsorDisplay = resolveSponsorDisplay(sponsorConfig, t);
 
   const filteredThreads = filterAndSortThreads(threads, messages, searchQuery, filter);
   const totalUnread = countTotalUnread(threads);
@@ -222,6 +231,8 @@ export function ChatSidebar({
             threads={threads}
             directoryUsers={directoryUsers}
             contacts={contacts}
+            sponsorConfig={sponsorConfig}
+            onOpenSponsorInfo={() => setSponsorModalOpen(true)}
             contactNotice={contactNotice}
             onDismissContactNotice={onDismissContactNotice}
             isSyncingPhoneContacts={isSyncingPhoneContacts}
@@ -285,7 +296,7 @@ export function ChatSidebar({
 
         {activeMainTab === 'chats' && (
           <div className="relative flex min-h-0 flex-1 flex-col bg-white">
-            {/* Header Chat: Judul SMessaging utuh di kiri */}
+            {/* Header Chat: Judul SMessaging utuh di kiri & Pill Sponsor resmi di kanan */}
             <header
               data-chat-header="true"
               className="flex min-h-[60px] shrink-0 items-center justify-between gap-2 border-b border-sky-100/80 bg-white px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-4"
@@ -293,6 +304,19 @@ export function ChatSidebar({
               <div className="shrink-0 whitespace-nowrap">
                 <BrandWordmark size="sm" />
               </div>
+
+              {sponsorDisplay.enabled && (
+                <button
+                  type="button"
+                  data-sponsor-pill="true"
+                  onClick={() => setSponsorModalOpen(true)}
+                  aria-label={`${t.chats.sponsorPillAria}: ${sponsorDisplay.pillLabel}`}
+                  className="inline-flex min-w-0 max-w-[48%] shrink items-center gap-1.5 rounded-full border border-[#0096C7]/25 bg-[#F4FAFF] px-2.5 py-1.5 text-[11px] font-semibold text-[#0A2540] transition-colors hover:border-[#0096C7]/45 hover:bg-[#E0F2FE]/80 focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/40 sm:max-w-[190px]"
+                >
+                  <Sparkles className="h-3 w-3 shrink-0 text-[#0077B6]" aria-hidden="true" />
+                  <span className="truncate">{sponsorDisplay.pillLabel}</span>
+                </button>
+              )}
             </header>
 
             <AdMobSlot
@@ -675,6 +699,20 @@ export function ChatSidebar({
           <span className="truncate">{t.nav.features}</span>
         </button>
       </nav>
+
+      <SponsorInfoModal
+        open={sponsorModalOpen}
+        sponsorConfig={sponsorConfig}
+        onOpenPolicy={
+          onOpenHelpTopic
+            ? () => {
+                setSponsorModalOpen(false);
+                onOpenHelpTopic('policy');
+              }
+            : undefined
+        }
+        onClose={() => setSponsorModalOpen(false)}
+      />
     </aside>
   );
 }
