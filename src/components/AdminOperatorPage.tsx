@@ -1449,7 +1449,7 @@ export function AdminOperatorPage({
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
-                  <span>Persetujuan akun terpusat, penangguhan, dan penegakan aturan grup PSE</span>
+                  <span>Keamanan, moderasi, penangguhan, dan penegakan aturan grup PSE</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
