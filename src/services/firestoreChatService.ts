@@ -1350,8 +1350,10 @@ export async function createGroupFirestoreThread(
 }
 
 export async function ensureStarterFirestoreThread(
-  currentProfile: UserProfile
+  _currentProfile: UserProfile
 ): Promise<void> {
+  // Dinonaktifkan agar pendaftar baru memulai dengan daftar chat bersih (tanpa grup 1 anggota otomatis).
+  return;
   const { db } = requireFirebaseServices();
   const chatsPath = 'chats';
   try {
