@@ -1,5 +1,7 @@
 import {
   ArrowLeft,
+  Eye,
+  EyeOff,
   Lock,
   Mail,
   ShieldAlert,
@@ -74,12 +76,14 @@ export function AuthGateScreen({
 
   const [loginEmail, setLoginEmail] = useState<string>('');
   const [loginPassword, setLoginPassword] = useState<string>('');
+  const [showLoginPassword, setShowLoginPassword] = useState<boolean>(false);
 
   const [fullName, setFullName] = useState<string>('');
   const [registerEmail, setRegisterEmail] = useState<string>('');
   const [countryCode, setCountryCode] = useState<string>('+62');
   const [phoneInput, setPhoneInput] = useState<string>('');
   const [registerPassword, setRegisterPassword] = useState<string>('');
+  const [showRegisterPassword, setShowRegisterPassword] = useState<boolean>(false);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState<boolean>(false);
@@ -563,15 +567,37 @@ export function AuthGateScreen({
                   />
                   <input
                     id="auth-login-password"
-                    type="password"
+                    type={showLoginPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     required
                     placeholder={isEnglish ? 'Enter your password' : 'Masukkan kata sandi'}
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     disabled={busy}
-                    className="min-h-[44px] w-full rounded-2xl border border-sky-200 bg-white pr-3.5 pl-10 text-sm text-[#0A2540] placeholder:text-slate-400 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
+                    className="min-h-[44px] w-full rounded-2xl border border-sky-200 bg-white pr-11 pl-10 text-sm text-[#0A2540] placeholder:text-slate-400 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPassword((prev) => !prev)}
+                    disabled={busy}
+                    aria-pressed={showLoginPassword}
+                    aria-label={
+                      showLoginPassword
+                        ? isEnglish
+                          ? 'Hide password'
+                          : 'Sembunyikan kata sandi'
+                        : isEnglish
+                          ? 'Show password'
+                          : 'Tampilkan kata sandi'
+                    }
+                    className="absolute inset-y-0 right-1.5 flex w-9 items-center justify-center rounded-xl text-[#52667A] transition-colors hover:text-[#0A2540] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00B4F0]/40 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {showLoginPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
               </div>
 
@@ -700,15 +726,37 @@ export function AuthGateScreen({
                   />
                   <input
                     id="auth-register-password"
-                    type="password"
+                    type={showRegisterPassword ? 'text' : 'password'}
                     autoComplete="new-password"
                     required
                     placeholder={isEnglish ? 'At least 6 characters' : 'Minimal 6 karakter'}
                     value={registerPassword}
                     onChange={(e) => setRegisterPassword(e.target.value)}
                     disabled={busy || !isRegistrationOpen}
-                    className="min-h-[44px] w-full rounded-2xl border border-sky-200 bg-white pr-3.5 pl-10 text-sm text-[#0A2540] placeholder:text-slate-400 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:bg-slate-50"
+                    className="min-h-[44px] w-full rounded-2xl border border-sky-200 bg-white pr-11 pl-10 text-sm text-[#0A2540] placeholder:text-slate-400 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:bg-slate-50"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowRegisterPassword((prev) => !prev)}
+                    disabled={busy || !isRegistrationOpen}
+                    aria-pressed={showRegisterPassword}
+                    aria-label={
+                      showRegisterPassword
+                        ? isEnglish
+                          ? 'Hide password'
+                          : 'Sembunyikan kata sandi'
+                        : isEnglish
+                          ? 'Show password'
+                          : 'Tampilkan kata sandi'
+                    }
+                    className="absolute inset-y-0 right-1.5 flex w-9 items-center justify-center rounded-xl text-[#52667A] transition-colors hover:text-[#0A2540] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00B4F0]/40 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {showRegisterPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
               </div>
 
