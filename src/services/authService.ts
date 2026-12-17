@@ -577,6 +577,9 @@ async function syncUserDocumentToFirestore(
         ? getCountryDisplayName(resolvedCountryCode, getStoredUiLanguage())
         : undefined);
 
+    const initialStatus: UserAccountStatus =
+      provider === 'google' || resolvedEmailVerified ? 'active' : 'pending';
+
     await setDoc(userRef, {
       uid: user.uid,
       displayName: base.profile.displayName,
@@ -592,27 +595,29 @@ async function syncUserDocumentToFirestore(
       ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
       ...(devicePublicKey ? { e2eePublicKey: devicePublicKey } : {}),
       role: 'member',
-      status: 'active',
+      status: initialStatus,
       online: true,
       lastSeen: serverTimestamp(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
 
-    await syncUserDirectoryRecord({
-      uid: user.uid,
-      displayName: base.profile.displayName,
-      email: resolvedEmail,
-      phoneNumber: phoneToSave,
-      phoneNormalized,
-      photoURL: (user.photoURL ?? '').slice(0, 500),
-      bio: base.profile.bio,
-      avatarColor: base.profile.avatarColor,
-      ...(devicePublicKey ? { e2eePublicKey: devicePublicKey } : {}),
-      role: 'member',
-      status: 'active',
-      online: true,
-    });
+    if (initialStatus === 'active') {
+      await syncUserDirectoryRecord({
+        uid: user.uid,
+        displayName: base.profile.displayName,
+        email: resolvedEmail,
+        phoneNumber: phoneToSave,
+        phoneNormalized,
+        photoURL: (user.photoURL ?? '').slice(0, 500),
+        bio: base.profile.bio,
+        avatarColor: base.profile.avatarColor,
+        ...(devicePublicKey ? { e2eePublicKey: devicePublicKey } : {}),
+        role: 'member',
+        status: 'active',
+        online: true,
+      });
+    }
 
     return {
       ...base.profile,
@@ -625,7 +630,7 @@ async function syncUserDocumentToFirestore(
       ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
       ...(devicePublicKey ? { e2eePublicKey: devicePublicKey } : {}),
       role: 'member',
-      status: 'active',
+      status: initialStatus,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userPath);

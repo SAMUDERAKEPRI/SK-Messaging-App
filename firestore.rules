@@ -806,7 +806,10 @@ service cloud.firestore {
           incoming().phoneNumber.size() >= 7
         ) &&
         incoming().role == 'member' &&
-        incoming().status == 'active' &&
+        (
+          (incoming().authProvider == 'google' && incoming().status == 'active') ||
+          (incoming().authProvider == 'email' && incoming().status == 'pending')
+        ) &&
         incoming().lastSeen == request.time &&
         (!('createdAt' in incoming()) || incoming().createdAt == request.time) &&
         (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
