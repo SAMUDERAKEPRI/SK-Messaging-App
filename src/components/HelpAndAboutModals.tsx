@@ -919,7 +919,7 @@ export function HelpAndAboutModals({
                         <p className="text-xs font-bold text-[#0A2540]">
                           {pkg.name}{' '}
                           <span className="font-normal text-[#52667A] tabular-nums">
-                            v{pkg.version}
+                            {/^[0-9]/.test(pkg.version) ? `v${pkg.version}` : pkg.version}
                           </span>
                         </p>
                         <span className="shrink-0 rounded-full bg-[#E0F2FE] px-2 py-0.5 text-[10px] font-bold text-[#0A2540]">
@@ -951,7 +951,7 @@ export function HelpAndAboutModals({
                       <p className="text-xs font-bold text-[#0A2540]">
                         {pkg.name}{' '}
                         <span className="font-normal text-[#52667A] tabular-nums">
-                          v{pkg.version}
+                          {/^[0-9]/.test(pkg.version) ? `v${pkg.version}` : pkg.version}
                         </span>
                       </p>
                       <span className="shrink-0 rounded-full bg-[#E0F2FE] px-2 py-0.5 text-[10px] font-bold text-[#0A2540]">
