@@ -26,6 +26,7 @@ import {
   setCallSpeakerEnabled,
 } from './androidAudioBridge';
 import { suspendSynthesizedCallAudio } from './notificationSound';
+import { triggerRemotePushNotification } from './pushNotifyService';
 import type {
   CallIceCandidate,
   CallRecord,
@@ -1183,6 +1184,17 @@ export class WebRTCCallSession {
         updatedAt: serverTimestamp(),
       });
       this.callDocCreated = true;
+      void triggerRemotePushNotification({
+        kind: 'call',
+        recipientUids: [params.calleeId],
+        title: params.caller.displayName.trim().slice(0, 80) || 'SMessaging Member',
+        body:
+          this.callType === 'video'
+            ? 'Panggilan video masuk'
+            : 'Panggilan suara masuk',
+        callId: this.callId,
+        callType: this.callType,
+      });
     } catch (error) {
       this.cleanupMediaAndListeners();
       handleFirestoreError(error, OperationType.CREATE, callPath);

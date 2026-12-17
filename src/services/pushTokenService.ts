@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from './firebaseConfig';
+import { db, isFirebaseConfigured } from '../lib/firebase';
 
 let fcmListenersRegistered = false;
 let currentUidForToken: string | null = null;

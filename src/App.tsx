@@ -78,6 +78,7 @@ import {
   unlockNotificationAudio,
 } from './services/notificationSound';
 import { syncWebPushToken } from './services/pushRegistrationService';
+import { registerAndroidFcmPush } from './services/pushTokenService';
 import {
   clearLocalSourceCallLogsFirestore,
   deleteFirestoreStatus,
@@ -831,8 +832,22 @@ export default function App() {
       }
     }
 
-    const fcmUid = stateRef.current.session?.mode === 'firebase' ? stateRef.current.currentUser?.id : '';
-    if (fcmUid) { void registerAndroidFcmPush({ uid: fcmUid, onOpenThread: (tid) => { if (stateRef.current.threads.some((x) => x.id === tid)) { handleSelectThreadRef.current(tid); } else { pendingLaunchThreadIdRef.current = tid; } } }); }
+    const fcmUid =
+      stateRef.current.session?.mode === 'firebase'
+        ? stateRef.current.profile?.id || stateRef.current.session.userId
+        : '';
+    if (fcmUid) {
+      void registerAndroidFcmPush({
+        uid: fcmUid,
+        onOpenThread: (tid: string) => {
+          if (stateRef.current.threads.some((x) => x.id === tid)) {
+            handleSelectThreadRef.current(tid);
+          } else {
+            pendingLaunchThreadIdRef.current = tid;
+          }
+        },
+      });
+    }
 
     void initMessagingNotifications({
       requestPermission: notificationsEnabled,
@@ -2616,10 +2631,24 @@ export default function App() {
     }));
 
     if (nextPreferences.notificationsAndSound) {
-      const fcmUid = stateRef.current.session?.mode === 'firebase' ? stateRef.current.currentUser?.id : '';
-    if (fcmUid) { void registerAndroidFcmPush({ uid: fcmUid, onOpenThread: (tid) => { if (stateRef.current.threads.some((x) => x.id === tid)) { handleSelectThreadRef.current(tid); } else { pendingLaunchThreadIdRef.current = tid; } } }); }
+      const fcmUid =
+        stateRef.current.session?.mode === 'firebase'
+          ? stateRef.current.profile?.id || stateRef.current.session.userId
+          : '';
+      if (fcmUid) {
+        void registerAndroidFcmPush({
+          uid: fcmUid,
+          onOpenThread: (tid: string) => {
+            if (stateRef.current.threads.some((x) => x.id === tid)) {
+              handleSelectThreadRef.current(tid);
+            } else {
+              pendingLaunchThreadIdRef.current = tid;
+            }
+          },
+        });
+      }
 
-    void initMessagingNotifications({ requestPermission: true });
+      void initMessagingNotifications({ requestPermission: true });
     }
 
     const current = stateRef.current;

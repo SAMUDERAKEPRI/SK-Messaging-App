@@ -23,7 +23,6 @@ import { BroadcastModal } from './BroadcastModal';
 import { ProfileQrModal } from './ProfileQrModal';
 import { SamuderaMediaModal } from './SamuderaMediaModal';
 import type { ForwardTarget } from './ShareMessageModal';
-import { CompactBrandFooter } from './SiteFooter';
 
 interface FeaturesHubViewProps {
   profile: UserProfile;
@@ -232,9 +231,6 @@ export function FeaturesHubView({
             );
           })}
         </section>
-
-        {/* Footer resmi dengan logo */}
-        <CompactBrandFooter className="pt-2 pb-1" />
       </div>
 
       {/* Toast Umpan Balik Ringkas */}

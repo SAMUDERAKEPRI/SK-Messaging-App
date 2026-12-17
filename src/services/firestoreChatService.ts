@@ -59,6 +59,7 @@ import {
   isValidE2eePayload,
   isValidE2eePublicKey,
 } from './e2eeService';
+import { triggerRemotePushNotification } from './pushNotifyService';
 
 export const CHAT_THREADS_QUERY_LIMIT = 40;
 export const CHAT_MESSAGES_QUERY_LIMIT = 50;
@@ -1117,9 +1118,71 @@ export async function sendFirestoreMessage(params: {
       updatedAt: serverTimestamp(),
     });
 
+    void dispatchMessageRemotePush({
+      db,
+      chatId,
+      fallbackParticipantIds: participantIds,
+      senderId: message.senderId,
+      senderName: message.senderName,
+      body: preview,
+    });
+
     return docRef.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, messagesPath);
+  }
+}
+
+async function dispatchMessageRemotePush(params: {
+  db: NonNullable<typeof firebaseDb>;
+  chatId: string;
+  fallbackParticipantIds: string[];
+  senderId: string;
+  senderName: string;
+  body: string;
+}): Promise<void> {
+  try {
+    let recipientUids = params.fallbackParticipantIds;
+    let chatTitle: string | undefined;
+
+    try {
+      const chatSnap = await getDoc(doc(params.db, 'chats', params.chatId));
+      if (chatSnap.exists()) {
+        const data = chatSnap.data() as Record<string, unknown>;
+        if (Array.isArray(data.participantIds)) {
+          const parsed = data.participantIds.filter(
+            (id): id is string => typeof id === 'string' && id.trim().length > 0
+          );
+          if (parsed.length > 0) {
+            recipientUids = parsed;
+          }
+        }
+        if (
+          data.type === 'group' &&
+          typeof data.title === 'string' &&
+          data.title.trim()
+        ) {
+          chatTitle = data.title.trim();
+        }
+      }
+    } catch {
+      // Gunakan fallback participantIds jika dokumen chat gagal dibaca.
+    }
+
+    const filteredRecipients = recipientUids.filter(
+      (uid) => uid.trim() !== '' && uid !== params.senderId
+    );
+    if (filteredRecipients.length === 0) return;
+
+    await triggerRemotePushNotification({
+      kind: 'message',
+      recipientUids: filteredRecipients,
+      title: chatTitle || params.senderName.trim() || 'SMessaging',
+      body: params.body.slice(0, 240),
+      threadId: params.chatId,
+    });
+  } catch {
+    // Non-blocking: kegagalan push tidak boleh membatalkan pengiriman pesan.
   }
 }
 
@@ -1350,7 +1413,7 @@ export async function createGroupFirestoreThread(
 }
 
 export async function ensureStarterFirestoreThread(
-  _currentProfile: UserProfile
+  currentProfile: UserProfile
 ): Promise<void> {
   // Dinonaktifkan agar pendaftar baru memulai dengan daftar chat bersih (tanpa grup 1 anggota otomatis).
   return;
