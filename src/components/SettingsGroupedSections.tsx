@@ -593,7 +593,7 @@ export function SettingsGroupedSections({
       {/* c. Cadangan & Penyimpanan (Google Drive) */}
       <section aria-label={isEnglish ? 'Backup & Storage' : 'Cadangan & Penyimpanan'}>
         <h2 className="mb-2 px-1 text-[11px] font-bold tracking-wider text-[#52667A] uppercase">
-          {isEnglish ? 'Backup & Storage (Google Drive)' : 'Cadangan & Penyimpanan'}
+          {isEnglish ? 'Backup & Storage' : 'Cadangan & Penyimpanan'}
         </h2>
         <div className="space-y-3.5 rounded-2xl border border-sky-100/90 bg-white p-3.5 shadow-2xs">
           <div className="flex items-start gap-3">
@@ -603,7 +603,7 @@ export function SettingsGroupedSections({
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13.5px] font-semibold text-[#0A2540]">
-                  {isEnglish ? 'Backup Messages (Google Drive)' : 'Cadangan Pesan (Google Drive)'}
+                  {isEnglish ? 'Local Device Backup' : 'Cadangan Lokal Perangkat'}
                 </p>
                 <span className="inline-flex shrink-0 items-center rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-[#0088CC] ring-1 ring-sky-200/60">
                   {isEnglish ? 'Ready' : 'Siap'}
@@ -611,8 +611,8 @@ export function SettingsGroupedSections({
               </div>
               <p className="mt-0.5 text-[11.5px] leading-snug text-[#52667A]">
                 {isEnglish
-                  ? 'Backup your chat history and attachments securely'
-                  : 'Simpan riwayat obrolan & lampiran secara aman ke Google Drive / lokal'}
+                  ? 'Saves a copy of your chat history on this device only. Google Drive cloud backup is coming soon.'
+                  : 'Menyimpan salinan riwayat obrolan di perangkat ini saja. Integrasi cloud Google Drive hadir di pembaruan berikutnya.'}
               </p>
 
               <div className="mt-2 space-y-1 rounded-xl bg-[#F4FAFF] p-2.5 text-xs text-[#0A2540] ring-1 ring-sky-100">
