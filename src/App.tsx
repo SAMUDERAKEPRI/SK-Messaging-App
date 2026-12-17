@@ -831,6 +831,9 @@ export default function App() {
       }
     }
 
+    const fcmUid = stateRef.current.session?.mode === 'firebase' ? stateRef.current.currentUser?.id : '';
+    if (fcmUid) { void registerAndroidFcmPush({ uid: fcmUid, onOpenThread: (tid) => { if (stateRef.current.threads.some((x) => x.id === tid)) { handleSelectThreadRef.current(tid); } else { pendingLaunchThreadIdRef.current = tid; } } }); }
+
     void initMessagingNotifications({
       requestPermission: notificationsEnabled,
       onOpenThread: (threadId) => {
@@ -2613,7 +2616,10 @@ export default function App() {
     }));
 
     if (nextPreferences.notificationsAndSound) {
-      void initMessagingNotifications({ requestPermission: true });
+      const fcmUid = stateRef.current.session?.mode === 'firebase' ? stateRef.current.currentUser?.id : '';
+    if (fcmUid) { void registerAndroidFcmPush({ uid: fcmUid, onOpenThread: (tid) => { if (stateRef.current.threads.some((x) => x.id === tid)) { handleSelectThreadRef.current(tid); } else { pendingLaunchThreadIdRef.current = tid; } } }); }
+
+    void initMessagingNotifications({ requestPermission: true });
     }
 
     const current = stateRef.current;
