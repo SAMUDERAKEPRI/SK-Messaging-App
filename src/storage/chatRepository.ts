@@ -104,7 +104,19 @@ function sanitizeProfile(raw: unknown): UserProfile | null {
     displayName: raw.displayName.slice(0, 80) || 'Pengguna SMessaging',
     bio: typeof raw.bio === 'string' ? raw.bio.slice(0, 160) : '',
     phoneNumber: typeof raw.phoneNumber === 'string' ? raw.phoneNumber : undefined,
+    ...(typeof raw.phoneNormalized === 'string' && raw.phoneNormalized
+      ? { phoneNormalized: raw.phoneNormalized }
+      : {}),
     email: typeof raw.email === 'string' ? raw.email : undefined,
+    ...(typeof raw.photoURL === 'string' && raw.photoURL.trim()
+      ? { photoURL: raw.photoURL.trim().slice(0, 65000) }
+      : {}),
+    ...(typeof raw.countryCode === 'string' && raw.countryCode
+      ? { countryCode: raw.countryCode }
+      : {}),
+    ...(typeof raw.countryName === 'string' && raw.countryName
+      ? { countryName: raw.countryName }
+      : {}),
     avatarColor: typeof raw.avatarColor === 'string' ? raw.avatarColor : 'bg-[#0A2540] text-white',
     role,
     status,
@@ -426,10 +438,17 @@ export class ChatRepository {
         return cleanState;
       }
 
-      const threads = sanitizeThreads(parsed.threads, seed.threads);
-      const messages = sanitizeMessages(parsed.messages, seed.messages, session?.userId);
-      const contacts = sanitizeContacts(parsed.contacts);
+      const hasMismatchedUser =
+        Boolean(session && profile && session.userId !== profile.id) ||
+        (DEFAULT_SERVER_CONFIG.mode === 'firebase' && !session && serverConfig.mode === 'firebase');
+
+      const threads = hasMismatchedUser ? [] : sanitizeThreads(parsed.threads, seed.threads);
+      const messages = hasMismatchedUser
+        ? []
+        : sanitizeMessages(parsed.messages, seed.messages, session?.userId);
+      const contacts = hasMismatchedUser ? {} : sanitizeContacts(parsed.contacts);
       const activeThreadId =
+        !hasMismatchedUser &&
         typeof parsed.activeThreadId === 'string' &&
         threads.some((t) => t.id === parsed.activeThreadId)
           ? parsed.activeThreadId

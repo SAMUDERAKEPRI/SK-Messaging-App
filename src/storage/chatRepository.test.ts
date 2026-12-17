@@ -147,3 +147,69 @@ test('ChatRepository membersihkan sesi demo sk_autostart_demo_token atau simulas
   }
 });
 
+test('ChatRepository mempertahankan photoURL/metadata telepon profil dan membersihkan thread saat userId sesi dan profil tidak cocok', () => {
+  const avatarDataUrl = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+  const matchedPayload = {
+    version: 3,
+    session: {
+      token: 'fb_uid_1',
+      userId: 'uid_1',
+      identityMethod: 'email',
+      identityValue: 'user@samuderakepri.co.id',
+      issuedAt: 1_700_000_000_000,
+      expiresAt: 1_800_000_000_000,
+      mode: 'firebase',
+    },
+    profile: {
+      id: 'uid_1',
+      displayName: 'User Satu',
+      bio: 'Redaksi',
+      email: 'user@samuderakepri.co.id',
+      phoneNumber: '+6281270001122',
+      phoneNormalized: '+6281270001122',
+      countryCode: 'ID',
+      countryName: 'Indonesia',
+      photoURL: avatarDataUrl,
+      role: 'member',
+      status: 'active',
+    },
+    threads: [],
+    messages: [],
+    contacts: {},
+  };
+
+  const mismatchPayload = {
+    ...matchedPayload,
+    session: { ...matchedPayload.session, userId: 'uid_2' },
+    threads: [{ id: 't_stale', type: 'private', title: 'Stale', isOnline: false, lastSeenLabel: '', unreadCount: 0, lastMessageAt: 1 }],
+    messages: [{ id: 'm1', threadId: 't_stale', senderId: 'uid_1', senderName: 'User Satu', body: 'hi', timestamp: 1, deliveryStatus: 'sent' }],
+    contacts: { c1: { contactUid: 'c1', nickname: 'Kontak Lama' } },
+    activeThreadId: 't_stale',
+  };
+
+  const mockWindow = createMemoryWindow({
+    smessaging_chat_v1: JSON.stringify(matchedPayload),
+  });
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = mockWindow;
+
+  try {
+    const repo = new ChatRepository();
+    const matchedState = repo.loadState();
+    assert.equal(matchedState.profile?.photoURL, avatarDataUrl);
+    assert.equal(matchedState.profile?.phoneNormalized, '+6281270001122');
+    assert.equal(matchedState.profile?.countryCode, 'ID');
+    assert.equal(matchedState.profile?.countryName, 'Indonesia');
+
+    mockWindow.localStorage.setItem('smessaging_chat_v1', JSON.stringify(mismatchPayload));
+    const mismatchState = repo.loadState();
+    assert.deepEqual(mismatchState.threads, []);
+    assert.deepEqual(mismatchState.messages, []);
+    assert.deepEqual(mismatchState.contacts, {});
+    assert.equal(mismatchState.activeThreadId, null);
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});
+
+

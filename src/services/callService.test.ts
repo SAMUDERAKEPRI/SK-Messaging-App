@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getIceServers,
+  mapCallErrorMessage,
   mapMediaPermissionError,
   resolveIceServers,
   tuneCallSdp,
@@ -470,4 +471,34 @@ test('WebRTCCallSession.setPeerOnline beralih antara phase calling dan ringing s
   session.setPeerOnline(true);
   assert.deepEqual(phases, ['calling', 'ringing']);
 });
+
+test('mapCallErrorMessage mengubah JSON FirestoreErrorInfo dan error izin/jaringan menjadi pesan ramah ID/EN tanpa membocorkan JSON mentah', () => {
+  const rawFirestoreJson = JSON.stringify({
+    error: 'Missing or insufficient permissions.',
+    operationType: 'create',
+    path: 'calls/call_abc',
+    authInfo: { userId: '53Gazt2krLMHJMgChPzDUah1Or33', email: 'ronnypaslan@gmail.com' },
+  });
+
+  const permId = mapCallErrorMessage(new Error(rawFirestoreJson), false);
+  assert.equal(permId.startsWith('{'), false);
+  assert.doesNotMatch(permId, /operationType|authInfo|ronnypaslan/);
+  assert.match(permId, /Izin panggilan ditolak/);
+
+  const permEn = mapCallErrorMessage({ code: 'permission-denied' }, true);
+  assert.match(permEn, /Call permission was denied/);
+
+  const unauthId = mapCallErrorMessage({ code: 'unauthenticated' }, false);
+  assert.match(unauthId, /Sesi login Anda belum siap/);
+
+  const netEn = mapCallErrorMessage(new Error('FirebaseError: unavailable offline'), true);
+  assert.equal(netEn.includes('FirebaseError'), false);
+  assert.match(netEn, /Network connection to the call server is interrupted/);
+
+  const truncatedJson = '{"error":"Missing or insufficient permissions.","authInfo":{"userId":"abc"';
+  const fallbackSafe = mapCallErrorMessage(truncatedJson, false);
+  assert.equal(fallbackSafe.startsWith('{'), false);
+  assert.match(fallbackSafe, /Izin panggilan ditolak/);
+});
+
 

@@ -16,7 +16,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { setCallImmersiveMode } from '../services/androidAudioBridge';
-import type { CallSessionPhase } from '../services/callService';
+import { mapCallErrorMessage, type CallSessionPhase } from '../services/callService';
 import {
   startIncomingCallRingtone,
   stopIncomingCallRingtone,
@@ -705,9 +705,9 @@ export function CallModal({
           {call.errorMessage && (
             <div
               role="alert"
-              className="mx-4 mb-2 rounded-xl border border-rose-400/40 bg-rose-950/85 px-3.5 py-2.5 text-center text-xs text-rose-100"
+              className="mx-4 mb-2 rounded-xl border border-rose-400/40 bg-rose-950/85 px-3.5 py-2.5 text-center text-xs leading-relaxed text-rose-100"
             >
-              {call.errorMessage}
+              {mapCallErrorMessage(call.errorMessage, isEnglish)}
             </div>
           )}
 

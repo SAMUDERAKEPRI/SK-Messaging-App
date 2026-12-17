@@ -310,8 +310,9 @@ export async function publishFirestoreStatus(
     expiresAt: item.expiresAt,
   };
 
-  if (item.authorPhotoUrl && item.authorPhotoUrl.trim()) {
-    payload.authorPhotoUrl = item.authorPhotoUrl.trim().slice(0, 500);
+  const rawAuthorPhoto = item.authorPhotoUrl ? item.authorPhotoUrl.trim() : '';
+  if (rawAuthorPhoto && /^https?:\/\//i.test(rawAuthorPhoto)) {
+    payload.authorPhotoUrl = rawAuthorPhoto.slice(0, 500);
   }
   if (item.text && item.text.trim()) {
     payload.text = item.text.trim().slice(0, 280);
@@ -378,8 +379,9 @@ export async function recordFirestoreStatusView(
     viewerAvatarColor: (viewer.avatarColor || pickAvatarColor(safeViewerId)).slice(0, 64),
     viewedAt: serverTimestamp(),
   };
-  if (viewer.photoURL && viewer.photoURL.trim()) {
-    payload.viewerPhotoUrl = viewer.photoURL.trim().slice(0, 500);
+  const rawViewerPhoto = viewer.photoURL ? viewer.photoURL.trim() : '';
+  if (rawViewerPhoto && /^https?:\/\//i.test(rawViewerPhoto)) {
+    payload.viewerPhotoUrl = rawViewerPhoto.slice(0, 500);
   }
 
   try {
@@ -522,8 +524,9 @@ export async function upsertScheduledCallFirestore(
     updatedAt: serverTimestamp(),
   };
 
-  if (entry.peerPhotoUrl && entry.peerPhotoUrl.trim()) {
-    payload.peerPhotoUrl = entry.peerPhotoUrl.trim().slice(0, 500);
+  const rawPeerPhoto = entry.peerPhotoUrl ? entry.peerPhotoUrl.trim() : '';
+  if (rawPeerPhoto && /^https?:\/\//i.test(rawPeerPhoto)) {
+    payload.peerPhotoUrl = rawPeerPhoto.slice(0, 500);
   }
 
   try {
@@ -695,7 +698,7 @@ function mapFeedbackDoc(id: string, data: DocumentData): FeedbackEntry {
     reporterUid: typeof data.reporterUid === 'string' ? data.reporterUid : undefined,
     reporterName:
       typeof data.reporterName === 'string' ? data.reporterName : 'Pengguna SMessaging',
-    appVersion: typeof data.appVersion === 'string' ? data.appVersion : '1.2 (Build 3)',
+    appVersion: typeof data.appVersion === 'string' ? data.appVersion : '1.3 (Build 4)',
     platform: typeof data.platform === 'string' ? data.platform : 'Web',
     syncedToFirebase: true,
   };
@@ -750,7 +753,7 @@ export async function submitFeedbackFirestore(
     kind: entry.kind === 'suggestion' ? 'suggestion' : 'bug',
     title: entry.title.trim().slice(0, 80) || 'Masukan SMessaging',
     details: entry.details.trim().slice(0, 1000) || '-',
-    appVersion: (entry.appVersion || '1.2 (Build 3)').trim().slice(0, 40),
+    appVersion: (entry.appVersion || '1.3 (Build 4)').trim().slice(0, 40),
     platform: (entry.platform || 'Web').trim().slice(0, 40),
     createdAtClient: (entry.createdAt || new Date().toISOString()).slice(0, 64),
     createdAt: serverTimestamp(),
@@ -894,8 +897,9 @@ export async function upsertCallLogFirestore(
     updatedAt: serverTimestamp(),
   };
 
-  if (entry.peerPhotoUrl && entry.peerPhotoUrl.trim()) {
-    payload.peerPhotoUrl = entry.peerPhotoUrl.trim().slice(0, 500);
+  const rawCallPeerPhoto = entry.peerPhotoUrl ? entry.peerPhotoUrl.trim() : '';
+  if (rawCallPeerPhoto && /^https?:\/\//i.test(rawCallPeerPhoto)) {
+    payload.peerPhotoUrl = rawCallPeerPhoto.slice(0, 500);
   }
   if (typeof entry.endedAt === 'number' && Number.isFinite(entry.endedAt)) {
     payload.endedAt = entry.endedAt;

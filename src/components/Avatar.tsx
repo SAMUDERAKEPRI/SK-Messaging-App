@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { getInitials } from '../utils/validation';
 
@@ -27,6 +27,11 @@ export function Avatar({
 }: AvatarProps) {
   const { isEnglish } = useLanguage();
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [photoUrl]);
+
   const initials = getInitials(name);
   const showPhoto = Boolean(photoUrl && !imgError);
   const onlineLabel = isEnglish ? 'Online' : 'Sedang online';

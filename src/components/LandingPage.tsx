@@ -314,9 +314,9 @@ const LANDING_COPY: Record<
       description:
         'Aplikasi komunikasi real-time untuk obrolan individu, koordinasi grup tim, pengelolaan kontak pribadi, serta panggilan suara dan video HD di Android maupun peramban Web.',
       ctaWeb: 'Buka Aplikasi Web',
-      ctaAndroid: 'Unduh APK Android v1.2',
+      ctaAndroid: 'Unduh APK Android v1.3',
       directWebLinkLabel: 'Akses langsung app.smessaging.web.id',
-      releaseLinkLabel: 'Halaman Rilis Resmi GitHub v1.2',
+      releaseLinkLabel: 'Halaman Rilis Resmi GitHub v1.3',
       metaSummary: `${SMESSAGING_OPERATOR_FULL} · NIB ${SMESSAGING_LEGAL_NIB} · PSE ${SMESSAGING_LEGAL_PSE}`,
     },
     demo: {
@@ -412,14 +412,14 @@ const LANDING_COPY: Record<
       eyebrow: '05. Akses Resmi & Unduhan Aplikasi',
       title: 'Gunakan SMessaging di Perangkat Anda',
       subtitle:
-        'Pilih aplikasi Android v1.2 maupun Web App resmi sesuai kebutuhan aktivitas harian Anda.',
+        'Pilih aplikasi Android v1.3 maupun Web App resmi sesuai kebutuhan aktivitas harian Anda.',
       androidBadge: 'Rilis Resmi · Android APK',
       androidTitle: 'SMessaging untuk Android',
       androidDescBefore: 'Aplikasi ringan dan responsif dengan ID paket ',
       androidDescAfter:
         '. Dilengkapi notifikasi pesan & panggilan instan serta koneksi HTTPS aman.',
-      androidDownloadBtn: 'Unduh APK Android v1.2',
-      androidReleaseLink: 'Lihat Rilis Resmi GitHub v1.2',
+      androidDownloadBtn: 'Unduh APK Android v1.3',
+      androidReleaseLink: 'Lihat Rilis Resmi GitHub v1.3',
       androidCta: 'Panduan Instalasi APK',
       webBadge: 'Aplikasi Web Resmi',
       webTitle: 'SMessaging Web',
@@ -444,7 +444,7 @@ const LANDING_COPY: Record<
       labelLegality: 'Legalitas Terdaftar',
       legalityValue: `NIB ${SMESSAGING_LEGAL_NIB} | Terdaftar PSE Lingkup Privat: ${SMESSAGING_LEGAL_PSE}`,
       ctaOpenWebBeta: 'Buka Aplikasi Web',
-      ctaDownloadBetaRelease: 'Unduh APK Android v1.2',
+      ctaDownloadBetaRelease: 'Unduh APK Android v1.3',
       ctaDirectApk: `Unduh Langsung Berkas ${SMESSAGING_ANDROID_APK_FILENAME}`,
       supportTitle: 'Kontak & Dukungan Resmi',
       supportDesc:
@@ -465,18 +465,18 @@ const LANDING_COPY: Record<
       webContinue: 'Lanjutkan ke Web App',
       cancel: 'Batal',
       apkTitle: 'Unduh SMessaging Android',
-      apkMeta: 'ID Paket: com.samuderakepri.messaging · v1.2 (Build 3)',
+      apkMeta: 'ID Paket: com.samuderakepri.messaging · v1.3 (Build 4)',
       apkGuideTitle: 'Panduan Instalasi Cepat:',
       apkStep1:
-        '1. Unduh berkas APK resmi SMessaging v1.2 melalui tombol unduh langsung atau halaman GitHub Release.',
+        '1. Unduh berkas APK resmi SMessaging v1.3 melalui tombol unduh langsung atau halaman GitHub Release.',
       apkStep2:
         '2. Masuk dengan akun terdaftar Anda untuk langsung tersinkronisasi dengan versi Web.',
-      apkReleaseLink: 'Buka Halaman GitHub Release v1.2',
+      apkReleaseLink: 'Buka Halaman GitHub Release v1.3',
       apkUseWeb: 'Gunakan Versi Web Sekarang',
       close: 'Tutup',
       helpTitle: 'Pusat Bantuan & Dukungan Resmi',
       helpP1:
-        'SMessaging — Platform Komunikasi Real-Time Resmi PT Media Samudera Kepri (v1.2 Build 3). Pengguna dapat mengirimkan masukan, laporan kendala, atau pertanyaan pendaftaran langsung ke tim dukungan resmi.',
+        'SMessaging — Platform Komunikasi Real-Time Resmi PT Media Samudera Kepri (v1.3 Build 4). Pengguna dapat mengirimkan masukan, laporan kendala, atau pertanyaan pendaftaran langsung ke tim dukungan resmi.',
       helpP2Before:
         'Setelah masuk ke aplikasi Web atau Android, Anda juga dapat membuka menu ',
       helpP2Highlight: 'Profil & Pengaturan → Bantuan, Info & Legal',
@@ -508,9 +508,9 @@ const LANDING_COPY: Record<
       description:
         'Real-time communication app for direct chats, team group coordination, personal contact management, and HD voice & video calls on Android and Web browsers.',
       ctaWeb: 'Open Web App',
-      ctaAndroid: 'Download Android APK v1.2',
+      ctaAndroid: 'Download Android APK v1.3',
       directWebLinkLabel: 'Direct URL: app.smessaging.web.id',
-      releaseLinkLabel: 'Official GitHub Release v1.2',
+      releaseLinkLabel: 'Official GitHub Release v1.3',
       metaSummary: `${SMESSAGING_OPERATOR_FULL} · NIB ${SMESSAGING_LEGAL_NIB} · PSE ${SMESSAGING_LEGAL_PSE}`,
     },
     demo: {
@@ -606,14 +606,14 @@ const LANDING_COPY: Record<
       eyebrow: '05. Official Access & App Downloads',
       title: 'Use SMessaging on Your Devices',
       subtitle:
-        'Choose the Android v1.2 app or official Web App to match your daily communication workflow.',
+        'Choose the Android v1.3 app or official Web App to match your daily communication workflow.',
       androidBadge: 'Official Release · Android APK',
       androidTitle: 'SMessaging for Android',
       androidDescBefore: 'Lightweight, responsive app with package ID ',
       androidDescAfter:
         '. Includes instant message & call notifications and secure HTTPS connectivity.',
-      androidDownloadBtn: 'Download Android APK v1.2',
-      androidReleaseLink: 'View Official GitHub Release v1.2',
+      androidDownloadBtn: 'Download Android APK v1.3',
+      androidReleaseLink: 'View Official GitHub Release v1.3',
       androidCta: 'APK Installation Guide',
       webBadge: 'Official Web App',
       webTitle: 'SMessaging Web',
@@ -638,7 +638,7 @@ const LANDING_COPY: Record<
       labelLegality: 'Legal Registration',
       legalityValue: `NIB ${SMESSAGING_LEGAL_NIB} | Private PSE Registered: ${SMESSAGING_LEGAL_PSE}`,
       ctaOpenWebBeta: 'Open Web App',
-      ctaDownloadBetaRelease: 'Download Android APK v1.2',
+      ctaDownloadBetaRelease: 'Download Android APK v1.3',
       ctaDirectApk: `Direct Download ${SMESSAGING_ANDROID_APK_FILENAME}`,
       supportTitle: 'Official Support & Contacts',
       supportDesc:
@@ -659,18 +659,18 @@ const LANDING_COPY: Record<
       webContinue: 'Continue to Web App',
       cancel: 'Cancel',
       apkTitle: 'Download SMessaging Android',
-      apkMeta: 'Package ID: com.samuderakepri.messaging · v1.2 (Build 3)',
+      apkMeta: 'Package ID: com.samuderakepri.messaging · v1.3 (Build 4)',
       apkGuideTitle: 'Quick Installation Guide:',
       apkStep1:
-        '1. Download the official SMessaging v1.2 APK via direct download or the GitHub Release page.',
+        '1. Download the official SMessaging v1.3 APK via direct download or the GitHub Release page.',
       apkStep2:
         '2. Sign in with your registered account to sync instantly with the Web app.',
-      apkReleaseLink: 'Open GitHub Release v1.2 Page',
+      apkReleaseLink: 'Open GitHub Release v1.3 Page',
       apkUseWeb: 'Use Web Version Now',
       close: 'Close',
       helpTitle: 'SMessaging Help & Official Support',
       helpP1:
-        'SMessaging — Official Real-Time Communication Platform by PT Media Samudera Kepri (v1.2 Build 3). Users can send feedback, issue reports, or registration inquiries directly to our official support team.',
+        'SMessaging — Official Real-Time Communication Platform by PT Media Samudera Kepri (v1.3 Build 4). Users can send feedback, issue reports, or registration inquiries directly to our official support team.',
       helpP2Before:
         'Once signed in to SMessaging Web or Android, you can also open ',
       helpP2Highlight: 'Profile & Settings → Help, Info & Legal',
@@ -1296,11 +1296,11 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                 <span className="h-2 w-2 rounded-full bg-[#00BFFF]" />
                 {language === 'en' ? 'Latest Release Updates' : 'Pembaruan Rilis Terbaru'}
               </span>
-              <span className="font-mono text-xs font-semibold text-slate-500">v1.2 (Build 3)</span>
+              <span className="font-mono text-xs font-semibold text-slate-500">v1.3 (Build 4)</span>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="rounded-2xl border border-sky-100 bg-[#F4FAFF] p-4.5">
-                <p className="text-xs font-bold text-[#0369A1]">v1.2 (Build 3)</p>
+                <p className="text-xs font-bold text-[#0369A1]">v1.3 (Build 4)</p>
                 <h4 className="mt-1 text-sm font-bold text-[#0A2540]">
                   {language === 'en' ? 'Instant Activation & 1-to-1 E2EE' : 'Aktivasi Instan & E2EE 1-Lawan-1'}
                 </h4>
@@ -1645,9 +1645,9 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                 {[
                   {
                     qId: 'Apakah akun baru memerlukan persetujuan admin?',
-                    aId: 'Tidak. Mulai v1.2 (Build 3), akun baru langsung aktif (status \'active\') setelah pendaftaran email & verifikasi, tanpa antrean approval manual.',
+                    aId: 'Tidak. Akun baru langsung aktif (status \'active\') setelah pendaftaran email & verifikasi, tanpa antrean approval manual.',
                     qEn: 'Do new accounts require admin approval?',
-                    aEn: 'No. Starting v1.2 (Build 3), new accounts are instantly active upon registration and email validation, without manual approval queues.',
+                    aEn: 'No. New accounts are instantly active upon registration and email validation, without manual approval queues.',
                   },
                   {
                     qId: 'Bagaimana cara kerja Enkripsi End-to-End (E2EE) 1-ke-1?',

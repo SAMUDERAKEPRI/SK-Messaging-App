@@ -290,12 +290,46 @@ export class FirestoreTransport implements MessageTransport {
   private unsubTyping: (() => void) | null = null;
   private activeTypingThreadId: string | null = null;
   private messagesSyncSeq = 0;
+  private retryTimerId: number | null = null;
+  private retryCount = 0;
+  private lastConfig: ServerConfig | null = null;
 
   constructor(callbacks: TransportCallbacks) {
     this.callbacks = callbacks;
   }
 
-  connect(session: AuthSession, _config: ServerConfig, profile?: UserProfile | null): void {
+  private scheduleReconnect(errMessage: string): void {
+    this.callbacks.onNetworkStateChange?.('reconnecting', errMessage);
+    if (this.retryTimerId !== null || !this.session || !this.profile || this.retryCount >= 4) {
+      return;
+    }
+    const targetSession = this.session;
+    const targetConfig = this.lastConfig;
+    const targetProfile = this.profile;
+    this.retryCount += 1;
+    const delayMs = Math.min(6000, 1800 * this.retryCount);
+    this.retryTimerId = window.setTimeout(() => {
+      this.retryTimerId = null;
+      if (!auth?.currentUser || auth.currentUser.uid !== targetSession.userId) {
+        return;
+      }
+      void auth.currentUser
+        .getIdToken(true)
+        .catch(() => {})
+        .finally(() => {
+          if (this.session?.userId === targetSession.userId && targetConfig) {
+            this.connect(targetSession, targetConfig, targetProfile, true);
+          }
+        });
+    }, delayMs);
+  }
+
+  connect(
+    session: AuthSession,
+    config: ServerConfig,
+    profile?: UserProfile | null,
+    preserveRetryCount = false
+  ): void {
     this.disconnect();
     if (!auth?.currentUser || auth.currentUser.uid !== session.userId) {
       return;
@@ -304,7 +338,11 @@ export class FirestoreTransport implements MessageTransport {
       return;
     }
 
+    if (!preserveRetryCount) {
+      this.retryCount = 0;
+    }
     this.session = session;
+    this.lastConfig = config;
     this.profile = profile;
     this.hasSyncedThreads = false;
 
@@ -322,7 +360,7 @@ export class FirestoreTransport implements MessageTransport {
         this.refreshThreadsFromDirectoryAndContacts();
       },
       (err) => {
-        this.callbacks.onNetworkStateChange?.('reconnecting', err.message);
+        this.scheduleReconnect(err.message);
       }
     );
 
@@ -339,7 +377,7 @@ export class FirestoreTransport implements MessageTransport {
         this.refreshThreadsFromDirectoryAndContacts();
       },
       (err) => {
-        this.callbacks.onNetworkStateChange?.('reconnecting', err.message);
+        this.scheduleReconnect(err.message);
       }
     );
 
@@ -348,6 +386,7 @@ export class FirestoreTransport implements MessageTransport {
       () => this.usersById,
       () => this.contactsById,
       (threads) => {
+        this.retryCount = 0;
         this.hasSyncedThreads = true;
         this.latestThreads = threads;
         this.callbacks.onThreadsSynced?.(threads);
@@ -361,12 +400,16 @@ export class FirestoreTransport implements MessageTransport {
         this.attachActiveThreadListeners(targetId);
       },
       (err) => {
-        this.callbacks.onNetworkStateChange?.('reconnecting', err.message);
+        this.scheduleReconnect(err.message);
       }
     );
   }
 
   disconnect(): void {
+    if (this.retryTimerId !== null) {
+      window.clearTimeout(this.retryTimerId);
+      this.retryTimerId = null;
+    }
     if (this.activeTypingThreadId && this.session) {
       const prevThreadId = this.activeTypingThreadId;
       const uid = this.session.userId;

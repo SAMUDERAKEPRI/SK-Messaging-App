@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   orderBy,
@@ -238,6 +239,83 @@ export function mapMediaPermissionError(error: unknown, callType: CallType): str
           ? `Failed to access ${deviceLabel}.`
           : `Gagal mengakses ${deviceLabel}.`;
   }
+}
+
+export function mapCallErrorMessage(
+  error: unknown,
+  isEnglish = getStoredUiLanguage() === 'en'
+): string {
+  const errCode =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const rawMessage =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : '';
+
+  let parsedInnerError = '';
+  const trimmed = rawMessage.trim();
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { error?: unknown };
+      if (typeof parsed?.error === 'string') {
+        parsedInnerError = parsed.error;
+      }
+    } catch {
+      // Abaikan JSON terpotong dan tetap cek kata kunci pada rawMessage.
+    }
+  }
+
+  const combined = `${errCode} ${parsedInnerError} ${rawMessage}`.toLowerCase();
+
+  if (
+    combined.includes('unauthenticated') ||
+    combined.includes('auth/no-current-user') ||
+    combined.includes('sesi login') ||
+    combined.includes('login session')
+  ) {
+    return isEnglish
+      ? 'Your login session is not ready. Please reload or sign in again.'
+      : 'Sesi login Anda belum siap. Silakan muat ulang atau masuk kembali.';
+  }
+
+  if (
+    combined.includes('permission-denied') ||
+    combined.includes('missing or insufficient permissions') ||
+    combined.includes('insufficient permissions')
+  ) {
+    return isEnglish
+      ? 'Call permission was denied. Ensure your account and this contact are both active, then try again.'
+      : 'Izin panggilan ditolak. Pastikan akun Anda dan lawan bicara berstatus aktif, lalu coba lagi.';
+  }
+
+  if (
+    combined.includes('unavailable') ||
+    combined.includes('deadline-exceeded') ||
+    combined.includes('network') ||
+    combined.includes('offline')
+  ) {
+    return isEnglish
+      ? 'Network connection to the call server is interrupted. Check your internet and try again.'
+      : 'Koneksi ke server panggilan terganggu. Periksa jaringan internet Anda lalu coba lagi.';
+  }
+
+  if (
+    trimmed &&
+    !trimmed.startsWith('{') &&
+    !combined.includes('firebaseerror') &&
+    !combined.includes('firestore') &&
+    trimmed.length <= 220
+  ) {
+    return trimmed;
+  }
+
+  return isEnglish
+    ? 'Unable to connect the call right now. Please try again.'
+    : 'Tidak dapat menyambungkan panggilan saat ini. Silakan coba lagi.';
 }
 
 export async function requestLocalMedia(
@@ -1120,7 +1198,62 @@ export class WebRTCCallSession {
     calleeName: string;
     isPeerOnline?: boolean;
   }): Promise<void> {
-    const { db } = requireFirebaseServices();
+    const { auth: fbAuth, db } = requireFirebaseServices();
+    const isEn = getStoredUiLanguage() === 'en';
+    const currentAuthUser = fbAuth.currentUser;
+    const callerUid = currentAuthUser?.uid || params.caller.id;
+
+    if (!currentAuthUser || !callerUid) {
+      throw new Error(
+        isEn
+          ? 'Your login session is not ready. Please reload or sign in again.'
+          : 'Sesi login Anda belum siap. Silakan muat ulang atau masuk kembali.'
+      );
+    }
+
+    const cleanCalleeId = params.calleeId.trim();
+    if (!cleanCalleeId || cleanCalleeId === callerUid) {
+      throw new Error(
+        isEn
+          ? 'Cannot start a call to this recipient.'
+          : 'Tidak dapat memulai panggilan ke tujuan ini.'
+      );
+    }
+
+    if (currentAuthUser.emailVerified) {
+      try {
+        const tokenRes = await currentAuthUser.getIdTokenResult();
+        if (tokenRes.claims?.email_verified !== true) {
+          await currentAuthUser.getIdToken(true);
+        }
+      } catch {
+        // Lanjutkan jika offline sementara.
+      }
+    }
+
+    try {
+      const [callerSnap, calleeSnap] = await Promise.all([
+        getDoc(doc(db, 'users', callerUid)),
+        getDoc(doc(db, 'users', cleanCalleeId)),
+      ]);
+      if (!callerSnap.exists() || callerSnap.data()?.status !== 'active') {
+        throw new Error(
+          isEn
+            ? 'Your account is not active on the server yet. Please reload or finish verification.'
+            : 'Akun Anda belum berstatus aktif di server. Muat ulang aplikasi atau selesaikan verifikasi.'
+        );
+      }
+      if (!calleeSnap.exists() || calleeSnap.data()?.status !== 'active') {
+        throw new Error(
+          isEn
+            ? 'This contact is not active yet or cannot receive calls right now.'
+            : 'Kontak tujuan belum aktif atau belum dapat menerima panggilan saat ini.'
+        );
+      }
+    } catch (preflightErr) {
+      throw new Error(mapCallErrorMessage(preflightErr));
+    }
+
     this.isPeerOnline = params.isPeerOnline ?? true;
     this.phase = this.isPeerOnline ? 'ringing' : 'calling';
     configureCallAudioRouting(this.callType === 'video', this.isSpeakerOn);
@@ -1164,21 +1297,24 @@ export class WebRTCCallSession {
       );
     }
 
+    const safeCallerPhotoUrl =
+      params.caller.photoURL && /^https?:\/\//i.test(params.caller.photoURL.trim())
+        ? params.caller.photoURL.trim().slice(0, 500)
+        : '';
+
     const callPath = `calls/${this.callId}`;
     try {
       await setDoc(doc(db, 'calls', this.callId), {
-        callerId: params.caller.id,
-        callerName: params.caller.displayName.slice(0, 80) || 'SMessaging Member',
-        ...(params.caller.photoURL
-          ? { callerPhotoURL: params.caller.photoURL.slice(0, 500) }
-          : {}),
-        calleeId: params.calleeId,
-        calleeName: params.calleeName.slice(0, 80) || 'SMessaging Member',
+        callerId: callerUid,
+        callerName: params.caller.displayName.trim().slice(0, 80) || 'SMessaging Member',
+        ...(safeCallerPhotoUrl ? { callerPhotoURL: safeCallerPhotoUrl } : {}),
+        calleeId: cleanCalleeId,
+        calleeName: params.calleeName.trim().slice(0, 80) || 'SMessaging Member',
         callType: this.callType,
         status: 'ringing',
         offer: {
           type: 'offer',
-          sdp: finalOfferSdp.slice(0, 32000),
+          sdp: finalOfferSdp.slice(0, 64000),
         },
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1186,7 +1322,7 @@ export class WebRTCCallSession {
       this.callDocCreated = true;
       void triggerRemotePushNotification({
         kind: 'call',
-        recipientUids: [params.calleeId],
+        recipientUids: [cleanCalleeId],
         title: params.caller.displayName.trim().slice(0, 80) || 'SMessaging Member',
         body:
           this.callType === 'video'
@@ -1197,7 +1333,11 @@ export class WebRTCCallSession {
       });
     } catch (error) {
       this.cleanupMediaAndListeners();
-      handleFirestoreError(error, OperationType.CREATE, callPath);
+      try {
+        handleFirestoreError(error, OperationType.CREATE, callPath);
+      } catch {
+        throw new Error(mapCallErrorMessage(error));
+      }
     }
 
     await this.flushLocalCandidates();
@@ -1254,14 +1394,9 @@ export class WebRTCCallSession {
       (error) => {
         try {
           handleFirestoreError(error, OperationType.GET, callPath);
-        } catch (wrapped) {
+        } catch {
           this.phase = 'error';
-          this.errorMessage =
-            wrapped instanceof Error
-              ? wrapped.message
-              : getStoredUiLanguage() === 'en'
-                ? 'Call signaling connection interrupted.'
-                : 'Koneksi sinyal panggilan terputus.';
+          this.errorMessage = mapCallErrorMessage(error);
           this.emit();
         }
       }
@@ -1326,7 +1461,7 @@ export class WebRTCCallSession {
         status: 'accepted',
         answer: {
           type: 'answer',
-          sdp: finalAnswerSdp.slice(0, 32000),
+          sdp: finalAnswerSdp.slice(0, 64000),
         },
         updatedAt: serverTimestamp(),
       });
@@ -1334,7 +1469,11 @@ export class WebRTCCallSession {
       this.latestRemoteStatus = 'accepted';
     } catch (error) {
       this.cleanupMediaAndListeners();
-      handleFirestoreError(error, OperationType.UPDATE, callPath);
+      try {
+        handleFirestoreError(error, OperationType.UPDATE, callPath);
+      } catch {
+        throw new Error(mapCallErrorMessage(error));
+      }
     }
 
     await this.flushLocalCandidates();
@@ -1356,10 +1495,9 @@ export class WebRTCCallSession {
       (error) => {
         try {
           handleFirestoreError(error, OperationType.GET, callPath);
-        } catch (wrapped) {
+        } catch {
           this.phase = 'error';
-          this.errorMessage =
-            wrapped instanceof Error ? wrapped.message : 'Koneksi sinyal panggilan terputus.';
+          this.errorMessage = mapCallErrorMessage(error);
           this.emit();
         }
       }

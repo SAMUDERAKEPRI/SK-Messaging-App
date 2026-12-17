@@ -52,9 +52,10 @@ import {
   normalizeIncomingSharePayload,
   type IncomingSharePayload,
 } from './services/androidShareBridge';
-import { authService } from './services/authService';
+import { authService, type UpdateProfilePayload } from './services/authService';
 import {
   createNewCallId,
+  mapCallErrorMessage,
   rejectIncomingCall,
   subscribeCallHistory,
   subscribeIncomingCalls,
@@ -638,7 +639,7 @@ export default function App() {
           profile: authResult.profile,
           serverConfig: { ...prev.serverConfig, mode: 'firebase' },
           ...(isSwitchingUser
-            ? { threads: [], messages: [], activeThreadId: null }
+            ? { threads: [], messages: [], contacts: {}, activeThreadId: null }
             : {}),
         };
       });
@@ -1978,7 +1979,7 @@ export default function App() {
           profile,
           serverConfig: { ...prev.serverConfig, mode: 'firebase' },
           ...(switchingFromDifferentUser
-            ? { threads: [], messages: [], activeThreadId: null }
+            ? { threads: [], messages: [], contacts: {}, activeThreadId: null }
             : {}),
         };
       }
@@ -2599,25 +2600,21 @@ export default function App() {
     }
   }, []);
 
-  const handleUpdateProfile = (displayName: string, bio: string) => {
+  const handleUpdateProfile = async (payload: UpdateProfilePayload) => {
+    const current = stateRef.current;
+    if (!current.session || !current.profile) return;
+
+    const patch = await authService.updateProfile(payload, current.session);
     setState((prev) => {
       if (!prev.profile) return prev;
       return {
         ...prev,
         profile: {
           ...prev.profile,
-          displayName,
-          bio,
+          ...patch,
         },
       };
     });
-
-    const current = stateRef.current;
-    if (current.session?.mode === 'firebase') {
-      void authService.updateProfile(displayName, bio, current.session).catch(() => {
-        setNetworkNotice(getTranslation(activeUiLanguageRef.current).app.profileSavedLocalNotice);
-      });
-    }
   };
 
   const handleUpdatePreferences = useCallback((nextPreferences: UserAppPreferences) => {
@@ -2749,11 +2746,15 @@ export default function App() {
     notifiedCallIdsRef.current.clear();
     pendingCallActionRef.current = null;
     pendingLaunchThreadIdRef.current = null;
+    setFirebaseUid(null);
     setState((prev) => ({
       ...prev,
       session: null,
       profile: null,
+      threads: [],
+      messages: [],
       contacts: {},
+      activeThreadId: null,
     }));
   };
 
@@ -3384,10 +3385,10 @@ export default function App() {
             ? {
                 ...prev,
                 phase: 'error',
-                errorMessage:
-                  err instanceof Error
-                    ? err.message
-                    : getTranslation(activeUiLanguageRef.current).app.callStartFailed,
+                errorMessage: mapCallErrorMessage(
+                  err,
+                  activeUiLanguageRef.current === 'en'
+                ),
               }
             : prev
         );
@@ -3652,10 +3653,10 @@ export default function App() {
           ? {
               ...prev,
               phase: 'error',
-              errorMessage:
-                err instanceof Error
-                  ? err.message
-                  : getTranslation(activeUiLanguageRef.current).app.callAcceptFailed,
+              errorMessage: mapCallErrorMessage(
+                err,
+                activeUiLanguageRef.current === 'en'
+              ),
             }
           : prev
       );
@@ -3737,10 +3738,10 @@ export default function App() {
           prev
             ? {
                 ...prev,
-                errorMessage:
-                  err instanceof Error
-                    ? err.message
-                    : getTranslation(activeUiLanguageRef.current).app.cameraSwitchFailed,
+                errorMessage: mapCallErrorMessage(
+                  err,
+                  activeUiLanguageRef.current === 'en'
+                ),
               }
             : prev
         );

@@ -5,8 +5,11 @@ import {
   estimateDataUrlBytes,
   formatFileSizeLabel,
   MAX_ATTACHMENT_DATA_URL_LENGTH,
+  MAX_AVATAR_DATA_URL_LENGTH,
+  MAX_AVATAR_DIMENSION,
   MAX_COMPRESSED_ATTACHMENT_BYTES,
   normalizeImageMimeType,
+  prepareProfileAvatar,
   resolveDownloadFileName,
   saveAttachmentToDevice,
   sanitizeAttachmentFileName,
@@ -147,4 +150,12 @@ test('saveAttachmentToDevice menangani sumber kosong dan menyimpan lewat bridge 
     }
   }
 });
+
+test('konstanta avatar profil berada di bawah batas firestore.rules dan prepareProfileAvatar menolak file non-gambar', async () => {
+  assert.equal(MAX_AVATAR_DIMENSION, 256);
+  assert.ok(MAX_AVATAR_DATA_URL_LENGTH > 0 && MAX_AVATAR_DATA_URL_LENGTH < 65_000);
+  const fakePdf = { name: 'doc.pdf', type: 'application/pdf', size: 1024 } as unknown as File;
+  await assert.rejects(() => prepareProfileAvatar(fakePdf), /JPG, PNG, WebP, atau GIF/i);
+});
+
 

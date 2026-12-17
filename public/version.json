@@ -3,6 +3,6 @@
   "build": 4,
   "downloadUrl": "https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.3/SMessaging-v1.3-build4.apk",
   "releasePageUrl": "https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/tag/v1.3",
-  "notesId": "Aktivasi instan tanpa persetujuan admin, enkripsi E2EE 1-ke-1 (ECDH P-256 + AES-256-GCM), dan pembaruan Pusat Keamanan.",
-  "notesEn": "Instant activation without admin approval, 1-to-1 E2EE (ECDH P-256 + AES-256-GCM), and updated Security Center."
+  "notesId": "Perbaikan izin panggilan WebRTC, sinkronisasi login Google & Email/Kata Sandi lintas perangkat, edit foto & nomor telepon profil, serta pembaruan v1.3 (Build 4).",
+  "notesEn": "WebRTC call permission & error fixes, Google vs Email/Password login sync across Web & Android, Canvas profile photo & phone editing, and v1.3 (Build 4) release."
 }

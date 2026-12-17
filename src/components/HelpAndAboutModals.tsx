@@ -59,8 +59,8 @@ interface HelpAndAboutModalsProps {
 }
 
 const FEEDBACK_STORAGE_KEY = 'smessaging_feedback_v1';
-const APP_VERSION_LABEL = '1.2';
-const APP_BUILD_LABEL = '3';
+const APP_VERSION_LABEL = '1.3';
+const APP_BUILD_LABEL = '4';
 
 const OPEN_SOURCE_LICENSES: Array<{
   name: string;

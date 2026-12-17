@@ -1,5 +1,8 @@
-import { ArrowLeft, Check, Save, User, X } from 'lucide-react';
+import { ArrowLeft, Camera, Check, Lock, Save, Trash2, User, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { findCountryByDialCode, getCountryDisplayName } from '../data/countryCodes';
+import { admobService } from '../services/admobService';
+import type { UpdateProfilePayload } from '../services/authService';
 import type { NotificationPermissionState } from '../services/notificationService';
 import type {
   AppGlobalConfig,
@@ -9,11 +12,14 @@ import type {
   UserAppPreferences,
   UserProfile,
 } from '../types/messaging';
-import { admobService } from '../services/admobService';
 import { useRegisterBackOverlay } from '../utils/androidBackHandler';
+import { prepareProfileAvatar } from '../utils/imageAttachment';
+import { isValidNormalizedPhone, normalizePhoneNumber } from '../utils/phoneUtils';
+import { detectCountryCodeForPhoneInput } from '../utils/validation';
 import { AdMobSlot } from './AdMobSlot';
 import { Avatar } from './Avatar';
 import { HelpAndAboutModals, type HelpAboutModalTopic } from './HelpAndAboutModals';
+import { InternationalPhoneField } from './InternationalPhoneField';
 import { SettingsGroupedSections } from './SettingsGroupedSections';
 import { CompactBrandFooter } from './SiteFooter';
 
@@ -30,12 +36,21 @@ interface ProfileSettingsDrawerProps {
   threads?: ChatThread[];
   messages?: ChatMessage[];
   onClose: () => void;
-  onUpdateProfile: (displayName: string, bio: string) => void;
+  onUpdateProfile: (payload: UpdateProfilePayload) => Promise<void> | void;
   onUpdatePreferences: (next: UserAppPreferences) => void;
   onRequestResetData: () => void;
   onRequestLogout: () => void;
   onNotificationPermissionSynced?: (state: NotificationPermissionState) => void;
   adEligible?: boolean;
+}
+
+function extractLocalPhoneInput(rawPhone: string, dialCode: string): string {
+  const cleanPhone = rawPhone.trim();
+  if (!cleanPhone) return '';
+  if (dialCode && cleanPhone.startsWith(dialCode)) {
+    return cleanPhone.slice(dialCode.length);
+  }
+  return cleanPhone;
 }
 
 export function ProfileSettingsDrawer({
@@ -58,15 +73,37 @@ export function ProfileSettingsDrawer({
 }: ProfileSettingsDrawerProps) {
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
+  const [countryCode, setCountryCode] = useState(() => {
+    const raw = profile.phoneNormalized || profile.phoneNumber || '';
+    return profile.countryCode || detectCountryCodeForPhoneInput('+62', raw);
+  });
+  const [phoneInput, setPhoneInput] = useState(() => {
+    const raw = profile.phoneNormalized || profile.phoneNumber || '';
+    const dial = profile.countryCode || detectCountryCodeForPhoneInput('+62', raw);
+    return extractLocalPhoneInput(raw, dial);
+  });
+  const [photoDraft, setPhotoDraft] = useState(profile.photoURL ?? '');
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
   const [modalTopic, setModalTopic] = useState<HelpAboutModalTopic>(null);
 
   const profileTimerRef = useRef<number | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    const rawPhone = profile.phoneNormalized || profile.phoneNumber || '';
+    const dial = profile.countryCode || detectCountryCodeForPhoneInput('+62', rawPhone);
     setDisplayName(profile.displayName);
     setBio(profile.bio);
+    setCountryCode(dial);
+    setPhoneInput(extractLocalPhoneInput(rawPhone, dial));
+    setPhotoDraft(profile.photoURL ?? '');
+    setAvatarBusy(false);
+    setSavingProfile(false);
+    setProfileError(null);
     setProfileSaved(false);
     setModalTopic(null);
   }, [open, profile]);
@@ -109,20 +146,102 @@ export function ProfileSettingsDrawer({
   const currentLanguage = preferences.language ?? 'id';
   const isEnglish = currentLanguage === 'en';
   const isProfileMode = mode === 'profile';
+  const lockedEmail = userEmail ?? profile.email ?? '';
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleAvatarFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setProfileError(null);
+    setProfileSaved(false);
+    setAvatarBusy(true);
+    try {
+      const compressedDataUrl = await prepareProfileAvatar(file);
+      setPhotoDraft(compressedDataUrl);
+    } catch (err) {
+      setProfileError(
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to process profile photo.'
+            : 'Gagal memproses foto profil.'
+      );
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleRemoveAvatar = () => {
+    setProfileError(null);
+    setProfileSaved(false);
+    setPhotoDraft('');
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanedName = displayName.trim();
-    if (!cleanedName) return;
-    onUpdateProfile(cleanedName.slice(0, 60), bio.trim().slice(0, 160));
-    setProfileSaved(true);
-    if (profileTimerRef.current !== null) {
-      window.clearTimeout(profileTimerRef.current);
+    if (cleanedName.length < 2) {
+      setProfileError(
+        isEnglish
+          ? 'Display name must be at least 2 characters.'
+          : 'Nama tampilan minimal 2 karakter.'
+      );
+      return;
     }
-    profileTimerRef.current = window.setTimeout(() => {
-      setProfileSaved(false);
-      profileTimerRef.current = null;
-    }, 2500);
+
+    const trimmedPhone = phoneInput.trim();
+    let normalizedPhone = '';
+    let resolvedCountryCode: string | undefined;
+    let resolvedCountryName: string | undefined;
+
+    if (trimmedPhone.length > 0) {
+      normalizedPhone = normalizePhoneNumber(trimmedPhone, countryCode).slice(0, 24);
+      if (!isValidNormalizedPhone(normalizedPhone)) {
+        setProfileError(
+          isEnglish
+            ? 'Please enter a valid international phone number (7–15 digits).'
+            : 'Masukkan nomor telepon internasional yang valid (7–15 digit).'
+        );
+        return;
+      }
+      resolvedCountryCode = countryCode;
+      resolvedCountryName =
+        getCountryDisplayName(countryCode, currentLanguage) ||
+        findCountryByDialCode(countryCode)?.nameId ||
+        countryCode;
+    }
+
+    setProfileError(null);
+    setProfileSaved(false);
+    setSavingProfile(true);
+    try {
+      await onUpdateProfile({
+        displayName: cleanedName.slice(0, 80),
+        bio: bio.trim().slice(0, 160),
+        phoneNumber: normalizedPhone,
+        ...(resolvedCountryCode ? { countryCode: resolvedCountryCode } : {}),
+        ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
+        photoURL: photoDraft.trim(),
+      });
+      setProfileSaved(true);
+      if (profileTimerRef.current !== null) {
+        window.clearTimeout(profileTimerRef.current);
+      }
+      profileTimerRef.current = window.setTimeout(() => {
+        setProfileSaved(false);
+        profileTimerRef.current = null;
+      }, 2500);
+    } catch (err) {
+      setProfileError(
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Failed to save profile changes. Try again.'
+            : 'Gagal menyimpan perubahan profil. Silakan coba lagi.'
+      );
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   return (
@@ -173,39 +292,69 @@ export function ProfileSettingsDrawer({
             <section className="rounded-2xl border border-sky-100/90 bg-white p-4 shadow-2xs sm:p-5">
               <div className="flex items-center gap-3.5 border-b border-slate-100 pb-4">
                 <Avatar
-                  name={profile.displayName}
+                  name={displayName.trim() || profile.displayName}
                   colorClass={profile.avatarColor}
-                  photoUrl={profile.photoURL}
+                  photoUrl={photoDraft || undefined}
                   size="lg"
                   isOnline={preferences.showOnlineStatus}
                   showPresence={preferences.showOnlineStatus}
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-base font-bold text-[#0A2540]">
-                    {profile.displayName}
+                    {displayName.trim() || profile.displayName}
                   </p>
                   <p className="mt-0.5 truncate text-xs font-medium text-[#0099E5]">
-                    {userEmail ??
-                      profile.email ??
-                      profile.phoneNormalized ??
-                      profile.phoneNumber ??
+                    {lockedEmail ||
+                      profile.phoneNormalized ||
+                      profile.phoneNumber ||
                       (isEnglish ? 'Verified Member' : 'Anggota Terverifikasi')}
                   </p>
-                  {profile.email && (profile.phoneNormalized || profile.phoneNumber) && (
+                  {lockedEmail && (profile.phoneNormalized || profile.phoneNumber) && (
                     <p className="mt-0.5 truncate text-xs text-[#52667A]">
                       {profile.phoneNormalized ?? profile.phoneNumber}
                     </p>
                   )}
-                  <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#52667A]">
-                    {profile.bio ||
-                      (isEnglish
-                        ? 'Active on SMessaging · PT Media Samudera Kepri'
-                        : 'Aktif di SMessaging · PT Media Samudera Kepri')}
-                  </p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAvatarFileSelected}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={avatarBusy || savingProfile}
+                      onClick={() => avatarInputRef.current?.click()}
+                      className="inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border border-sky-200 bg-[#F4FAFF] px-2.5 py-1 text-xs font-semibold text-[#0369A1] transition-colors hover:bg-sky-100 disabled:opacity-60"
+                    >
+                      <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {avatarBusy
+                          ? isEnglish
+                            ? 'Compressing...'
+                            : 'Memproses...'
+                          : isEnglish
+                            ? 'Change Photo'
+                            : 'Ubah Foto'}
+                      </span>
+                    </button>
+                    {photoDraft && (
+                      <button
+                        type="button"
+                        disabled={avatarBusy || savingProfile}
+                        onClick={handleRemoveAvatar}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isEnglish ? 'Remove Photo' : 'Hapus Foto'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <form onSubmit={handleSaveProfile} className="mt-4 space-y-3">
+              <form onSubmit={handleSaveProfile} className="mt-4 space-y-3.5">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#0A2540]">
                   <User className="h-4 w-4 text-[#0099E5]" aria-hidden="true" />
                   <span>{isEnglish ? 'Account & Identity' : 'Identitas Akun & Profil'}</span>
@@ -221,13 +370,51 @@ export function ProfileSettingsDrawer({
                   <input
                     id="settings-display-name"
                     type="text"
-                    maxLength={60}
+                    maxLength={80}
+                    minLength={2}
                     required
+                    disabled={savingProfile}
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 text-sm text-[#0A2540] focus:border-[#00B4F0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 text-sm text-[#0A2540] focus:border-[#00B4F0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:opacity-60"
                   />
                 </div>
+
+                {lockedEmail && (
+                  <div>
+                    <label
+                      htmlFor="settings-locked-email"
+                      className="flex items-center gap-1.5 text-xs font-semibold text-[#52667A]"
+                    >
+                      <Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                      <span>{isEnglish ? 'Registered Email' : 'Email Terdaftar'}</span>
+                    </label>
+                    <input
+                      id="settings-locked-email"
+                      type="email"
+                      readOnly
+                      disabled
+                      value={lockedEmail}
+                      className="mt-1 min-h-[42px] w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 px-3 text-sm text-slate-500"
+                    />
+                    <p className="mt-1 text-[11px] text-[#52667A]">
+                      {isEnglish
+                        ? 'Email cannot be changed for account security.'
+                        : 'Email tidak dapat diubah demi keamanan identitas akun.'}
+                    </p>
+                  </div>
+                )}
+
+                <InternationalPhoneField
+                  id="settings-phone"
+                  label={isEnglish ? 'Phone Number' : 'Nomor Telepon'}
+                  countryCode={countryCode}
+                  phoneInput={phoneInput}
+                  disabled={savingProfile}
+                  required={false}
+                  onChangeCountryCode={setCountryCode}
+                  onChangePhoneInput={setPhoneInput}
+                />
 
                 <div>
                   <label
@@ -240,6 +427,7 @@ export function ProfileSettingsDrawer({
                     id="settings-bio"
                     rows={3}
                     maxLength={160}
+                    disabled={savingProfile}
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder={
@@ -247,18 +435,35 @@ export function ProfileSettingsDrawer({
                         ? 'Active on SMessaging · PT Media Samudera Kepri'
                         : 'Aktif di SMessaging · PT Media Samudera Kepri'
                     }
-                    className="mt-1 w-full resize-none rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 py-2 text-sm text-[#0A2540] placeholder:text-[#52667A]/70 focus:border-[#00B4F0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
+                    className="mt-1 w-full resize-none rounded-xl border border-sky-200 bg-[#F4FAFF]/60 px-3 py-2 text-sm text-[#0A2540] placeholder:text-[#52667A]/70 focus:border-[#00B4F0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20 disabled:opacity-60"
                   />
                 </div>
+
+                {profileError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+                  >
+                    {profileError}
+                  </p>
+                )}
 
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <button
                     type="submit"
-                    disabled={!displayName.trim()}
+                    disabled={savingProfile || avatarBusy || displayName.trim().length < 2}
                     className="btn-sk-primary inline-flex min-h-[40px] items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
                   >
                     <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isEnglish ? 'Save Profile' : 'Simpan Profil'}</span>
+                    <span>
+                      {savingProfile
+                        ? isEnglish
+                          ? 'Saving...'
+                          : 'Menyimpan...'
+                        : isEnglish
+                          ? 'Save Profile'
+                          : 'Simpan Profil'}
+                    </span>
                   </button>
 
                   {profileSaved && (

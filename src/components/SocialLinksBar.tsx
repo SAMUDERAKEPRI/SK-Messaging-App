@@ -46,12 +46,12 @@ const OFFICIAL_SOCIAL_LINKS: SocialLinkItem[] = [
   {
     id: 'github',
     name: 'GitHub Release',
-    handle: 'v1.2 (Build 3)',
+    handle: 'v1.3 (Build 4)',
     href: SMESSAGING_ANDROID_RELEASE_URL,
     ariaLabelId:
-      'Buka halaman rilis GitHub SMessaging v1.2 (buka di tab baru)',
+      'Buka halaman rilis GitHub SMessaging v1.3 (buka di tab baru)',
     ariaLabelEn:
-      'Open SMessaging v1.2 GitHub release page (opens in new tab)',
+      'Open SMessaging v1.3 GitHub release page (opens in new tab)',
   },
 ];
 

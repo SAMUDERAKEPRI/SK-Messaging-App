@@ -1,6 +1,6 @@
 /**
  * Adapter Layanan Cadangan Pesan Google Drive (Ringan & Defensif).
- * Kompatibel dengan Web & Capacitor Android (v1.2 / Build 3).
+ * Kompatibel dengan Web & Capacitor Android (v1.3 / Build 4).
  * PT Media Samudera Kepri — SMessaging.
  */
 
@@ -136,7 +136,7 @@ export async function performDriveBackupNow(
   try {
     const buildPayload = (msgList: unknown[]) =>
       JSON.stringify({
-        version: '1.1-build2',
+        version: '1.3-build4',
         appId: 'com.samuderakepri.messaging',
         createdAt: now,
         accountEmail: userEmail ?? null,

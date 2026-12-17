@@ -630,7 +630,7 @@ async function fetchNativeHtmlSmart(
       responseType: 'text',
       headers: {
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'User-Agent': 'SMessaging/1.1 (+https://smessaging.web.id)',
+        'User-Agent': 'SMessaging/1.3 (+https://smessaging.web.id)',
       },
       connectTimeout: Math.min(timeoutMs, 4500),
       readTimeout: Math.min(timeoutMs, 4500),

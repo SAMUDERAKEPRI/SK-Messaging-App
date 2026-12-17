@@ -63,6 +63,7 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [
             /^\/v1\//,
             /^\/health$/,
+            /^\/version\.json$/,
             /^\/robots\.txt$/,
             /^\/sitemap\.xml$/,
             /^\/llms\.txt$/,
@@ -70,6 +71,10 @@ export default defineConfig(() => {
             /^\/\.well-known\//,
           ],
           runtimeCaching: [
+            {
+              urlPattern: /\/version\.json$/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

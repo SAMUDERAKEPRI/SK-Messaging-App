@@ -47,6 +47,8 @@ export const MAX_INLINE_FILE_BYTES = 450 * 1024; // Berkas non-gambar <= 450 KB 
 export const MAX_CLOUD_FILE_BYTES = 10 * 1024 * 1024; // Berkas .zip & dokumen besar hingga 10 MB via Cloud Storage
 export const MAX_ATTACHMENT_DATA_URL_LENGTH = 620_000; // Di bawah batas 650.000 karakter di firestore.rules
 export const MAX_IMAGE_DIMENSION = 1280;
+export const MAX_AVATAR_DATA_URL_LENGTH = 48_000; // Batas aman avatar di bawah 65.000 karakter firestore.rules
+export const MAX_AVATAR_DIMENSION = 256;
 
 const ALLOWED_IMAGE_EXTENSIONS = /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i;
 
@@ -453,6 +455,59 @@ export async function prepareImageAttachment(
 
   throw new Error(
     'Ukuran gambar tetap melebihi batas aman 450 KB setelah kompresi. Pilih gambar yang lebih ringkas.'
+  );
+}
+
+/**
+ * Mengompres foto profil (avatar) di browser/WebView menjadi persegi maksimal 256x256 px
+ * dengan hasil DataURL ringkas (<= 48.000 karakter) agar aman disimpan di Firestore paket Spark.
+ */
+export async function prepareProfileAvatar(file: File): Promise<string> {
+  const metaCheck = validateAttachmentFileMeta(file.type, file.size, file.name);
+  if (!metaCheck.valid) {
+    throw new Error(metaCheck.error ?? 'Berkas gambar tidak valid.');
+  }
+
+  const img = await loadDecodedImageFromFile(file);
+  const naturalW = Math.max(1, img.naturalWidth);
+  const naturalH = Math.max(1, img.naturalHeight);
+
+  // Center-crop persegi agar avatar selalu proporsional pada lingkaran profil.
+  const cropSide = Math.max(1, Math.min(naturalW, naturalH));
+  const sx = Math.max(0, Math.floor((naturalW - cropSide) / 2));
+  const sy = Math.max(0, Math.floor((naturalH - cropSide) / 2));
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Peramban tidak mendukung pemrosesan gambar.');
+  }
+
+  const dimensions = [MAX_AVATAR_DIMENSION, 192, 160, 128];
+  const mimeCandidates = ['image/webp', 'image/jpeg'];
+  const qualities = [0.84, 0.72, 0.6, 0.48];
+
+  for (const dim of dimensions) {
+    canvas.width = dim;
+    canvas.height = dim;
+    ctx.clearRect(0, 0, dim, dim);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, dim, dim);
+    ctx.drawImage(img, sx, sy, cropSide, cropSide, 0, 0, dim, dim);
+
+    for (const outMime of mimeCandidates) {
+      for (const quality of qualities) {
+        const candidateUrl = canvas.toDataURL(outMime, quality);
+        if (!candidateUrl.startsWith(`data:${outMime};base64,`)) continue;
+        if (candidateUrl.length <= MAX_AVATAR_DATA_URL_LENGTH) {
+          return candidateUrl;
+        }
+      }
+    }
+  }
+
+  throw new Error(
+    'Ukuran foto profil terlalu besar setelah kompresi. Pilih gambar lain yang lebih ringan.'
   );
 }
 

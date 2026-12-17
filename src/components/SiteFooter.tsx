@@ -73,12 +73,12 @@ const FOOTER_COPY: Record<
       'SMessaging — Platform Komunikasi Real-Time Resmi PT Media Samudera Kepri. Kirimkan masukan atau permintaan bantuan langsung ke ',
     betaNoticeAfter: '.',
     socialHeading: 'Kanal & Media Sosial Resmi',
-    downloadApp: 'Unduh APK Android v1.2',
+    downloadApp: 'Unduh APK Android v1.3',
     colProduct: 'Produk & Akses',
     linkFeatures: 'Fitur Utama',
     linkSecurity: 'Keamanan Akun',
-    linkAndroid: 'Unduh APK Android (v1.2)',
-    linkRelease: 'Rilis Resmi GitHub v1.2',
+    linkAndroid: 'Unduh APK Android (v1.3)',
+    linkRelease: 'Rilis Resmi GitHub v1.3',
     linkWeb: 'Masuk SMessaging Web',
     linkWebExternal: 'Buka Aplikasi Web',
     colSupport: 'Dukungan Resmi',
@@ -92,7 +92,7 @@ const FOOTER_COPY: Record<
     linkTerms: 'Ketentuan Layanan',
     legalRegisteredLabel: `NIB ${SMESSAGING_LEGAL_NIB} · Terdaftar PSE Lingkup Privat: ${SMESSAGING_LEGAL_PSE}`,
     copyright: `© 2026 SMessaging — Global Connection · ${SMESSAGING_OPERATOR_FULL}`,
-    versionText: 'v1.2 (Build 3)',
+    versionText: 'v1.3 (Build 4)',
     languageLabel: 'Pilih bahasa halaman',
   },
   en: {
@@ -103,12 +103,12 @@ const FOOTER_COPY: Record<
       'SMessaging — Official Real-Time Communication Platform by PT Media Samudera Kepri. Send feedback or support inquiries directly to ',
     betaNoticeAfter: '.',
     socialHeading: 'Official Channels & Social Media',
-    downloadApp: 'Download Android APK v1.2',
+    downloadApp: 'Download Android APK v1.3',
     colProduct: 'Product & Access',
     linkFeatures: 'Key Features',
     linkSecurity: 'Account Security',
-    linkAndroid: 'Download Android APK (v1.2)',
-    linkRelease: 'Official GitHub Release v1.2',
+    linkAndroid: 'Download Android APK (v1.3)',
+    linkRelease: 'Official GitHub Release v1.3',
     linkWeb: 'Launch SMessaging Web',
     linkWebExternal: 'Open Web App',
     colSupport: 'Official Support',
@@ -122,7 +122,7 @@ const FOOTER_COPY: Record<
     linkTerms: 'Terms of Service',
     legalRegisteredLabel: `NIB ${SMESSAGING_LEGAL_NIB} · Private PSE Registered: ${SMESSAGING_LEGAL_PSE}`,
     copyright: `© 2026 SMessaging — Global Connection · ${SMESSAGING_OPERATOR_FULL}`,
-    versionText: 'v1.2 (Build 3)',
+    versionText: 'v1.3 (Build 4)',
     languageLabel: 'Select page language',
   },
 };
@@ -428,7 +428,7 @@ interface CompactBrandFooterProps {
 
 /**
  * Footer ringkas resmi di dalam aplikasi dengan ikon logo SMessaging yang jelas
- * tepat di atas teks identitas SMessaging · PT Media Samudera Kepri · v1.2 (Build 3).
+ * tepat di atas teks identitas SMessaging · PT Media Samudera Kepri · v1.3 (Build 4).
  */
 export function CompactBrandFooter({
   showLogo = true,
@@ -440,7 +440,7 @@ export function CompactBrandFooter({
     >
       {showLogo && <BrandMark size="sm" className="ring-sky-200/70" />}
       <p className="text-[11px] font-medium text-[#52667A]/85 tabular-nums">
-        SMessaging · PT Media Samudera Kepri · v1.2 (Build 3)
+        SMessaging · PT Media Samudera Kepri · v1.3 (Build 4)
       </p>
     </footer>
   );

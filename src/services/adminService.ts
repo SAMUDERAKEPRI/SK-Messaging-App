@@ -113,7 +113,7 @@ export const DEFAULT_APP_CONFIG: AppGlobalConfig = {
   allowRegistration: true,
   registrationMode: 'auto_after_email_verification',
   maintenanceMode: false,
-  apkVersionLabel: 'v1.2 (Build 3)',
+  apkVersionLabel: 'v1.3 (Build 4)',
   apkDownloadUrl: SMESSAGING_ANDROID_APK_URL,
   sponsorConfig: DEFAULT_SPONSOR_CONFIG,
 };
@@ -189,16 +189,24 @@ function parseAppConfig(data: Record<string, unknown>): AppGlobalConfig {
   );
   const rawApkUrl =
     typeof data.apkDownloadUrl === 'string' ? data.apkDownloadUrl.trim().slice(0, 500) : '';
-  const LEGACY_V1_APK_URL =
-    'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.0.0/SMessaging-v1.0.0-build1.apk';
+  const LEGACY_APK_URLS = new Set([
+    'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.0.0/SMessaging-v1.0.0-build1.apk',
+    'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.1/SMessaging-v1.1-build2.apk',
+    'https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.2/SMessaging-v1.2-build3.apk',
+  ]);
   const safeApkUrl =
-    rawApkUrl && /^https:\/\//i.test(rawApkUrl) && rawApkUrl !== LEGACY_V1_APK_URL
+    rawApkUrl && /^https:\/\//i.test(rawApkUrl) && !LEGACY_APK_URLS.has(rawApkUrl)
       ? rawApkUrl
       : SMESSAGING_ANDROID_APK_URL;
+  const LEGACY_VERSION_LABELS = new Set([
+    'v1.0.0 (Build 1)',
+    'v1.1 (Build 2)',
+    'v1.2 (Build 3)',
+  ]);
   const apkVersionLabel =
     typeof data.apkVersionLabel === 'string' &&
     data.apkVersionLabel.trim() &&
-    data.apkVersionLabel.trim() !== 'v1.0.0 (Build 1)'
+    !LEGACY_VERSION_LABELS.has(data.apkVersionLabel.trim())
       ? data.apkVersionLabel.trim().slice(0, 80)
       : DEFAULT_APP_CONFIG.apkVersionLabel;
 
@@ -311,7 +319,7 @@ export async function updateAppGlobalConfig(next: {
       next.apkVersionLabel ??
       current.apkVersionLabel ??
       DEFAULT_APP_CONFIG.apkVersionLabel ??
-      'v1.2 (Build 3)'
+      'v1.3 (Build 4)'
     )
       .trim()
       .slice(0, 80);
@@ -700,7 +708,7 @@ export function subscribeFeedbackForAdmin(
                 : 'Masukan SMessaging',
             details: typeof d.details === 'string' ? d.details : '',
             appVersion:
-              typeof d.appVersion === 'string' ? d.appVersion : '1.2 (Build 3)',
+              typeof d.appVersion === 'string' ? d.appVersion : '1.3 (Build 4)',
             platform: typeof d.platform === 'string' ? d.platform : 'Web',
             createdAt: toIsoString(d.createdAt ?? d.createdAtClient),
           };

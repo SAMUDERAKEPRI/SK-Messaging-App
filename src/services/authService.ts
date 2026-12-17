@@ -67,6 +67,15 @@ export interface CompletePhonePayload {
   countryName?: string;
 }
 
+export interface UpdateProfilePayload {
+  displayName: string;
+  bio: string;
+  phoneNumber?: string;
+  countryCode?: string;
+  countryName?: string;
+  photoURL?: string;
+}
+
 function normalizeRole(value: unknown): UserRole {
   return value === 'admin' ? 'admin' : 'member';
 }
@@ -142,7 +151,7 @@ export async function syncUserDirectoryRecord(params: {
         ...(normalizedPhone && normalizedPhone !== '+6200000000'
           ? { phoneNormalized: normalizedPhone }
           : {}),
-        photoURL: (params.photoURL || '').slice(0, 500),
+        photoURL: (params.photoURL || '').slice(0, 65000),
         bio: (params.bio || '').slice(0, 160),
         avatarColor: (params.avatarColor || pickAvatarColor(params.uid)).slice(0, 64),
         ...(cleanE2eePublicKey ? { e2eePublicKey: cleanE2eePublicKey } : {}),
@@ -419,26 +428,20 @@ async function syncUserDocumentToFirestore(
 
   try {
     let snap = null;
-    if (!registrationData) {
+    try {
+      snap = await getDoc(userRef);
+    } catch (readError) {
       try {
-        const cachedSnap = await getDocFromCache(userRef);
-        if (cachedSnap.exists()) {
-          const cachedData = cachedSnap.data() as Record<string, unknown>;
-          if (normalizeStatus(cachedData.status) === 'active') {
-            snap = cachedSnap;
-          }
-        }
+        snap = await getDocFromCache(userRef);
       } catch {
-        // Cache belum tersedia di perangkat; lanjutkan baca dari server Firestore.
+        throw readError;
       }
     }
-    if (!snap) {
-      snap = await getDoc(userRef);
-    }
+
     if (snap.exists()) {
       const existing = snap.data() as Record<string, unknown>;
       const role = normalizeRole(existing.role);
-      const status = normalizeStatus(existing.status);
+      const currentStatus = normalizeStatus(existing.status);
       const existingProvider = normalizeProvider(existing.authProvider, user);
       const rawExistingPhone =
         typeof existing.phoneNumber === 'string' && existing.phoneNumber.trim()
@@ -456,10 +459,18 @@ async function syncUserDocumentToFirestore(
         : undefined;
       const resolvedE2eePublicKey = devicePublicKey ?? existingE2eePublicKey;
 
-      if (status !== 'active') {
+      if (currentStatus !== 'active') {
+        let nextStatus: UserAccountStatus = currentStatus;
+        if (currentStatus === 'pending' && resolvedEmailVerified) {
+          const appConfig = await getAppConfigOnce();
+          if (appConfig.registrationMode === 'auto_after_email_verification') {
+            nextStatus = 'active';
+          }
+        }
         const shouldSyncEmailVerified =
           resolvedEmailVerified && existing.emailVerified !== true;
         await updateDoc(userRef, {
+          ...(nextStatus !== currentStatus ? { status: nextStatus } : {}),
           ...(phoneNormalizedToSave && !existing.phoneNormalized
             ? { phoneNormalized: phoneNormalizedToSave }
             : {}),
@@ -473,10 +484,30 @@ async function syncUserDocumentToFirestore(
         });
         const merged = {
           ...existing,
+          ...(nextStatus !== currentStatus ? { status: nextStatus } : {}),
           ...(shouldSyncEmailVerified ? { emailVerified: true } : {}),
           ...(resolvedE2eePublicKey ? { e2eePublicKey: resolvedE2eePublicKey } : {}),
         };
-        return mapSnapshotToUserProfile(user.uid, merged, user);
+        const mappedProfile = mapSnapshotToUserProfile(user.uid, merged, user);
+        if (nextStatus === 'active') {
+          await syncUserDirectoryRecord({
+            uid: user.uid,
+            displayName: mappedProfile.displayName,
+            email: mappedProfile.email,
+            phoneNumber: mappedProfile.phoneNumber,
+            phoneNormalized: mappedProfile.phoneNormalized,
+            photoURL: mappedProfile.photoURL,
+            bio: mappedProfile.bio,
+            avatarColor: mappedProfile.avatarColor,
+            ...(mappedProfile.e2eePublicKey
+              ? { e2eePublicKey: mappedProfile.e2eePublicKey }
+              : {}),
+            role: mappedProfile.role,
+            status: 'active',
+            online: true,
+          });
+        }
+        return mappedProfile;
       }
 
       const resolvedName =
@@ -491,10 +522,13 @@ async function syncUserDocumentToFirestore(
         typeof existing.avatarColor === 'string' && existing.avatarColor.trim()
           ? existing.avatarColor
           : base.profile.avatarColor;
+      const hasExistingPhotoField =
+        'photoURL' in existing && typeof existing.photoURL === 'string';
       const resolvedPhotoUrl = (
-        user.photoURL ??
-        (typeof existing.photoURL === 'string' ? existing.photoURL : '')
-      ).slice(0, 500);
+        hasExistingPhotoField
+          ? (existing.photoURL as string)
+          : (user.photoURL ?? '')
+      ).slice(0, 65000);
       const resolvedCountryCode =
         typeof existing.countryCode === 'string' && existing.countryCode.trim()
           ? existing.countryCode.trim().slice(0, 8)
@@ -503,10 +537,13 @@ async function syncUserDocumentToFirestore(
         typeof existing.countryName === 'string' && existing.countryName.trim()
           ? existing.countryName.trim().slice(0, 80)
           : base.profile.countryName?.slice(0, 80);
+      const persistedEmail =
+        typeof existing.email === 'string' && existing.email.trim()
+          ? existing.email.trim()
+          : resolvedEmail;
 
       await updateDoc(userRef, {
         displayName: resolvedName,
-        email: resolvedEmail || (typeof existing.email === 'string' ? existing.email : ''),
         ...(normalizedExistingPhone ? { phoneNumber: normalizedExistingPhone } : {}),
         ...(phoneNormalizedToSave ? { phoneNormalized: phoneNormalizedToSave } : {}),
         photoURL: resolvedPhotoUrl,
@@ -525,7 +562,7 @@ async function syncUserDocumentToFirestore(
       await syncUserDirectoryRecord({
         uid: user.uid,
         displayName: resolvedName,
-        email: resolvedEmail || (typeof existing.email === 'string' ? existing.email : ''),
+        email: persistedEmail,
         phoneNumber: normalizedExistingPhone,
         phoneNormalized: phoneNormalizedToSave,
         photoURL: resolvedPhotoUrl,
@@ -533,7 +570,7 @@ async function syncUserDocumentToFirestore(
         avatarColor: resolvedColor,
         ...(resolvedE2eePublicKey ? { e2eePublicKey: resolvedE2eePublicKey } : {}),
         role,
-        status,
+        status: currentStatus,
         online: true,
       });
 
@@ -548,7 +585,7 @@ async function syncUserDocumentToFirestore(
         ...(phoneNormalizedToSave && phoneNormalizedToSave !== '+6200000000'
           ? { phoneNormalized: phoneNormalizedToSave }
           : {}),
-        email: resolvedEmail || undefined,
+        email: persistedEmail || undefined,
         photoURL: resolvedPhotoUrl || undefined,
         avatarColor: resolvedColor,
         authProvider: existingProvider,
@@ -557,7 +594,7 @@ async function syncUserDocumentToFirestore(
         ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
         ...(resolvedE2eePublicKey ? { e2eePublicKey: resolvedE2eePublicKey } : {}),
         role,
-        status,
+        status: currentStatus,
         createdAt: toIsoString(existing.createdAt) ?? base.profile.createdAt,
       };
     }
@@ -587,7 +624,7 @@ async function syncUserDocumentToFirestore(
       email: resolvedEmail,
       phoneNumber: phoneToSave,
       ...(phoneNormalized ? { phoneNormalized } : {}),
-      photoURL: (user.photoURL ?? '').slice(0, 500),
+      photoURL: (user.photoURL ?? '').slice(0, 65000),
       bio: base.profile.bio,
       avatarColor: base.profile.avatarColor,
       authProvider: provider,
@@ -610,7 +647,7 @@ async function syncUserDocumentToFirestore(
         email: resolvedEmail,
         phoneNumber: phoneToSave,
         phoneNormalized,
-        photoURL: (user.photoURL ?? '').slice(0, 500),
+        photoURL: (user.photoURL ?? '').slice(0, 65000),
         bio: base.profile.bio,
         avatarColor: base.profile.avatarColor,
         ...(devicePublicKey ? { e2eePublicKey: devicePublicKey } : {}),
@@ -1144,60 +1181,122 @@ export class AuthService {
   }
 
   async updateProfile(
-    displayName: string,
-    bio: string,
-    session: AuthSession,
+    payloadOrName: string | UpdateProfilePayload,
+    bioOrSession: string | AuthSession,
+    sessionArg?: AuthSession,
     rawPhoneNumber?: string
   ): Promise<Partial<UserProfile>> {
-    const cleanedName = displayName.trim().slice(0, 80);
-    const cleanedBio = bio.trim().slice(0, 160);
-    const trimmedPhone = rawPhoneNumber?.trim() ?? '';
-    const normalizedPhone = trimmedPhone
-      ? normalizePhoneNumber(trimmedPhone).slice(0, 24)
-      : '';
-    const validPhone = isValidNormalizedPhone(normalizedPhone) ? normalizedPhone : '';
-    const countryCode = validPhone
-      ? detectCountryCodeForPhoneInput('+62', validPhone)
-      : undefined;
-    const countryName = countryCode
-      ? getCountryDisplayName(countryCode, getStoredUiLanguage())
+    const isPayloadObj = typeof payloadOrName === 'object' && payloadOrName !== null;
+    const payload: UpdateProfilePayload = isPayloadObj
+      ? payloadOrName
+      : {
+          displayName: payloadOrName,
+          bio: typeof bioOrSession === 'string' ? bioOrSession : '',
+          phoneNumber: rawPhoneNumber,
+        };
+    const session: AuthSession = isPayloadObj
+      ? (bioOrSession as AuthSession)
+      : (sessionArg as AuthSession);
+
+    const isEn = getStoredUiLanguage() === 'en';
+    const cleanedName = payload.displayName.trim().slice(0, 80);
+    if (cleanedName.length < 2) {
+      throw new Error(
+        isEn ? 'Display name must be at least 2 characters.' : 'Nama tampilan minimal 2 karakter.'
+      );
+    }
+    const cleanedBio = payload.bio.trim().slice(0, 160);
+
+    const hasPhoneField = payload.phoneNumber !== undefined;
+    const trimmedPhone = payload.phoneNumber?.trim() ?? '';
+    let nextPhoneValue = '';
+    let nextCountryCode = payload.countryCode?.trim().slice(0, 8) || undefined;
+    let nextCountryName = payload.countryName?.trim().slice(0, 80) || undefined;
+
+    if (hasPhoneField && trimmedPhone.length > 0) {
+      const normalized = normalizePhoneNumber(trimmedPhone, nextCountryCode || '+62').slice(0, 24);
+      if (!isValidNormalizedPhone(normalized)) {
+        throw new Error(
+          isEn
+            ? 'Please enter a valid international phone number (7–15 digits).'
+            : 'Masukkan nomor telepon internasional yang valid (7–15 digit).'
+        );
+      }
+      nextPhoneValue = normalized;
+      nextCountryCode =
+        nextCountryCode || detectCountryCodeForPhoneInput('+62', nextPhoneValue);
+      nextCountryName =
+        nextCountryName ||
+        getCountryDisplayName(nextCountryCode, getStoredUiLanguage()) ||
+        nextCountryCode;
+    }
+
+    const hasPhotoField = payload.photoURL !== undefined;
+    const nextPhotoValue = hasPhotoField
+      ? payload.photoURL!.trim().slice(0, 65000)
       : undefined;
 
-    if (session.mode !== 'firebase' || !auth?.currentUser || !db) {
-      return {
-        displayName: cleanedName,
-        bio: cleanedBio,
-        ...(validPhone
+    const resultPatch: Partial<UserProfile> = {
+      displayName: cleanedName,
+      bio: cleanedBio,
+      ...(hasPhoneField
+        ? nextPhoneValue
           ? {
-              phoneNumber: validPhone,
-              phoneNormalized: validPhone,
-              ...(countryCode ? { countryCode } : {}),
-              ...(countryName ? { countryName } : {}),
+              phoneNumber: nextPhoneValue,
+              phoneNormalized: nextPhoneValue,
+              ...(nextCountryCode ? { countryCode: nextCountryCode } : {}),
+              ...(nextCountryName ? { countryName: nextCountryName } : {}),
             }
-          : {}),
-      };
+          : {
+              phoneNumber: undefined,
+              phoneNormalized: undefined,
+            }
+        : {}),
+      ...(hasPhotoField ? { photoURL: nextPhotoValue || undefined } : {}),
+    };
+
+    if (session.mode !== 'firebase' || !auth?.currentUser || !db) {
+      return resultPatch;
     }
 
     await updateProfile(auth.currentUser, { displayName: cleanedName });
     const path = `users/${session.userId}`;
     try {
-      await updateDoc(doc(db, 'users', session.userId), {
+      const updateFields: Record<string, unknown> = {
         displayName: cleanedName,
         bio: cleanedBio,
-        ...(validPhone
-          ? {
-              phoneNumber: validPhone,
-              phoneNormalized: validPhone,
-              ...(countryCode ? { countryCode } : {}),
-              ...(countryName ? { countryName } : {}),
-            }
-          : {}),
         online: true,
         lastSeen: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+
+      if (hasPhoneField) {
+        updateFields.phoneNumber = nextPhoneValue;
+        updateFields.phoneNormalized = nextPhoneValue;
+        if (nextCountryCode) updateFields.countryCode = nextCountryCode;
+        if (nextCountryName) updateFields.countryName = nextCountryName;
+      }
+
+      if (hasPhotoField) {
+        updateFields.photoURL = nextPhotoValue ?? '';
+      }
+
+      await updateDoc(doc(db, 'users', session.userId), updateFields);
       const snap = await getDoc(doc(db, 'users', session.userId)).catch(() => null);
       const userData = snap?.exists() ? (snap.data() as Record<string, unknown>) : {};
+      const resolvedPhoneForDir = hasPhoneField
+        ? nextPhoneValue
+        : typeof userData.phoneNormalized === 'string' && userData.phoneNormalized
+          ? userData.phoneNormalized
+          : typeof userData.phoneNumber === 'string'
+            ? userData.phoneNumber
+            : '';
+      const resolvedPhotoForDir = hasPhotoField
+        ? nextPhotoValue ?? ''
+        : typeof userData.photoURL === 'string'
+          ? userData.photoURL
+          : auth.currentUser.photoURL ?? '';
+
       await syncUserDirectoryRecord({
         uid: session.userId,
         displayName: cleanedName,
@@ -1205,42 +1304,23 @@ export class AuthService {
           typeof userData.email === 'string'
             ? userData.email
             : auth.currentUser.email ?? undefined,
-        phoneNumber:
-          validPhone ||
-          (typeof userData.phoneNumber === 'string' ? userData.phoneNumber : undefined),
-        phoneNormalized:
-          validPhone ||
-          (typeof userData.phoneNormalized === 'string'
-            ? userData.phoneNormalized
-            : undefined),
-        photoURL:
-          typeof userData.photoURL === 'string'
-            ? userData.photoURL
-            : auth.currentUser.photoURL ?? undefined,
+        phoneNumber: resolvedPhoneForDir,
+        phoneNormalized: resolvedPhoneForDir,
+        photoURL: resolvedPhotoForDir,
         bio: cleanedBio,
         avatarColor:
           typeof userData.avatarColor === 'string' ? userData.avatarColor : undefined,
         role: normalizeRole(userData.role),
-        status: normalizeStatus(userData.status) === 'pending' && !snap?.exists()
-          ? 'active'
-          : normalizeStatus(userData.status),
+        status:
+          normalizeStatus(userData.status) === 'pending' && !snap?.exists()
+            ? 'active'
+            : normalizeStatus(userData.status),
         online: true,
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
-    return {
-      displayName: cleanedName,
-      bio: cleanedBio,
-      ...(validPhone
-        ? {
-            phoneNumber: validPhone,
-            phoneNormalized: validPhone,
-            ...(countryCode ? { countryCode } : {}),
-            ...(countryName ? { countryName } : {}),
-          }
-        : {}),
-    };
+    return resultPatch;
   }
 
   async setOnlinePresence(uid: string, isOnline: boolean): Promise<void> {
