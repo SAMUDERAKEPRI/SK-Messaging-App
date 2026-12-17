@@ -83,17 +83,27 @@ export function AuthGateScreen({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [isResettingPassword, setIsResettingPassword] = useState<boolean>(false);
+  const [showForgotForm, setShowForgotForm] = useState<boolean>(false);
+  const [resetEmail, setResetEmail] = useState<string>('');
   const [legalModalType, setLegalModalType] = useState<LegalDocumentType | null>(null);
 
-  const handleForgotPassword = async () => {
+  const openForgotPasswordForm = () => {
     setErrorMessage(null);
     setResetNotice(null);
-    const trimmed = loginEmail.trim();
+    setResetEmail(loginEmail.trim());
+    setShowForgotForm(true);
+  };
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setResetNotice(null);
+    const trimmed = resetEmail.trim();
     if (!trimmed) {
       setErrorMessage(
         isEnglish
-          ? 'Enter your registered email address first, then tap Forgot password.'
-          : 'Masukkan alamat email terdaftar Anda terlebih dahulu, lalu tekan Lupa kata sandi.'
+          ? 'Please enter your registered email address.'
+          : 'Masukkan alamat email terdaftar Anda.'
       );
       return;
     }
@@ -102,8 +112,8 @@ export function AuthGateScreen({
       await authService.sendPasswordReset(trimmed);
       setResetNotice(
         isEnglish
-          ? `Password reset link sent to ${trimmed}. Please check your inbox or Spam folder.`
-          : `Tautan atur ulang kata sandi telah dikirim ke ${trimmed}. Silakan periksa kotak masuk atau folder Spam Anda.`
+          ? 'Password reset link sent to ' + trimmed + '. Please check your inbox or Spam folder.'
+          : 'Tautan atur ulang kata sandi telah dikirim ke ' + trimmed + '. Silakan periksa kotak masuk atau folder Spam Anda.'
       );
     } catch (error) {
       setErrorMessage(
@@ -117,7 +127,6 @@ export function AuthGateScreen({
       setIsResettingPassword(false);
     }
   };
-
   const isRegistrationOpen =
     appConfig.allowRegistration && appConfig.registrationMode !== 'closed';
 
@@ -397,6 +406,92 @@ export function AuthGateScreen({
           </div>
 
           {activeTab === 'login' ? (
+            showForgotForm ? (
+              <form onSubmit={(e) => void handleForgotPasswordSubmit(e)} className="mt-4 space-y-3">
+                <div className="rounded-2xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-[#2B4358]">
+                  <p className="font-semibold text-[#0A2540]">
+                    {isEnglish ? 'Reset your password' : 'Atur ulang kata sandi'}
+                  </p>
+                  <p className="mt-0.5">
+                    {isEnglish
+                      ? 'Enter your registered email address and we will send you a password reset link.'
+                      : 'Masukkan alamat email terdaftar Anda, kami akan mengirimkan tautan untuk membuat kata sandi baru.'}
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="auth-reset-email"
+                    className="block text-xs font-medium text-[#0A2540] sm:text-sm"
+                  >
+                    {isEnglish ? 'Email Address' : 'Alamat Email'}
+                  </label>
+                  <div className="relative mt-1">
+                    <Mail
+                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#52667A]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="auth-reset-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      placeholder={isEnglish ? 'name@example.com' : 'nama@email.com'}
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      disabled={isResettingPassword}
+                      className="min-h-[44px] w-full rounded-2xl border border-sky-200 bg-white pr-3.5 pl-10 text-sm text-[#0A2540] placeholder:text-slate-400 focus:border-[#00B4F0] focus:outline-none focus:ring-2 focus:ring-[#00B4F0]/20"
+                    />
+                  </div>
+                </div>
+
+                {resetNotice && (
+                  <div
+                    role="status"
+                    className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-800"
+                  >
+                    {resetNotice}
+                  </div>
+                )}
+
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-800"
+                  >
+                    {errorMessage}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isResettingPassword || !isFirebaseConfigured}
+                  className="btn-sk-primary flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-[0_10px_25px_-5px_rgba(0,180,240,0.35)] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span>
+                    {isResettingPassword
+                      ? isEnglish
+                        ? 'Sending...'
+                        : 'Mengirim...'
+                      : isEnglish
+                        ? 'Send Reset Link'
+                        : 'Kirim Tautan Reset'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowForgotForm(false);
+                    setErrorMessage(null);
+                    setResetNotice(null);
+                  }}
+                  className="w-full py-1.5 text-center text-xs font-medium text-[#008EC4] hover:underline"
+                >
+                  {isEnglish ? '← Back to Sign In' : '← Kembali ke Masuk'}
+                </button>
+              </form>
+            ) : (
             <form onSubmit={(e) => void handleLoginSubmit(e)} className="mt-4 space-y-3">
               <div>
                 <label
@@ -434,7 +529,7 @@ export function AuthGateScreen({
                   </label>
                   <button
                     type="button"
-                    onClick={() => void handleForgotPassword()}
+                    onClick={openForgotPasswordForm}
                     disabled={busy || isResettingPassword || !isFirebaseConfigured}
                     className="text-xs font-medium text-[#008EC4] hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -500,6 +595,7 @@ export function AuthGateScreen({
                 </span>
               </button>
             </form>
+            )
           ) : (
             <form onSubmit={(e) => void handleRegisterSubmit(e)} className="mt-4 space-y-3">
               {!isRegistrationOpen && (
