@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
@@ -260,6 +261,22 @@ export function deriveProfileFromFirebaseUser(
   return { session, profile };
 }
 
+export function isNativeCapacitorRuntime(isNativeOverride?: boolean): boolean {
+  if (typeof isNativeOverride === 'boolean') return isNativeOverride;
+  try {
+    if (Capacitor.isNativePlatform()) return true;
+  } catch {
+    // Abaikan jika tidak berjalan di lingkungan Capacitor.
+  }
+  if (
+    typeof window !== 'undefined' &&
+    typeof (window as Window & { SKAndroidAudio?: unknown }).SKAndroidAudio !== 'undefined'
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function mapFirebaseAuthError(
   error: unknown,
   lang: UiLanguage = getStoredUiLanguage()
@@ -269,6 +286,21 @@ export function mapFirebaseAuthError(
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code?: unknown }).code)
       : '';
+  const rawMessage =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as { message?: unknown }).message)
+        : '';
+
+  if (
+    code === 'auth/missing-initial-state' ||
+    rawMessage.toLowerCase().includes('missing initial state')
+  ) {
+    return isEn
+      ? 'Google sign-in state could not be verified by this browser/WebView. Please enable popups & site storage or sign in directly using Email & Password.'
+      : 'Status sesi login Google tidak dapat diverifikasi oleh peramban/WebView ini. Izinkan popup & penyimpanan situs, atau masuk langsung dengan Email & Kata Sandi.';
+  }
 
   switch (code) {
     case 'auth/invalid-credential':
@@ -304,8 +336,17 @@ export function mapFirebaseAuthError(
         : 'Jendela masuk Google ditutup sebelum selesai.';
     case 'auth/popup-blocked':
       return isEn
-        ? 'Google sign-in popup was blocked by your browser. Please allow popups for this site.'
-        : 'Popup masuk Google diblokir oleh peramban. Izinkan popup untuk situs ini lalu coba lagi.';
+        ? 'Google sign-in popup was blocked by your browser. Allow popups for this site or sign in using Email & Password.'
+        : 'Popup masuk Google diblokir oleh peramban. Izinkan popup untuk situs ini atau masuk menggunakan Email & Kata Sandi.';
+    case 'auth/web-storage-unsupported':
+    case 'auth/operation-not-supported-in-this-environment':
+      return isEn
+        ? 'Browser storage or popup authentication is restricted in this environment. Please sign in using Email & Password.'
+        : 'Penyimpanan peramban atau autentikasi popup dibatasi di lingkungan ini. Silakan masuk menggunakan Email & Kata Sandi.';
+    case 'auth/unauthorized-domain':
+      return isEn
+        ? 'This domain is not authorized for Google Sign-In. Please sign in using Email & Password.'
+        : 'Domain ini tidak terdaftar untuk login Google. Silakan masuk menggunakan Email & Kata Sandi.';
     case 'auth/network-request-failed':
       return isEn
         ? 'Unable to reach Firebase authentication service. Please check your internet connection.'
@@ -821,9 +862,17 @@ export class AuthService {
     }
   }
 
-  async signInWithGoogle(): Promise<AuthResult> {
-    const { auth: fbAuth, db: fbDb } = requireFirebaseServices();
+  async signInWithGoogle(options?: { isNative?: boolean }): Promise<AuthResult> {
     const isEn = getStoredUiLanguage() === 'en';
+    if (isNativeCapacitorRuntime(options?.isNative)) {
+      throw new Error(
+        isEn
+          ? 'Google browser OAuth is disabled inside the Android app to avoid missing session state. Please sign in directly using Email & Password (if you signed up with Google on Web, tap "Forgot password?" to set a password).'
+          : 'Login Google berbasis browser dinonaktifkan di dalam aplikasi Android agar tidak terjadi kendala sesi WebView. Silakan masuk langsung dengan Email & Kata Sandi (jika akun dibuat lewat Google di Web, gunakan "Lupa kata sandi?" untuk membuat kata sandi).'
+      );
+    }
+
+    const { auth: fbAuth, db: fbDb } = requireFirebaseServices();
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
 

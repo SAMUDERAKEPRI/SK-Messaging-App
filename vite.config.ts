@@ -61,6 +61,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wav}'],
           globIgnores: ['**/assets/media/**'],
           navigateFallbackDenylist: [
+            /^\/__\//,
             /^\/v1\//,
             /^\/health$/,
             /^\/version\.json$/,

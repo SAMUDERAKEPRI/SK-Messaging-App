@@ -56,7 +56,7 @@ test('deriveProfileFromFirebaseUser mendukung override role admin dan status act
   assert.equal(emailRes.profile.status, 'active');
 });
 
-test('mapFirebaseAuthError menerjemahkan kode error Firebase Auth ke Bahasa Indonesia', () => {
+test('mapFirebaseAuthError menerjemahkan kode error Firebase Auth ke Bahasa Indonesia dan Inggris', () => {
   assert.match(
     mapFirebaseAuthError({ code: 'auth/invalid-credential' }),
     /Email atau kata sandi tidak cocok/
@@ -68,6 +68,38 @@ test('mapFirebaseAuthError menerjemahkan kode error Firebase Auth ke Bahasa Indo
   assert.match(
     mapFirebaseAuthError({ code: 'auth/operation-not-allowed' }),
     /Firebase Console/
+  );
+  assert.match(
+    mapFirebaseAuthError({ code: 'auth/popup-blocked' }, 'id'),
+    /Popup masuk Google diblokir/
+  );
+  assert.match(
+    mapFirebaseAuthError({ code: 'auth/popup-blocked' }, 'en'),
+    /popup was blocked/i
+  );
+  assert.match(
+    mapFirebaseAuthError({ code: 'auth/popup-closed-by-user' }, 'id'),
+    /Jendela masuk Google ditutup/
+  );
+  assert.match(
+    mapFirebaseAuthError({ code: 'auth/cancelled-popup-request' }, 'en'),
+    /popup was closed/i
+  );
+  assert.match(
+    mapFirebaseAuthError({ message: 'Unable to process request due to missing initial state' }, 'id'),
+    /Email & Kata Sandi/
+  );
+  assert.match(
+    mapFirebaseAuthError({ code: 'auth/missing-initial-state' }, 'en'),
+    /Email & Password/
+  );
+});
+
+test('AuthService.signInWithGoogle menolak alur OAuth browser pada platform native Android tanpa redirect', async () => {
+  const service = new AuthService();
+  await assert.rejects(
+    () => service.signInWithGoogle({ isNative: true }),
+    /aplikasi Android|Email & Kata Sandi|Android app/i
   );
 });
 

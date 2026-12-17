@@ -13,7 +13,10 @@ import { getCountryDisplayName } from '../data/countryCodes';
 import type { LegalDocumentType } from '../data/legalDocuments';
 import { useLanguage } from '../i18n/LanguageContext';
 import { isFirebaseConfigured, missingFirebaseEnvVars } from '../lib/firebase';
-import { authService } from '../services/authService';
+import {
+  authService,
+  isNativeCapacitorRuntime,
+} from '../services/authService';
 import type { AppGlobalConfig, AuthSession, UserProfile } from '../types/messaging';
 import { normalizePhoneNumber } from '../utils/phoneUtils';
 import {
@@ -127,6 +130,7 @@ export function AuthGateScreen({
       setIsResettingPassword(false);
     }
   };
+  const isNativeApp = isNativeCapacitorRuntime();
   const isRegistrationOpen =
     appConfig.allowRegistration && appConfig.registrationMode !== 'closed';
 
@@ -177,6 +181,16 @@ export function AuthGateScreen({
 
   const handleGoogleSignIn = async () => {
     setErrorMessage(null);
+    if (isNativeApp) {
+      setActiveTab('login');
+      setShowForgotForm(false);
+      setErrorMessage(
+        isEnglish
+          ? 'Please sign in directly with Email & Password in the Android app. If you created your account with Google on Web, tap "Forgot password?" to set a password.'
+          : 'Silakan masuk langsung dengan Email & Kata Sandi di aplikasi Android. Jika akun dibuat lewat Google di Web, klik "Lupa kata sandi?" untuk membuat kata sandi.'
+      );
+      return;
+    }
     setIsGoogleSubmitting(true);
     try {
       const result = await authService.signInWithGoogle();
@@ -743,23 +757,66 @@ export function AuthGateScreen({
             <div className="h-px flex-1 bg-sky-100" />
           </div>
 
-          <button
-            type="button"
-            disabled={busy || !isFirebaseConfigured}
-            onClick={() => void handleGoogleSignIn()}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-[#0A2540] shadow-2xs transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <GoogleGlyph />
-            <span>
-              {isGoogleSubmitting
-                ? isEnglish
-                  ? 'Connecting Google...'
-                  : 'Menghubungkan Google...'
-                : isEnglish
-                  ? 'Continue with Google'
-                  : 'Lanjutkan dengan Google'}
-            </span>
-          </button>
+          {isNativeApp ? (
+            <div className="rounded-2xl border border-sky-200/90 bg-[#F4FAFF] px-3.5 py-3 text-left text-xs leading-relaxed text-[#2B4358]">
+              <p className="font-semibold text-[#0A2540]">
+                {isEnglish
+                  ? 'Direct Email & Password Sign-In (Android App)'
+                  : 'Masuk Langsung Email & Kata Sandi (Aplikasi Android)'}
+              </p>
+              <p className="mt-1">
+                {isEnglish
+                  ? 'To keep your session stable without browser OAuth redirects, sign in using Email & Password above. Registered via Google on Web? Set a password via "Forgot password?" using the same Gmail address.'
+                  : 'Agar sesi tetap aman tanpa redirect browser, silakan masuk dengan Email & Kata Sandi di atas. Jika sebelumnya daftar via Google di Web, buat kata sandi lewat "Lupa kata sandi?" dengan email yang sama.'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {activeTab !== 'login' || showForgotForm ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('login');
+                      setShowForgotForm(false);
+                      setErrorMessage(null);
+                    }}
+                    className="font-semibold text-[#008EC4] hover:underline"
+                  >
+                    {isEnglish
+                      ? 'Go to Email Sign In →'
+                      : 'Masuk dengan Email & Kata Sandi →'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy || !isFirebaseConfigured}
+                    onClick={openForgotPasswordForm}
+                    className="font-semibold text-[#008EC4] hover:underline disabled:opacity-60"
+                  >
+                    {isEnglish
+                      ? 'Set password for Google account →'
+                      : 'Buat kata sandi untuk akun Google →'}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={busy || !isFirebaseConfigured}
+              onClick={() => void handleGoogleSignIn()}
+              className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-[#0A2540] shadow-2xs transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <GoogleGlyph />
+              <span>
+                {isGoogleSubmitting
+                  ? isEnglish
+                    ? 'Connecting Google...'
+                    : 'Menghubungkan Google...'
+                  : isEnglish
+                    ? 'Continue with Google'
+                    : 'Lanjutkan dengan Google'}
+              </span>
+            </button>
+          )}
 
           <div className="mt-4 border-t border-sky-100/80 pt-3 text-center text-[11px] font-medium text-[#475569]">
             <div className="flex items-center justify-center gap-1.5 text-sky-700">
