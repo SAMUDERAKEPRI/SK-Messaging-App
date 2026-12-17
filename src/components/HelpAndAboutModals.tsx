@@ -70,6 +70,20 @@ const OPEN_SOURCE_LICENSES: Array<{
   summaryEn: string;
 }> = [
   {
+    name: 'Web Crypto API (ECDH P-256 + AES-256-GCM)',
+    version: 'W3C Standard',
+    license: 'Native',
+    summaryId: 'Standar kriptografi bawaan browser/WebView untuk enkripsi end-to-end 1-ke-1 di perangkat.',
+    summaryEn: 'Built-in browser/WebView cryptographic standard used for device-local 1-to-1 E2EE.',
+  },
+  {
+    name: 'qrcode',
+    version: '1.5.4',
+    license: 'MIT',
+    summaryId: 'Pembuatan kode QR lokal untuk berbagi tautan dan profil pengguna.',
+    summaryEn: 'Local QR code generation for sharing user links and profiles.',
+  },
+  {
     name: 'React & React DOM',
     version: '19.0.1',
     license: 'MIT',
@@ -438,8 +452,8 @@ export function HelpAndAboutModals({
         },
         {
           icon: ShieldCheck,
-          title: 'Account Approval & Sync',
-          body: 'New accounts remain pending until verified by an active Admin. Refresh local cache in Settings if chat lists need re-syncing without signing out.',
+          title: 'Instant Activation & E2EE Security',
+          body: 'New accounts activate automatically without admin approval. 1-to-1 text chats use device-local E2EE (ECDH P-256 + AES-256-GCM) so private keys never leave your device. Group chats and calls use HTTPS/WebRTC in transit.',
         },
       ]
     : [
@@ -460,8 +474,8 @@ export function HelpAndAboutModals({
         },
         {
           icon: ShieldCheck,
-          title: 'Persetujuan Akun & Sinkronisasi',
-          body: 'Akun baru menunggu verifikasi Admin sebelum aktif. Gunakan Segarkan Penyimpanan Lokal jika ingin memuat ulang cache perangkat tanpa keluar dari akun.',
+          title: 'Aktivasi Instan & Keamanan E2EE',
+          body: 'Akun baru langsung aktif tanpa menunggu persetujuan Admin. Pesan teks 1-ke-1 dilindungi E2EE di perangkat (ECDH P-256 + AES-256-GCM) dengan kunci privat tersimpan lokal. Grup & panggilan memakai HTTPS/WebRTC saat transit.',
         },
       ];
 
@@ -528,7 +542,7 @@ export function HelpAndAboutModals({
               <p className="text-xs leading-relaxed text-[#52667A]">
                 {english
                   ? 'Quick guide to using messaging, voice/video calls, groups, and account verification on SMessaging.'
-                  : 'Panduan singkat penggunaan pesan, panggilan suara/video, kontak & grup, serta persetujuan akun SMessaging.'}
+                  : 'Panduan singkat penggunaan pesan, panggilan suara/video, kontak & grup, aktivasi instan, serta keamanan E2EE SMessaging.'}
               </p>
 
               {helpItems.map((item) => {

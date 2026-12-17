@@ -708,8 +708,8 @@ export function SettingsGroupedSections({
                 </p>
                 <p className="mt-0.5 text-[11.5px] leading-snug text-[#52667A]">
                   {isEnglish
-                    ? 'Guides for messaging, calls, groups, & account approval'
-                    : 'Panduan penggunaan pesan, panggilan, grup, & persetujuan akun'}
+                    ? 'Guides for messaging, calls, groups, instant activation, & E2EE security'
+                    : 'Panduan pesan, panggilan, grup, aktivasi instan, & keamanan E2EE'}
                 </p>
               </div>
             </div>
