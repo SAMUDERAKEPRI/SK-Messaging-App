@@ -59,8 +59,8 @@ interface HelpAndAboutModalsProps {
 }
 
 const FEEDBACK_STORAGE_KEY = 'smessaging_feedback_v1';
-const APP_VERSION_LABEL = '1.1';
-const APP_BUILD_LABEL = '2';
+const APP_VERSION_LABEL = '1.2';
+const APP_BUILD_LABEL = '3';
 
 const OPEN_SOURCE_LICENSES: Array<{
   name: string;
@@ -279,7 +279,8 @@ export function HelpAndAboutModals({
   const versionFullLabel =
     customVersionLabel &&
     customVersionLabel !== 'v1.0.0 (Build 1)' &&
-    customVersionLabel !== 'v1.1 (Build 2)'
+    customVersionLabel !== 'v1.1 (Build 2)' &&
+    customVersionLabel !== 'v1.2 (Build 3)'
       ? customVersionLabel
       : defaultVersionFullLabel;
   const rawApkUrl = appConfig?.apkDownloadUrl?.trim() || '';

@@ -54,6 +54,11 @@ import {
   pickAvatarColor,
   sanitizeContactSubtitle,
 } from '../utils/validation';
+import {
+  ENCRYPTED_THREAD_PREVIEW_TEXT,
+  isValidE2eePayload,
+  isValidE2eePublicKey,
+} from './e2eeService';
 
 export const CHAT_THREADS_QUERY_LIMIT = 40;
 export const CHAT_MESSAGES_QUERY_LIMIT = 50;
@@ -75,6 +80,7 @@ export interface FirestoreUserDirectoryEntry {
   status: 'pending' | 'active' | 'suspended';
   isOnline: boolean;
   lastSeenAt?: string;
+  e2eePublicKey?: string;
 }
 
 function toMillis(value: unknown): number {
@@ -372,6 +378,8 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
     };
   }
 
+  const e2ee = isValidE2eePayload(data.e2ee) ? data.e2ee : undefined;
+
   return {
     id,
     clientTempId:
@@ -380,6 +388,7 @@ function mapMessageDoc(id: string, chatId: string, data: DocumentData): ChatMess
     senderId: typeof data.senderId === 'string' ? data.senderId : 'unknown',
     senderName: typeof data.senderName === 'string' ? data.senderName : 'Pengguna SMessaging',
     text: typeof data.text === 'string' ? data.text : '',
+    ...(e2ee ? { e2ee } : {}),
     timestamp: toMillis(data.createdAt),
     status,
     replyToId: typeof data.replyToId === 'string' && data.replyToId ? data.replyToId : undefined,
@@ -431,7 +440,33 @@ function mapUserDirectoryDoc(
     status,
     isOnline: Boolean(d.online ?? d.isOnline),
     lastSeenAt: toIsoString(d.lastSeen ?? d.lastSeenAt),
+    ...(isValidE2eePublicKey(d.e2eePublicKey)
+      ? { e2eePublicKey: d.e2eePublicKey }
+      : {}),
   };
+}
+
+export async function fetchUserE2eePublicKey(uid: string): Promise<string | undefined> {
+  if (!isFirebaseConfigured || !firebaseDb || !uid) return undefined;
+  try {
+    const dirSnap = await getDoc(doc(firebaseDb, 'user_directory', uid));
+    if (dirSnap.exists()) {
+      const candidate = dirSnap.data()?.e2eePublicKey;
+      if (isValidE2eePublicKey(candidate)) {
+        return candidate;
+      }
+    }
+    const userSnap = await getDoc(doc(firebaseDb, 'users', uid));
+    if (userSnap.exists()) {
+      const candidate = userSnap.data()?.e2eePublicKey;
+      if (isValidE2eePublicKey(candidate)) {
+        return candidate;
+      }
+    }
+  } catch {
+    // Abaikan kegagalan lookup kunci publik E2EE agar pesan tetap terkirim dengan TLS.
+  }
+  return undefined;
 }
 
 export type PhoneLookupResult =
@@ -939,13 +974,28 @@ export async function sendFirestoreMessage(params: {
   const { threadId: chatId, participantIds, message } = params;
   const messagesPath = `chats/${chatId}/messages`;
 
+  const validE2ee = isValidE2eePayload(message.e2ee) ? message.e2ee : undefined;
+
   const payload: Record<string, unknown> = {
     clientTempId: message.clientTempId,
     chatId,
     senderId: message.senderId,
     senderName: message.senderName.slice(0, 80) || 'Pengguna SMessaging',
     participantIds: participantIds.slice(0, 50),
-    text: message.text.slice(0, 4000),
+    text: validE2ee ? '' : message.text.slice(0, 4000),
+    ...(validE2ee
+      ? {
+          e2ee: {
+            v: 1,
+            iv: validE2ee.iv,
+            ct: validE2ee.ct,
+            senderPublicKey: validE2ee.senderPublicKey,
+            ...(validE2ee.recipientPublicKey
+              ? { recipientPublicKey: validE2ee.recipientPublicKey }
+              : {}),
+          },
+        }
+      : {}),
     status: 'sent',
     createdAt: serverTimestamp(),
   };
@@ -998,7 +1048,7 @@ export async function sendFirestoreMessage(params: {
     };
   }
 
-  if (message.linkPreview && isSafeHttpUrl(message.linkPreview.url)) {
+  if (!validE2ee && message.linkPreview && isSafeHttpUrl(message.linkPreview.url)) {
     payload.linkPreview = {
       url: message.linkPreview.url.slice(0, 1024),
       domain: message.linkPreview.domain.slice(0, 255),
@@ -1038,19 +1088,27 @@ export async function sendFirestoreMessage(params: {
 
   try {
     const docRef = await addDoc(collection(db, 'chats', chatId, 'messages'), payload);
-    const preview = message.attachment
-      ? message.attachment.kind === 'file'
-        ? message.text.trim()
-          ? `Berkas (${message.attachment.fileName}) · ${message.text.trim()}`
-          : `Berkas · ${message.attachment.fileName}`
-        : message.text.trim()
-          ? `Foto · ${message.text.trim()}`
-          : 'Foto'
-      : message.statusReply
-        ? message.text.trim()
-          ? `Status · ${message.text.trim()}`
-          : 'Status'
-        : message.text.trim() || 'Pesan';
+    const preview = validE2ee
+      ? message.attachment
+        ? message.attachment.kind === 'file'
+          ? `Berkas · ${message.attachment.fileName}`
+          : 'Foto terenkripsi'
+        : message.statusReply
+          ? `Status · ${ENCRYPTED_THREAD_PREVIEW_TEXT}`
+          : ENCRYPTED_THREAD_PREVIEW_TEXT
+      : message.attachment
+        ? message.attachment.kind === 'file'
+          ? message.text.trim()
+            ? `Berkas (${message.attachment.fileName}) · ${message.text.trim()}`
+            : `Berkas · ${message.attachment.fileName}`
+          : message.text.trim()
+            ? `Foto · ${message.text.trim()}`
+            : 'Foto'
+        : message.statusReply
+          ? message.text.trim()
+            ? `Status · ${message.text.trim()}`
+            : 'Status'
+          : message.text.trim() || 'Pesan';
 
     await updateDoc(doc(db, 'chats', chatId), {
       lastMessageText: preview.slice(0, 300),

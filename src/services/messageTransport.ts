@@ -15,6 +15,7 @@ import { formatLastSeenStatus } from '../utils/validation';
 import {
   deleteFirestoreMessage,
   ensureStarterFirestoreThread,
+  fetchUserE2eePublicKey,
   markFirestoreMessagesRead,
   sendFirestoreMessage,
   subscribeDirectoryUsers,
@@ -24,6 +25,12 @@ import {
   updateFirestoreMessageReactions,
   type FirestoreUserDirectoryEntry,
 } from './firestoreChatService';
+import {
+  decryptMessageListForDisplay,
+  encryptPrivateTextMessage,
+  isValidE2eePublicKey,
+  rememberOptimisticPlaintext,
+} from './e2eeService';
 import {
   setRealtimeTypingStatus,
   subscribeRealtimeThreadTyping,
@@ -282,6 +289,7 @@ export class FirestoreTransport implements MessageTransport {
   private unsubMessages: Unsubscribe | null = null;
   private unsubTyping: (() => void) | null = null;
   private activeTypingThreadId: string | null = null;
+  private messagesSyncSeq = 0;
 
   constructor(callbacks: TransportCallbacks) {
     this.callbacks = callbacks;
@@ -422,14 +430,20 @@ export class FirestoreTransport implements MessageTransport {
     this.unsubMessages = subscribeThreadMessages(
       threadId,
       (messages) => {
-        this.callbacks.onThreadMessagesSynced?.(threadId, messages);
-        const unreadIncomingIds = messages
-          .filter((m) => m.senderId !== currentUid && m.status !== 'read')
-          .map((m) => m.id);
-        const isDocumentHidden = typeof document !== 'undefined' && document.hidden;
-        if (unreadIncomingIds.length > 0 && this.networkState === 'online' && !isDocumentHidden) {
-          void markFirestoreMessagesRead(threadId, unreadIncomingIds).catch(() => {});
-        }
+        const seq = ++this.messagesSyncSeq;
+        void decryptMessageListForDisplay(currentUid, messages).then((decryptedMessages) => {
+          if (this.activeThreadId !== threadId || seq !== this.messagesSyncSeq) {
+            return;
+          }
+          this.callbacks.onThreadMessagesSynced?.(threadId, decryptedMessages);
+          const unreadIncomingIds = decryptedMessages
+            .filter((m) => m.senderId !== currentUid && m.status !== 'read')
+            .map((m) => m.id);
+          const isDocumentHidden = typeof document !== 'undefined' && document.hidden;
+          if (unreadIncomingIds.length > 0 && this.networkState === 'online' && !isDocumentHidden) {
+            void markFirestoreMessagesRead(threadId, unreadIncomingIds).catch(() => {});
+          }
+        });
       },
       (err) => {
         this.callbacks.onNetworkStateChange?.('reconnecting', err.message);
@@ -447,17 +461,63 @@ export class FirestoreTransport implements MessageTransport {
       return;
     }
 
+    const currentUid = this.session.userId;
     this.callbacks.onMessageStatusChange(message.clientTempId, 'sending');
     const participantIds =
       thread?.participantIds && thread.participantIds.length > 0
         ? thread.participantIds
-        : [this.session.userId];
+        : [currentUid];
 
-    void sendFirestoreMessage({
-      threadId: message.threadId,
-      participantIds,
-      message,
-    })
+    const resolvedThread =
+      thread ?? this.latestThreads.find((t) => t.id === message.threadId);
+    const peerId =
+      resolvedThread?.type === 'private'
+        ? resolvedThread.peerUserId ??
+          resolvedThread.participantIds?.find((id) => id !== currentUid)
+        : undefined;
+    const isPrivatePeerChat =
+      resolvedThread?.type === 'private' &&
+      Boolean(peerId) &&
+      peerId !== currentUid &&
+      !message.isSystem &&
+      message.text.trim().length > 0;
+
+    const dispatchSend = async () => {
+      let messageToSend = message;
+      if (isPrivatePeerChat && peerId && !message.e2ee) {
+        try {
+          const cachedPeerKey = this.usersById.get(peerId)?.e2eePublicKey;
+          const peerPublicKey = isValidE2eePublicKey(cachedPeerKey)
+            ? cachedPeerKey
+            : await fetchUserE2eePublicKey(peerId);
+
+          if (peerPublicKey && isValidE2eePublicKey(peerPublicKey)) {
+            rememberOptimisticPlaintext(message.clientTempId, message.text);
+            const encryptedPayload = await encryptPrivateTextMessage({
+              uid: currentUid,
+              peerPublicKey,
+              plaintext: message.text,
+            });
+            if (encryptedPayload) {
+              messageToSend = {
+                ...message,
+                e2ee: encryptedPayload,
+              };
+            }
+          }
+        } catch {
+          // Jika enkripsi perangkat sementara gagal, fallback ke pengiriman aman TLS.
+        }
+      }
+
+      return sendFirestoreMessage({
+        threadId: message.threadId,
+        participantIds,
+        message: messageToSend,
+      });
+    };
+
+    void dispatchSend()
       .then((firestoreDocId) => {
         this.callbacks.onMessageStatusChange(
           message.clientTempId,

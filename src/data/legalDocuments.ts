@@ -72,7 +72,7 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
             'Seluruh data digunakan secara terbatas untuk mengoperasikan fitur inti komunikasi SMessaging dan menjaga keamanan ekosistem pengguna.',
           ],
           bullets: [
-            'Memverifikasi identitas pendaftar serta memproses persetujuan akun oleh Admin pengelola sebelum akses penuh dibuka.',
+            'Mengautentikasi identitas akun secara langsung dan menyediakan aktivasi instan untuk pengguna baru sesuai kebijakan layanan.',
             'Mengirimkan dan menyinkronkan pesan, foto, daftar obrolan, serta grup secara real-time antara perangkat Android dan browser Web.',
             'Menghubungkan panggilan suara dan video secara aman serta menampilkan notifikasi pesan atau panggilan masuk.',
             'Menangani laporan masukan dan kendala teknis yang secara sadar Anda kirim atau salin melalui menu Bantuan & Masukan.',
@@ -90,10 +90,10 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
         {
           id: 'privasi-04',
           number: '04',
-          title: 'Keamanan Data & Penyimpanan Perangkat',
+          title: 'Keamanan Data, Enkripsi End-to-End & Penyimpanan Perangkat',
           paragraphs: [
-            'Seluruh lalu lintas komunikasi antara aplikasi Web, Android, layanan autentikasi, dan basis data real-time dikirim melalui jalur HTTPS terenkripsi serta dilindungi aturan akses berbasis identitas akun terverifikasi.',
-            'SMessaging juga menyimpan cache percakapan dan preferensi lokal di perangkat untuk menjaga kenyamanan akses serta antrean pesan saat jaringan terputus.',
+            'Pesan teks pribadi 1-ke-1 antara dua pengguna yang mendukung enkripsi dienkripsi langsung di perangkat pengirim menggunakan pertukaran kunci ECDH P-256 dan AES-256-GCM sebelum dikirim ke basis data. Kunci privat hanya disimpan secara lokal di perangkat Anda dan tidak pernah diunggah ke server, sehingga pengelola maupun Admin tidak dapat membaca isi pesan terenkripsi.',
+            'Seluruh lalu lintas antara aplikasi Web, Android, layanan autentikasi, dan basis data real-time dikirim melalui jalur HTTPS/TLS yang aman, sementara panggilan suara dan video WebRTC dilindungi enkripsi media DTLS-SRTP. SMessaging juga menyimpan cache percakapan dan preferensi lokal di perangkat.',
           ],
         },
         {
@@ -148,8 +148,8 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
             'Setiap pengguna wajib memberikan informasi pendaftaran yang benar dan menjaga kerahasiaan kata sandi maupun sesi perangkat masing-masing.',
           ],
           bullets: [
-            'Akun baru berada pada status menunggu persetujuan (pending) hingga ditinjau dan diaktifkan oleh Admin pengelola.',
-            'Pengelola berhak menonaktifkan atau menangguhkan akun (suspended) apabila ditemukan pelanggaran keamanan, penyalahgunaan akses, atau identitas palsu.',
+            'Akun baru yang memenuhi syarat pendaftaran diaktifkan secara instan (active), kecuali pendaftaran ditutup sementara oleh pengelola untuk pencegahan spam.',
+            'Pengelola berhak menonaktifkan atau menangguhkan akun (suspended) apabila ditemukan pelanggaran keamanan, penyalahgunaan akses, spam, atau identitas palsu.',
             'Pengguna bertanggung jawab penuh atas seluruh aktivitas pesan dan panggilan yang dilakukan melalui akun miliknya.',
           ],
         },
@@ -230,7 +230,7 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
             'All data is used strictly to operate SMessaging core communication features and maintain a safe user ecosystem.',
           ],
           bullets: [
-            'Verifying applicant identity and processing account approval by managing Admins before full access is enabled.',
+            'Authenticating user accounts directly and providing instant activation for eligible new registrations.',
             'Delivering and synchronizing messages, photos, chat lists, and groups in real time between Android devices and Web browsers.',
             'Connecting voice and video calls securely and displaying incoming message or call notifications.',
             'Handling feedback and technical issue reports that you intentionally submit or copy via the Help & Feedback menu.',
@@ -248,10 +248,10 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
         {
           id: 'privasi-04',
           number: '04',
-          title: 'Data Security & Device Storage',
+          title: 'Data Security, End-to-End Encryption & Device Storage',
           paragraphs: [
-            'All communication traffic between the Web app, Android app, authentication service, and real-time database is transmitted over encrypted HTTPS and protected by verified identity-based access rules.',
-            'SMessaging also caches conversations and local preferences on your device to keep access smooth and queue messages when the network is interrupted.',
+            '1-to-1 private text messages between supported users are encrypted directly on the sender’s device using ECDH P-256 key exchange and AES-256-GCM before being transmitted to the database. Private keys are stored locally on your device only and are never uploaded to servers, meaning Admins cannot read encrypted message contents.',
+            'All traffic between the Web app, Android app, authentication service, and real-time database travels over HTTPS/TLS, while WebRTC voice and video calls use DTLS-SRTP media encryption. SMessaging also stores local preferences and message caches on your device.',
           ],
         },
         {
@@ -306,8 +306,8 @@ export const LEGAL_DOCUMENTS_BY_LANG: Record<
             'Every user must provide accurate registration details and keep their password and device sessions confidential.',
           ],
           bullets: [
-            'New accounts remain in pending approval status until reviewed and activated by a managing Admin.',
-            'Administrators reserve the right to disable or suspend accounts if security violations, unauthorized access, or false identities are detected.',
+            'Eligible new accounts activate immediately (active) upon registration unless sign-ups are temporarily paused by administrators for anti-spam protection.',
+            'Administrators reserve the right to disable or suspend accounts if security violations, spam, unauthorized access, or false identities are detected.',
             'Users are fully responsible for all messaging and calling activities carried out through their account.',
           ],
         },

@@ -412,15 +412,23 @@ export function ChatSidebar({
                     const hasFileAttachment = Boolean(
                       lastMessage?.attachment?.kind === 'file'
                     );
+                    const rawThreadLast = thread.lastMessageText
+                      ? extractStatusReplyBodyText(thread.lastMessageText)
+                      : undefined;
+                    const localizedThreadLast =
+                      language === 'en' && rawThreadLast
+                        ? rawThreadLast
+                            .replace('Status · Pesan terenkripsi', 'Status · Encrypted message')
+                            .replace(/^Pesan terenkripsi$/, 'Encrypted message')
+                            .replace(/^Foto terenkripsi$/, 'Encrypted photo')
+                        : rawThreadLast;
                     const previewText = thread.isTyping
                       ? thread.type === 'group' && thread.typingUserName
                         ? t.chats.typingWithName(thread.typingUserName)
                         : t.chats.typing
                       : lastMessage
                         ? getMessagePreviewSummary(lastMessage, profile.id, language)
-                        : (thread.lastMessageText
-                            ? extractStatusReplyBodyText(thread.lastMessageText)
-                            : undefined) ??
+                        : localizedThreadLast ??
                           localizeThreadSubtitle(thread.subtitle, language) ??
                           t.chats.noMessagesYet;
 

@@ -1,6 +1,6 @@
 /**
  * Adapter Layanan Cadangan Pesan Google Drive (Ringan & Defensif).
- * Kompatibel dengan Web & Capacitor Android (v1.1 / Build 2).
+ * Kompatibel dengan Web & Capacitor Android (v1.2 / Build 3).
  * PT Media Samudera Kepri — SMessaging.
  */
 

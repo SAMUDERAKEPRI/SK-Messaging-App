@@ -30,14 +30,14 @@ type ModalTab = 'export' | 'roadmap';
 const FIREBASE_ARCH_HIGHLIGHTS = [
   {
     number: '01.',
-    title: 'Firebase Authentication & Persetujuan Admin',
-    horizon: 'Email · Sandi · Telepon',
+    title: 'Firebase Authentication, Aktivasi Instan & E2EE',
+    horizon: 'Email · Sandi · Telepon · ECDH P-256',
     icon: ShieldCheck,
     summary:
-      'Setiap pengirim mendaftar dengan Email, Kata Sandi, dan Nomor Telepon Internasional, lalu tersimpan di koleksi users dengan role member dan status pending hingga disetujui Admin.',
+      'Setiap pengguna mendaftar dengan Email, Kata Sandi, dan Nomor Telepon Internasional dengan aktivasi instan (role: member, status: active) serta pembuatan kunci perangkat ECDH P-256 + AES-256-GCM.',
     deliverables: [
-      'Login dengan Email & Kata Sandi serta pendaftaran anggota baru dengan Nomor Telepon wajib.',
-      'Status persetujuan (pending, active, suspended) dan role (admin, member) dikelola lewat Panel Admin.',
+      'Aktivasi instan saat pendaftaran dan pembentukan pasangan kunci E2EE lokal di perangkat (kunci privat tidak pernah dikirim ke server).',
+      'Moderasi keamanan, anti-spam (buka/tutup pendaftaran), penangguhan (suspended), dan log audit dikelola lewat Konsol Admin.',
       'Status online dan lastSeen otomatis diperbarui saat sesi aktif maupun saat tab ditutup.',
     ],
   },

@@ -250,9 +250,7 @@ export function AuthGateScreen({
               <p className="mt-1.5 text-sm text-[#475569]">
                 {activeTab === 'login'
                   ? t.auth.subtitle
-                  : isAutoVerifiedMode
-                    ? t.auth.autoVerifiedNotice
-                    : t.auth.pendingNotice}
+                  : t.auth.autoVerifiedNotice}
               </p>
             </div>
           </div>
@@ -271,7 +269,7 @@ export function AuthGateScreen({
                 2
               </span>
               <p className="mt-1 text-[11px] font-semibold text-[#0A2540]">
-                {isEnglish ? 'Verify Email' : 'Verifikasi Email'}
+                {isEnglish ? 'Instant Active' : 'Aktivasi Instan'}
               </p>
             </div>
             <div className="rounded-xl bg-white px-2 py-2 shadow-2xs">
@@ -279,7 +277,7 @@ export function AuthGateScreen({
                 3
               </span>
               <p className="mt-1 text-[11px] font-semibold text-[#0A2540]">
-                {isEnglish ? 'Start Chatting' : 'Mulai Mengobrol'}
+                {isEnglish ? 'Encrypted Chat' : 'Chat Terenkripsi'}
               </p>
             </div>
           </div>

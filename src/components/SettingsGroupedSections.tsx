@@ -779,8 +779,8 @@ export function SettingsGroupedSections({
                 </p>
                 <p className="mt-0.5 text-[11.5px] leading-snug text-[#52667A]">
                   {isEnglish
-                    ? 'Version 1.1 (Build 2), app profile, & open-source licenses'
-                    : 'Versi 1.1 (Build 2), profil aplikasi, & lisensi open-source'}
+                    ? 'Version 1.2 (Build 3), app profile, & open-source licenses'
+                    : 'Versi 1.2 (Build 3), profil aplikasi, & lisensi open-source'}
                 </p>
               </div>
             </div>

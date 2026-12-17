@@ -118,16 +118,16 @@ const SECTION_META: Record<
   { title: string; subtitle: string }
 > = {
   overview: {
-    title: 'Ringkasan Operasional',
-    subtitle: 'Pantau kesehatan platform, antrean persetujuan, dan aktivitas tata kelola terbaru.',
+    title: 'Pusat Keamanan & Moderasi',
+    subtitle: 'Pantau pendaftar baru, adopsi kunci E2EE, kontrol anti-spam registrasi, dan moderasi ekosistem.',
   },
   queue: {
-    title: 'Antrean Verifikasi Akun',
-    subtitle: 'Tinjau pendaftar baru beserta verifikasi email, kode negara, dan kontak telepon.',
+    title: 'Akun Legacy (Pending)',
+    subtitle: 'Kelola atau aktifkan sisa akun lama berstatus pending. Pendaftar baru saat ini aktif instan.',
   },
   accounts: {
-    title: 'Direktori Pengguna',
-    subtitle: 'Kelola peran, status akses, dan profil pengguna terdaftar secara terpusat.',
+    title: 'Direktori & Moderasi Pengguna',
+    subtitle: 'Kelola peran, status akses, penangguhan anti-spam, serta status kunci publik E2EE pengguna.',
   },
   groups: {
     title: 'Pemantauan Grup',
@@ -142,8 +142,8 @@ const SECTION_META: Record<
     subtitle: 'Atur teks, status tayang, dan tautan banner sponsor resmi di header Chat dan tab Kontak.',
   },
   settings: {
-    title: 'Pengaturan Platform',
-    subtitle: 'Kontrol mode registrasi, pengumuman global, rilis APK Android, dan mode pemeliharaan.',
+    title: 'Pengaturan Keamanan & Platform',
+    subtitle: 'Kontrol mode registrasi instan / anti-spam, pengumuman global, rilis APK Android, dan mode pemeliharaan.',
   },
   audit: {
     title: 'Log Audit Operator',
@@ -554,6 +554,34 @@ export function AdminOperatorPage({
     () => users.filter((u) => u.status === 'active' && u.isOnline).length,
     [users]
   );
+  const e2eeReadyUsersCount = useMemo(
+    () => users.filter((u) => Boolean(u.e2eePublicKey)).length,
+    [users]
+  );
+  const e2eeAdoptionPercent = useMemo(
+    () => (users.length > 0 ? Math.round((e2eeReadyUsersCount / users.length) * 100) : 0),
+    [e2eeReadyUsersCount, users.length]
+  );
+  const { newUsers24hCount, newUsers7dCount } = useMemo(() => {
+    const nowMs = Date.now();
+    const dayMs = 86_400_000;
+    const weekMs = 7 * dayMs;
+    let count24h = 0;
+    let count7d = 0;
+    for (const u of users) {
+      if (!u.createdAt) continue;
+      const createdMs = Date.parse(u.createdAt);
+      if (Number.isNaN(createdMs)) continue;
+      const age = nowMs - createdMs;
+      if (age >= 0 && age <= weekMs) {
+        count7d += 1;
+        if (age <= dayMs) {
+          count24h += 1;
+        }
+      }
+    }
+    return { newUsers24hCount: count24h, newUsers7dCount: count7d };
+  }, [users]);
   const bugReportsCount = useMemo(
     () => feedbackEntries.filter((f) => f.kind === 'bug').length,
     [feedbackEntries]
@@ -866,7 +894,7 @@ export function AdminOperatorPage({
       field === 'allowRegistration'
         ? nextValue
           ? appConfig.registrationMode === 'closed'
-            ? 'manual_verified'
+            ? 'auto_after_email_verification'
             : appConfig.registrationMode
           : 'closed'
         : appConfig.registrationMode;
@@ -1614,11 +1642,11 @@ export function AdminOperatorPage({
       ],
     },
     {
-      groupLabel: 'Operasional & Moderasi',
+      groupLabel: 'Keamanan & Moderasi',
       items: [
         {
           id: 'queue',
-          label: 'Antrean Verifikasi',
+          label: 'Akun Legacy (Pending)',
           icon: Clock,
           count: pendingUsers.length,
           highlight: pendingUsers.length > 0 ? 'red' : 'neutral',
@@ -1653,7 +1681,7 @@ export function AdminOperatorPage({
         },
         {
           id: 'settings',
-          label: 'Pengaturan Platform',
+          label: 'Keamanan & Platform',
           icon: SlidersHorizontal,
         },
         {
@@ -1676,7 +1704,7 @@ export function AdminOperatorPage({
               SMessaging
             </p>
             <p className="truncate text-[11px] font-medium text-sky-200/90">
-              Admin Console
+              Keamanan &amp; Moderasi
             </p>
           </div>
         </div>
@@ -2010,7 +2038,7 @@ export function AdminOperatorPage({
           {activeSection === 'overview' && (
             <div className="space-y-6">
               <section
-                aria-label="Ringkasan metrik platform"
+                aria-label="Ringkasan metrik keamanan dan pengguna"
                 className="grid grid-cols-1 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"
               >
                 <button
@@ -2018,34 +2046,42 @@ export function AdminOperatorPage({
                   onClick={() => navigateSection('accounts')}
                   className="p-5 text-left transition-colors hover:bg-slate-50"
                 >
-                  <p className="text-xs font-semibold text-slate-600">Total Pengguna</p>
+                  <p className="text-xs font-semibold text-slate-600">Anggota Aktif</p>
                   <p className="mt-2 font-display text-3xl font-extrabold text-[#0A2540] tabular-nums">
-                    {loadingUsers ? '—' : users.length}
+                    {loadingUsers ? '—' : activeUsersCount}
                   </p>
                   <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
-                    <span className="font-semibold text-emerald-700">{activeUsersCount} aktif</span>
+                    <span className="font-semibold text-emerald-700">{onlineUsersCount} online</span>
                     <span className="mx-1.5" aria-hidden="true">·</span>
-                    <span>{onlineUsersCount} online</span>
+                    <span>dari {users.length} akun</span>
                   </p>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => navigateSection('queue')}
+                  onClick={() => navigateSection('accounts')}
                   className="p-5 text-left transition-colors hover:bg-slate-50"
                 >
-                  <p className="text-xs font-semibold text-slate-600">Antrean Verifikasi</p>
-                  <p
-                    className={`mt-2 font-display text-3xl font-extrabold tabular-nums ${
-                      pendingUsers.length > 0 ? 'text-amber-700' : 'text-[#0A2540]'
-                    }`}
-                  >
-                    {loadingUsers ? '—' : pendingUsers.length}
+                  <p className="text-xs font-semibold text-slate-600">Pendaftar Baru (24j / 7h)</p>
+                  <p className="mt-2 font-display text-3xl font-extrabold text-[#0A2540] tabular-nums">
+                    {loadingUsers ? '—' : newUsers24hCount}
                   </p>
-                  <p className="mt-1.5 text-xs text-slate-600">
-                    {pendingUsers.length > 0
-                      ? 'Perlu persetujuan operator'
-                      : 'Tidak ada antrean tertunda'}
+                  <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+                    {newUsers7dCount} akun baru dalam 7 hari
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateSection('accounts')}
+                  className="p-5 text-left transition-colors hover:bg-slate-50"
+                >
+                  <p className="text-xs font-semibold text-slate-600">Adopsi Kunci E2EE</p>
+                  <p className="mt-2 font-display text-3xl font-extrabold text-emerald-700 tabular-nums">
+                    {loadingUsers ? '—' : `${e2eeAdoptionPercent}%`}
+                  </p>
+                  <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+                    {e2eeReadyUsersCount} dari {users.length} perangkat siap
                   </p>
                 </button>
 
@@ -2054,131 +2090,209 @@ export function AdminOperatorPage({
                   onClick={() => navigateSection('groups')}
                   className="p-5 text-left transition-colors hover:bg-slate-50"
                 >
-                  <p className="text-xs font-semibold text-slate-600">Grup Obrolan Aktif</p>
+                  <p className="text-xs font-semibold text-slate-600">Moderasi &amp; Grup</p>
                   <p className="mt-2 font-display text-3xl font-extrabold text-[#0A2540] tabular-nums">
                     {loadingGroups ? '—' : groups.length}
                   </p>
                   <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
-                    {suspendedUsersCount} akun ditangguhkan
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigateSection('reports')}
-                  className="p-5 text-left transition-colors hover:bg-slate-50"
-                >
-                  <p className="text-xs font-semibold text-slate-600">Laporan &amp; Masukan</p>
-                  <p className="mt-2 font-display text-3xl font-extrabold text-[#0A2540] tabular-nums">
-                    {loadingFeedback ? '—' : feedbackEntries.length}
-                  </p>
-                  <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
-                    {bugReportsCount} kendala teknis · {feedbackEntries.length - bugReportsCount} saran
+                    {suspendedUsersCount} ditangguhkan · {bugReportsCount} laporan bug
                   </p>
                 </button>
               </section>
 
               <div className="grid gap-6 lg:grid-cols-12">
-                <section className="rounded-xl border border-slate-200 bg-white lg:col-span-7">
-                  <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-                    <div>
-                      <h2 className="font-display text-base font-bold text-[#0A2540]">
-                        Menunggu Persetujuan
-                      </h2>
-                      <p className="text-xs text-slate-600">
-                        Pendaftar terbaru yang memerlukan verifikasi akses.
-                      </p>
+                <div className="space-y-6 lg:col-span-7">
+                  <section className="rounded-xl border border-slate-200 bg-white p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-display text-base font-bold text-[#0A2540]">
+                          Kontrol Anti-Spam &amp; Darurat
+                        </h2>
+                        <p className="text-xs text-slate-600">
+                          Hentikan pendaftaran spam seketika atau aktifkan pemeliharaan sistem tanpa mengganggu akun aktif.
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        <span>Konten E2EE Privat</span>
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => navigateSection('queue')}
-                      className="text-xs font-semibold text-[#0077B6] hover:underline whitespace-nowrap"
-                    >
-                      Lihat Semua ({pendingUsers.length})
-                    </button>
-                  </div>
 
-                  {loadingUsers ? (
-                    <div className="divide-y divide-slate-100 p-5">
-                      {[1, 2, 3].map((idx) => (
-                        <div key={idx} className="flex items-center justify-between py-3">
-                          <div className="h-4 w-44 rounded bg-slate-100" />
-                          <div className="h-8 w-24 rounded bg-slate-100" />
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        disabled={savingConfig}
+                        onClick={() =>
+                          void handleToggleConfig(
+                            'allowRegistration',
+                            appConfig.registrationMode === 'closed'
+                          )
+                        }
+                        className={`flex items-center justify-between rounded-xl border p-3.5 text-left transition-colors disabled:opacity-60 ${
+                          appConfig.registrationMode === 'closed'
+                            ? 'border-amber-300 bg-amber-50/70'
+                            : 'border-emerald-200 bg-emerald-50/50'
+                        }`}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="text-xs font-bold text-[#0A2540]">
+                            Pendaftaran Instan
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-600">
+                            {appConfig.registrationMode === 'closed'
+                              ? 'Ditutup sementara (Anti-Spam)'
+                              : 'Dibuka · Aktivasi otomatis'}
+                          </p>
                         </div>
-                      ))}
-                    </div>
-                  ) : pendingUsers.length === 0 ? (
-                    <div className="px-5 py-10 text-center">
-                      <UserCheck className="mx-auto h-7 w-7 text-[#0077B6]" aria-hidden="true" />
-                      <p className="mt-2.5 text-sm font-bold text-[#0A2540]">
-                        Antrean Verifikasi Bersih
-                      </p>
-                      <p className="mt-1 text-xs text-slate-600">
-                        Seluruh pendaftaran pengguna baru sudah ditinjau.
-                      </p>
-                    </div>
-                  ) : (
-                    <ul className="divide-y divide-slate-100">
-                      {pendingUsers.slice(0, 5).map((applicant) => {
-                        const isBusy = busyKey === `user:${applicant.uid}`;
-                        return (
-                          <li
-                            key={applicant.uid}
-                            className="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-center"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setInspectedUserId(applicant.uid)}
-                              className="flex min-w-0 items-center gap-3 text-left hover:opacity-85"
-                            >
-                              <Avatar
-                                name={applicant.displayName}
-                                colorClass={applicant.avatarColor}
-                                size="sm"
-                              />
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-bold text-[#0A2540]">
-                                  {applicant.displayName}
-                                </p>
-                                <p className="truncate font-mono text-xs text-slate-600 tabular-nums">
-                                  {applicant.phoneNumber || '-'}
-                                  <span className="mx-1.5 font-sans" aria-hidden="true">·</span>
-                                  <span className="font-sans">{applicant.email || '-'}</span>
-                                </p>
-                              </div>
-                            </button>
+                        <span
+                          className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white ${
+                            appConfig.registrationMode === 'closed'
+                              ? 'bg-emerald-600'
+                              : 'bg-amber-600'
+                          }`}
+                        >
+                          {appConfig.registrationMode === 'closed' ? 'Buka' : 'Tutup'}
+                        </span>
+                      </button>
 
-                            <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={savingConfig}
+                        onClick={() => {
+                          if (!appConfig.maintenanceMode) {
+                            setConfirmTarget({ kind: 'enable_maintenance' });
+                          } else {
+                            void handleToggleConfig('maintenanceMode', false);
+                          }
+                        }}
+                        className={`flex items-center justify-between rounded-xl border p-3.5 text-left transition-colors disabled:opacity-60 ${
+                          appConfig.maintenanceMode
+                            ? 'border-amber-300 bg-amber-50/70'
+                            : 'border-slate-200 bg-slate-50/70'
+                        }`}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="text-xs font-bold text-[#0A2540]">
+                            Mode Pemeliharaan
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-600">
+                            {appConfig.maintenanceMode
+                              ? 'Aktif (Khusus Admin)'
+                              : 'Nonaktif (Normal)'}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white ${
+                            appConfig.maintenanceMode ? 'bg-emerald-600' : 'bg-[#0A2540]'
+                          }`}
+                        >
+                          {appConfig.maintenanceMode ? 'Matikan' : 'Aktifkan'}
+                        </span>
+                      </button>
+                    </div>
+                  </section>
+
+                  <section className="rounded-xl border border-slate-200 bg-white">
+                    <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                      <div>
+                        <h2 className="font-display text-base font-bold text-[#0A2540]">
+                          Akun Legacy Pending
+                        </h2>
+                        <p className="text-xs text-slate-600">
+                          Sisa akun lama berstatus pending (pendaftar baru kini langsung aktif).
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigateSection('queue')}
+                        className="text-xs font-semibold text-[#0077B6] hover:underline whitespace-nowrap"
+                      >
+                        Lihat Semua ({pendingUsers.length})
+                      </button>
+                    </div>
+
+                    {loadingUsers ? (
+                      <div className="divide-y divide-slate-100 p-5">
+                        {[1, 2].map((idx) => (
+                          <div key={idx} className="flex items-center justify-between py-3">
+                            <div className="h-4 w-44 rounded bg-slate-100" />
+                            <div className="h-8 w-24 rounded bg-slate-100" />
+                          </div>
+                        ))}
+                      </div>
+                    ) : pendingUsers.length === 0 ? (
+                      <div className="px-5 py-8 text-center">
+                        <UserCheck className="mx-auto h-7 w-7 text-[#0077B6]" aria-hidden="true" />
+                        <p className="mt-2.5 text-sm font-bold text-[#0A2540]">
+                          Aktivasi Instan Berjalan Lancar
+                        </p>
+                        <p className="mt-1 text-xs text-slate-600">
+                          Tidak ada akun legacy berstatus pending yang perlu diaktifkan manual.
+                        </p>
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-slate-100">
+                        {pendingUsers.slice(0, 5).map((applicant) => {
+                          const isBusy = busyKey === `user:${applicant.uid}`;
+                          return (
+                            <li
+                              key={applicant.uid}
+                              className="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-center"
+                            >
                               <button
                                 type="button"
-                                disabled={isBusy}
-                                onClick={() => handleApproveApplicant(applicant)}
-                                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#0077B6] px-3 text-xs font-semibold text-white hover:bg-[#005f99] disabled:opacity-50 whitespace-nowrap"
-                              >
-                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Setujui</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
                                 onClick={() => setInspectedUserId(applicant.uid)}
-                                className="inline-flex min-h-[34px] items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                                className="flex min-w-0 items-center gap-3 text-left hover:opacity-85"
                               >
-                                Tinjau
+                                <Avatar
+                                  name={applicant.displayName}
+                                  colorClass={applicant.avatarColor}
+                                  size="sm"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-bold text-[#0A2540]">
+                                    {applicant.displayName}
+                                  </p>
+                                  <p className="truncate font-mono text-xs text-slate-600 tabular-nums">
+                                    {applicant.phoneNumber || '-'}
+                                    <span className="mx-1.5 font-sans" aria-hidden="true">·</span>
+                                    <span className="font-sans">{applicant.email || '-'}</span>
+                                  </p>
+                                </div>
                               </button>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
+
+                              <div className="flex shrink-0 items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleApproveApplicant(applicant)}
+                                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#0077B6] px-3 text-xs font-semibold text-white hover:bg-[#005f99] disabled:opacity-50 whitespace-nowrap"
+                                >
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Aktifkan</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setInspectedUserId(applicant.uid)}
+                                  className="inline-flex min-h-[34px] items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                                >
+                                  Tinjau
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </section>
+                </div>
 
                 <div className="space-y-6 lg:col-span-5">
                   <section className="rounded-xl border border-slate-200 bg-white p-5">
                     <div className="flex items-center justify-between">
                       <h2 className="font-display text-base font-bold text-[#0A2540]">
-                        Status Operasional
+                        Status Keamanan &amp; Operasional
                       </h2>
                       <button
                         type="button"
@@ -2199,10 +2313,14 @@ export function AdminOperatorPage({
                           }`}
                         >
                           {appConfig.registrationMode === 'closed'
-                            ? 'Ditutup'
-                            : appConfig.registrationMode === 'auto_after_email_verification'
-                              ? 'Otomatis (Email Verified)'
-                              : 'Persetujuan Manual'}
+                            ? 'Ditutup (Anti-Spam)'
+                            : 'Aktivasi Instan Aktif'}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between py-2.5">
+                        <dt className="text-slate-600">Enkripsi 1-ke-1</dt>
+                        <dd className="font-bold text-emerald-700">
+                          ECDH P-256 + AES-256-GCM
                         </dd>
                       </div>
                       <div className="flex items-center justify-between py-2.5">
@@ -2656,7 +2774,18 @@ export function AdminOperatorPage({
                                 </select>
                               </td>
                               <td className="px-4 py-3 whitespace-nowrap">
-                                {renderAccountStatusLabel(member.status)}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {renderAccountStatusLabel(member.status)}
+                                  {member.e2eePublicKey && (
+                                    <span
+                                      title="Kunci publik ECDH P-256 aktif"
+                                      className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200/80"
+                                    >
+                                      <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                                      <span>E2EE</span>
+                                    </span>
+                                  )}
+                                </div>
                                 {member.isOnline && isActive && (
                                   <span className="mt-0.5 block text-[11px] text-[#0077B6]">
                                     Sedang online
@@ -3319,19 +3448,19 @@ export function AdminOperatorPage({
                         {(
                           [
                             {
-                              id: 'manual_verified' as const,
-                              title: 'Persetujuan Manual Admin (Wajib Verifikasi Email)',
-                              desc: 'Pendaftar memverifikasi email asli lalu menunggu persetujuan Admin di Antrean Verifikasi.',
-                            },
-                            {
                               id: 'auto_after_email_verification' as const,
-                              title: 'Otomatis Aktif Setelah Verifikasi Email',
-                              desc: 'Setelah email terverifikasi dan nomor telepon E.164 valid terisi, akun langsung aktif otomatis.',
+                              title: 'Aktivasi Instan (Standar Aplikasi Global)',
+                              desc: 'Pengguna baru langsung aktif setelah mendaftar dengan email dan nomor telepon internasional, lengkap dengan kunci E2EE perangkat.',
                             },
                             {
                               id: 'closed' as const,
-                              title: 'Pendaftaran Ditutup Sementara (Khusus Undangan Admin)',
-                              desc: 'Formulir daftar & pembuatan akun baru via Google ditutup sementara; akun aktif tetap login normal.',
+                              title: 'Pendaftaran Ditutup Sementara (Kontrol Anti-Spam)',
+                              desc: 'Formulir daftar & pembuatan akun baru ditutup sementara untuk mencegah spam; akun aktif tetap login normal.',
+                            },
+                            {
+                              id: 'manual_verified' as const,
+                              title: 'Mode Warisan (Kompatibilitas Akun Legacy)',
+                              desc: 'Dipertahankan untuk kompatibilitas konfigurasi lama. Pendaftar baru memakai aktivasi instan kecuali pendaftaran ditutup.',
                             },
                           ] as const
                         ).map((opt) => {
@@ -3879,6 +4008,21 @@ export function AdminOperatorPage({
                         ? 'Email Terverifikasi'
                         : 'Belum Verifikasi'}
                     </span>
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-600">Enkripsi Perangkat (E2EE)</dt>
+                  <dd>
+                    {inspectedUser.e2eePublicKey ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        <span>Kunci E2EE Aktif</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        Belum ada kunci E2EE
+                      </span>
+                    )}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 py-3">

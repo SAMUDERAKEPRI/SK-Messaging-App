@@ -91,6 +91,14 @@ export interface MessageStatusReply {
 
 export type StatusReplyMetadata = MessageStatusReply;
 
+export interface MessageE2eePayload {
+  v: 1;
+  iv: string;
+  ct: string;
+  senderPublicKey: string;
+  recipientPublicKey?: string;
+}
+
 export type MessageReactions = Record<string, string[]>;
 
 export interface ServerConfig {
@@ -115,6 +123,7 @@ export interface UserProfile {
   emailVerified?: boolean;
   countryCode?: string;
   countryName?: string;
+  e2eePublicKey?: string;
   createdAt: string;
 }
 
@@ -185,6 +194,8 @@ export interface ChatMessage {
   statusReply?: MessageStatusReply;
   attachment?: MessageAttachment;
   linkPreview?: MessageLinkPreview;
+  e2ee?: MessageE2eePayload;
+  e2eeDecryptionFailed?: boolean;
   reactions?: MessageReactions;
   uploadProgress?: number;
   uploadError?: string;

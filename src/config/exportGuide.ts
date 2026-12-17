@@ -16,12 +16,13 @@ export interface ApiContractItem {
 
 export const SK_APP_FILES: RepoFileItem[] = [
   { path: 'src/lib/firebase.ts', purpose: 'Inisialisasi modular Firebase App, getAuth(app), dan getFirestore(app) dari import.meta.env.VITE_FIREBASE_*' },
-  { path: 'src/services/authService.ts', purpose: 'Autentikasi Firebase Email/Kata Sandi, pendaftaran Nomor Telepon (role: member, status: pending), & sinkronisasi users' },
-  { path: 'src/services/adminService.ts', purpose: 'Manajemen persetujuan anggota (pending/active/suspended), perubahan role, & pengaturan settings/app_config' },
+  { path: 'src/services/authService.ts', purpose: 'Autentikasi Firebase Email/Kata Sandi & Google, pendaftaran Nomor Telepon (aktivasi instan role: member, status: active), & sinkronisasi kunci publik E2EE' },
+  { path: 'src/services/e2eeService.ts', purpose: 'Enkripsi End-to-End 1-ke-1 berbasis Web Crypto API (ECDH P-256 + AES-256-GCM) dengan penyimpanan kunci privat lokal di perangkat' },
+  { path: 'src/services/adminService.ts', purpose: 'Pusat Keamanan & Moderasi Admin (penangguhan akun, kontrol anti-spam registrasi, pemantauan adopsi E2EE, & settings/app_config)' },
   { path: 'src/services/firestoreChatService.ts', purpose: 'Query & listener real-time Cloud Firestore (onSnapshot, addDoc, orderBy, serverTimestamp) pada koleksi chats & subkoleksi messages' },
   { path: 'src/services/callService.ts', purpose: 'Persinyalan panggilan suara & video WebRTC real-time pada koleksi calls dan subkoleksi candidates' },
-  { path: 'src/services/messageTransport.ts', purpose: 'FirestoreTransport real-time & LocalSimulatedTransport untuk pratinjau lokal' },
-  { path: 'src/App.tsx', purpose: 'Orkestrasi sesi Firebase Auth, alur tunggu persetujuan Admin, listener percakapan real-time, antrean offline, dan UI responsif' },
+  { path: 'src/services/messageTransport.ts', purpose: 'FirestoreTransport real-time dengan enkripsi/dekripsi E2EE on-device & LocalSimulatedTransport untuk pratinjau lokal' },
+  { path: 'src/App.tsx', purpose: 'Orkestrasi sesi Firebase Auth, listener percakapan real-time, antrean offline, dan UI responsif' },
   { path: 'src/storage/chatRepository.ts', purpose: 'Cache lokal (smessaging_chat_v1) dengan sanitasi, migrasi otomatis, dan fallback aman' },
   { path: 'src/utils/imageAttachment.ts', purpose: 'Validasi & kompresi lampiran gambar client-side (<= 480 KB)' },
 ];

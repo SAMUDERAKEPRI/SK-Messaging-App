@@ -2,6 +2,7 @@ import {
   CheckCircle2,
   Clock,
   Flame,
+  Lock,
   Mail,
   Map,
   Phone,
@@ -299,7 +300,7 @@ export function AdminPanel({
               }`}
             >
               <Users className="h-4 w-4" aria-hidden="true" />
-              <span>Persetujuan & Anggota</span>
+              <span>Moderasi &amp; Anggota</span>
               {pendingUsers.length > 0 && (
                 <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
                   {pendingUsers.length}
@@ -363,14 +364,6 @@ export function AdminPanel({
           {activeTab === 'members' ? (
             <div className="space-y-6">
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
-                  <p className="text-[11px] font-semibold text-amber-800">
-                    Menunggu Persetujuan
-                  </p>
-                  <p className="mt-1 text-xl font-bold text-amber-950 tabular-nums">
-                    {pendingUsers.length}
-                  </p>
-                </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
                   <p className="text-[11px] font-semibold text-emerald-800">
                     Anggota Aktif
@@ -379,27 +372,35 @@ export function AdminPanel({
                     {activeCount}
                   </p>
                 </div>
+                <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+                  <p className="text-[11px] font-semibold text-[#0369A1]">
+                    Siap E2EE
+                  </p>
+                  <p className="mt-1 text-xl font-bold text-[#0A2540] tabular-nums">
+                    {users.filter((u) => Boolean(u.e2eePublicKey)).length}
+                  </p>
+                </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <p className="text-[11px] font-semibold text-slate-600">
-                    Nonaktif
+                    Ditangguhkan / Legacy
                   </p>
                   <p className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
-                    {suspendedCount}
+                    {suspendedCount + pendingUsers.length}
                   </p>
                 </div>
               </div>
 
-              <section aria-label="Pendaftar Menunggu Persetujuan">
+              <section aria-label="Akun Legacy Menunggu Aktivasi">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
                     <Clock className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                    <span>Pendaftar Baru ({pendingUsers.length})</span>
+                    <span>Akun Legacy Pending ({pendingUsers.length})</span>
                   </h3>
                 </div>
 
                 {pendingUsers.length === 0 ? (
                   <div className="mt-2.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/80 p-4 text-center text-xs text-slate-500">
-                    Tidak ada pendaftaran baru yang menunggu persetujuan.
+                    Semua pendaftar baru aktif instan. Tidak ada akun legacy berstatus pending.
                   </div>
                 ) : (
                   <ul className="mt-3 space-y-2.5">
@@ -547,8 +548,14 @@ export function AdminPanel({
                                   </span>
                                 )}
                               </div>
-                              <p className="mt-0.5 truncate text-xs text-slate-500">
-                                {member.email} · {member.phoneNumber}
+                              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 truncate text-xs text-slate-500">
+                                <span>{member.email} · {member.phoneNumber}</span>
+                                {member.e2eePublicKey && (
+                                  <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-700">
+                                    <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                                    <span>E2EE</span>
+                                  </span>
+                                )}
                               </p>
                             </div>
                           </div>
@@ -623,10 +630,10 @@ export function AdminPanel({
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-sm font-bold text-slate-900">
-                      Pendaftaran Anggota Baru
+                      Pendaftaran Instan Anggota Baru
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      Jika dibuka, pengguna baru dapat mendaftar melalui tab "Daftar Anggota Baru" dengan status awal menunggu persetujuan Admin. Jika ditutup, formulir pendaftaran dinonaktifkan.
+                      Jika dibuka, pengguna baru dapat langsung mendaftar dan aktif menggunakan obrolan serta panggilan terenkripsi. Tutup sementara untuk menghentikan spam pendaftaran baru.
                     </p>
                   </div>
                   <button

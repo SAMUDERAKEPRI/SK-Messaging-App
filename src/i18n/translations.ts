@@ -1539,9 +1539,9 @@ const ID_TRANSLATIONS: AppTranslations = {
     registerEmailPlaceholder: 'nama@email.com',
     rememberNotice: 'Sesi autentikasi tetap aman tersimpan di perangkat Anda.',
     pendingNotice:
-      'Akun baru wajib memverifikasi email dan disetujui oleh pengelola sebelum aktif.',
+      'Akun baru langsung aktif seketika dengan kunci enkripsi perangkat lokal setelah mendaftar.',
     autoVerifiedNotice:
-      'Setelah memverifikasi email asli dan nomor telepon internasional, akun Anda akan aktif otomatis.',
+      'Daftar dengan email dan nomor telepon internasional — akun Anda langsung aktif dan siap bertukar pesan terenkripsi.',
     registrationClosedBanner:
       'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola. Silakan masuk jika Anda sudah memiliki akun.',
     orDivider: 'atau',
@@ -1586,7 +1586,7 @@ const ID_TRANSLATIONS: AppTranslations = {
     descSuspended:
       'Akun Anda sementara ditangguhkan oleh pengelola. Hubungi admin PT Media Samudera Kepri untuk informasi lebih lanjut.',
     descPending:
-      'Terima kasih telah mendaftar di SMessaging. Akun Anda menunggu aktivasi dari pengelola sebelum dapat mengakses obrolan.',
+      'Akun lama Anda masih berstatus menunggu aktivasi. Verifikasi email Anda atau ketuk Periksa Status Sekarang agar sistem mengaktifkan akses Anda.',
     descEmailVerify: (email) =>
       `Kami telah mengirimkan tautan verifikasi asli ke ${email}. Buka kotak masuk atau folder spam Anda, klik tautan verifikasi, lalu tekan tombol cek ulang di bawah.`,
     descCompletePhone:
@@ -2402,9 +2402,9 @@ const EN_TRANSLATIONS: AppTranslations = {
     registerEmailPlaceholder: 'name@email.com',
     rememberNotice: 'Your sign-in session remains securely saved on this device.',
     pendingNotice:
-      'Newly registered accounts require email verification and operator approval before becoming active.',
+      'New accounts activate immediately upon sign-up with a local device encryption key.',
     autoVerifiedNotice:
-      'Once your email and international phone number are verified, your account activates automatically.',
+      'Sign up with your email and international phone number — your account activates immediately for encrypted messaging.',
     registrationClosedBanner:
       'New member registration is temporarily paused by the administrator. Please sign in if you already have an account.',
     orDivider: 'or',
@@ -2449,7 +2449,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     descSuspended:
       'Your account is temporarily suspended by the administrator. Contact PT Media Samudera Kepri support for assistance.',
     descPending:
-      'Thank you for registering with SMessaging. Your account is awaiting administrator approval before chat access is enabled.',
+      'Your legacy account is still pending activation. Verify your email or tap Check Status Now to activate your access.',
     descEmailVerify: (email) =>
       `We sent a verification link to ${email}. Open your inbox or spam folder, click the link, then tap Check Again below.`,
     descCompletePhone:

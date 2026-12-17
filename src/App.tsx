@@ -107,6 +107,11 @@ import {
   uploadAttachmentFileToStorage,
 } from './services/attachmentUploadService';
 import {
+  ENCRYPTED_THREAD_PREVIEW_TEXT,
+  hasWebCryptoE2eeSupport,
+  isValidE2eePublicKey,
+} from './services/e2eeService';
+import {
   getCachedLinkPreview,
   resolveLinkPreview,
 } from './services/linkPreviewService';
@@ -1189,9 +1194,30 @@ export default function App() {
         return changed ? { ...prev, messages: nextMessages } : prev;
       });
 
+      const matchedThread = matched
+        ? stateRef.current.threads.find((t) => t.id === matched.threadId)
+        : undefined;
+      const matchedPeerId =
+        matchedThread?.type === 'private'
+          ? matchedThread.peerUserId ??
+            matchedThread.participantIds?.find(
+              (id) => id !== stateRef.current.session?.userId
+            )
+          : undefined;
+      const matchedPeerHasE2ee = Boolean(
+        matchedPeerId &&
+          matchedPeerId !== stateRef.current.session?.userId &&
+          hasWebCryptoE2eeSupport() &&
+          isValidE2eePublicKey(
+            directoryUsersRef.current.find((u) => u.uid === matchedPeerId)?.e2eePublicKey
+          )
+      );
+
       if (
         serverId &&
         matched?.linkPreview &&
+        !matched?.e2ee &&
+        !matchedPeerHasE2ee &&
         stateRef.current.serverConfig.mode === 'firebase'
       ) {
         void updateFirestoreMessageLinkPreview(
@@ -1482,12 +1508,18 @@ export default function App() {
                 contactNick ||
                 dirSender?.displayName ||
                 (t.type === 'private' ? t.title : tNow.groupMemberFallback);
+              const rawLastText = t.lastMessageText ?? tNow.newMessageFallback;
+              const safeNotifText =
+                activeUiLanguageRef.current === 'en' &&
+                rawLastText === ENCRYPTED_THREAD_PREVIEW_TEXT
+                  ? 'Encrypted message'
+                  : rawLastText;
               maybeNotifyIncomingMessage({
                 messageId: `thread_${t.id}_${t.lastMessageAt}`,
                 threadId: t.id,
                 senderId: t.lastMessageSenderId,
                 senderName,
-                text: t.lastMessageText ?? tNow.newMessageFallback,
+                text: safeNotifText,
                 timestamp: t.lastMessageAt,
               });
             }
@@ -2170,6 +2202,20 @@ export default function App() {
       transportRef.current?.sendMessage(newMessage, targetThread);
     }
 
+    const targetPeerId =
+      targetThread?.type === 'private'
+        ? targetThread.peerUserId ??
+          targetThread.participantIds?.find((id) => id !== state.session?.userId)
+        : undefined;
+    const isPrivateE2eeThread = Boolean(
+      targetPeerId &&
+        targetPeerId !== state.session.userId &&
+        hasWebCryptoE2eeSupport() &&
+        isValidE2eePublicKey(
+          directoryUsersRef.current.find((u) => u.uid === targetPeerId)?.e2eePublicKey
+        )
+    );
+
     if (
       primaryUrl &&
       (!initialLinkPreview || initialLinkPreview.status !== 'ready')
@@ -2187,7 +2233,11 @@ export default function App() {
             return { ...msg, linkPreview: resolved };
           }),
         }));
-        if (knownServerId && stateRef.current.serverConfig.mode === 'firebase') {
+        if (
+          knownServerId &&
+          !isPrivateE2eeThread &&
+          stateRef.current.serverConfig.mode === 'firebase'
+        ) {
           void updateFirestoreMessageLinkPreview(threadId, knownServerId, resolved);
         }
       });

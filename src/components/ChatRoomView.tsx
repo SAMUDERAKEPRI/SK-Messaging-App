@@ -4,15 +4,21 @@ import {
   Check,
   Info,
   Loader2,
+  Lock,
   MoreVertical,
   Pencil,
   Phone,
+  ShieldCheck,
   Trash2,
   Users,
   Video,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
+import {
+  hasWebCryptoE2eeSupport,
+  isValidE2eePublicKey,
+} from '../services/e2eeService';
 import type { FirestoreUserDirectoryEntry } from '../services/firestoreChatService';
 import type {
   CallType,
@@ -157,6 +163,7 @@ export function ChatRoomView({
     'idle' | 'saving' | 'saved' | 'error'
   >('idle');
   const [lightboxSaveNote, setLightboxSaveNote] = useState<string | null>(null);
+  const [showE2eeDetails, setShowE2eeDetails] = useState(false);
   const now = useNowTick();
 
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
@@ -172,6 +179,7 @@ export function ChatRoomView({
     setShareTargetMessage(null);
     setLightboxSaveStatus('idle');
     setLightboxSaveNote(null);
+    setShowE2eeDetails(false);
   }, [thread?.id, resetVersion]);
 
   useEffect(() => {
@@ -404,8 +412,24 @@ export function ChatRoomView({
 
   const isGroup = thread.type === 'group';
   const roomSubtitle = localizeThreadSubtitle(thread.subtitle, language);
-  const contactUid = thread.peerUserId ?? thread.id;
+  const contactUid =
+    thread.peerUserId ??
+    thread.participantIds?.find((id) => id !== currentUserId) ??
+    thread.id;
   const isSelfNotes = thread.type === 'private' && contactUid === currentUserId;
+  const peerDirectoryEntry = useMemo(
+    () =>
+      !isGroup && !isSelfNotes
+        ? directoryUsers.find((u) => u.uid === contactUid)
+        : undefined,
+    [contactUid, directoryUsers, isGroup, isSelfNotes]
+  );
+  const isPrivatePeerE2eeActive =
+    !isGroup &&
+    !isSelfNotes &&
+    connectionMode === 'firebase' &&
+    hasWebCryptoE2eeSupport() &&
+    isValidE2eePublicKey(peerDirectoryEntry?.e2eePublicKey);
   const canDeleteGroup = canDeleteGroupThread(thread, {
     uid: currentUserId,
     role: isAdmin ? 'admin' : 'member',
@@ -460,6 +484,19 @@ export function ChatRoomView({
                 <h1 className="truncate text-sm font-bold text-white sm:text-base">
                   {thread.title}
                 </h1>
+                {isPrivatePeerE2eeActive && (
+                  <span
+                    title={
+                      isEnglish
+                        ? 'End-to-End Encrypted (ECDH P-256 + AES-256-GCM)'
+                        : 'Terenkripsi End-to-End (ECDH P-256 + AES-256-GCM)'
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-400/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200 ring-1 ring-emerald-300/35"
+                  >
+                    <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">E2EE</span>
+                  </span>
+                )}
               </div>
               <p
                 className={`truncate text-xs ${
@@ -632,11 +669,68 @@ export function ChatRoomView({
         className="custom-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5"
       >
         <div className="mb-1 text-center">
-          <span className="inline-block rounded-full bg-sky-100/80 px-3 py-1 text-[11px] font-medium text-[#0A2540]/80">
-            {isEnglish
-              ? 'Conversations are secured and synced on SMessaging'
-              : 'Percakapan aman dan tersinkronisasi di SMessaging'}
-          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowE2eeDetails((prev) => !prev);
+            }}
+            aria-expanded={showE2eeDetails}
+            className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
+              isPrivatePeerE2eeActive
+                ? 'bg-emerald-100/85 text-emerald-950 hover:bg-emerald-200/85'
+                : 'bg-sky-100/80 text-[#0A2540]/85 hover:bg-sky-200/80'
+            }`}
+          >
+            {isPrivatePeerE2eeActive ? (
+              <Lock className="h-3 w-3 shrink-0 text-emerald-700" aria-hidden="true" />
+            ) : (
+              <ShieldCheck className="h-3 w-3 shrink-0 text-[#0369A1]" aria-hidden="true" />
+            )}
+            <span className="truncate">
+              {isPrivatePeerE2eeActive
+                ? isEnglish
+                  ? '1-to-1 End-to-End Encrypted (ECDH P-256 + AES-256-GCM)'
+                  : 'Enkripsi End-to-End 1-ke-1 aktif (ECDH P-256 + AES-256-GCM)'
+                : isGroup || isSelfNotes
+                  ? isEnglish
+                    ? 'Protected with HTTPS/TLS transport & account access rules'
+                    : 'Dilindungi transport HTTPS/TLS & kontrol akses akun'
+                  : isEnglish
+                    ? 'Secured in transit with HTTPS/TLS · E2EE activates once both devices update'
+                    : 'Aman via HTTPS/TLS · E2EE aktif otomatis setelah kedua perangkat masuk ulang'}
+            </span>
+          </button>
+
+          {showE2eeDetails && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="mx-auto mt-2 max-w-md rounded-2xl border border-sky-200/80 bg-white/95 px-4 py-3 text-left text-xs leading-relaxed text-[#475569] shadow-xs"
+            >
+              <p className="font-semibold text-[#0A2540]">
+                {isPrivatePeerE2eeActive
+                  ? isEnglish
+                    ? 'Device-to-Device Encryption Active'
+                    : 'Enkripsi Perangkat-ke-Perangkat Aktif'
+                  : isEnglish
+                    ? 'Transport & Access Security'
+                    : 'Keamanan Transport & Akses'}
+              </p>
+              <p className="mt-1">
+                {isPrivatePeerE2eeActive
+                  ? isEnglish
+                    ? '1-to-1 text messages are encrypted on your device using ECDH P-256 key exchange and AES-256-GCM before leaving your phone or browser. Private keys stay only on your device, and Admins cannot read encrypted message contents.'
+                    : 'Pesan teks 1-ke-1 dienkripsi di perangkat Anda menggunakan pertukaran kunci ECDH P-256 dan AES-256-GCM sebelum dikirim. Kunci privat tersimpan lokal di perangkat saja; Admin maupun server tidak dapat membaca isi pesan terenkripsi.'
+                  : isGroup || isSelfNotes
+                    ? isEnglish
+                      ? 'Group chats and notes are transmitted over HTTPS/TLS, while voice and video calls use WebRTC DTLS-SRTP media encryption.'
+                      : 'Percakapan grup dan catatan pribadi dikirim melalui HTTPS/TLS, sedangkan panggilan suara dan video dilindungi enkripsi media WebRTC DTLS-SRTP.'
+                    : isEnglish
+                      ? 'Your device is ready for E2EE. Once your contact opens SMessaging on a supported browser or app to publish their device public key, 1-to-1 messages upgrade automatically to ECDH P-256 + AES-256-GCM.'
+                      : 'Perangkat Anda sudah siap E2EE. Begitu kontak Anda membuka SMessaging untuk menyinkronkan kunci publik perangkatnya, pesan 1-ke-1 otomatis memakai enkripsi ECDH P-256 + AES-256-GCM.'}
+              </p>
+            </div>
+          )}
         </div>
 
         {messages.length === 0 ? (

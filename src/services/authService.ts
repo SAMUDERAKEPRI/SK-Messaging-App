@@ -44,6 +44,7 @@ import {
   sanitizeContactSubtitle,
 } from '../utils/validation';
 import { getAppConfigOnce } from './adminService';
+import { ensureDeviceE2eeKeyPair, isValidE2eePublicKey } from './e2eeService';
 
 export interface AuthResult {
   session: AuthSession;
@@ -104,6 +105,7 @@ export async function syncUserDirectoryRecord(params: {
   photoURL?: string;
   bio?: string;
   avatarColor?: string;
+  e2eePublicKey?: string;
   role: UserRole;
   status: UserAccountStatus;
   online: boolean;
@@ -123,6 +125,9 @@ export async function syncUserDirectoryRecord(params: {
       ? normalizePhoneNumber(params.phoneNumber).slice(0, 24)
       : '';
   const cleanPhone = (normalizedPhone || params.phoneNumber || '').trim().slice(0, 24);
+  const cleanE2eePublicKey = isValidE2eePublicKey(params.e2eePublicKey)
+    ? params.e2eePublicKey.trim()
+    : undefined;
 
   try {
     await setDoc(
@@ -139,6 +144,7 @@ export async function syncUserDirectoryRecord(params: {
         photoURL: (params.photoURL || '').slice(0, 500),
         bio: (params.bio || '').slice(0, 160),
         avatarColor: (params.avatarColor || pickAvatarColor(params.uid)).slice(0, 64),
+        ...(cleanE2eePublicKey ? { e2eePublicKey: cleanE2eePublicKey } : {}),
         role: params.role,
         status: params.status,
         online: Boolean(params.online),
@@ -168,6 +174,7 @@ export function deriveProfileFromFirebaseUser(
       | 'emailVerified'
       | 'countryCode'
       | 'countryName'
+      | 'e2eePublicKey'
     >
   >
 ): AuthResult {
@@ -205,7 +212,7 @@ export function deriveProfileFromFirebaseUser(
     photoURL: overrides?.photoURL ?? user.photoURL ?? undefined,
     avatarColor: overrides?.avatarColor ?? pickAvatarColor(user.uid),
     role: overrides?.role ?? 'member',
-    status: overrides?.status ?? 'pending',
+    status: overrides?.status ?? 'active',
     isOnline: true,
     lastSeenAt: new Date().toISOString(),
     authProvider: provider,
@@ -213,6 +220,9 @@ export function deriveProfileFromFirebaseUser(
       overrides?.emailVerified !== undefined
         ? overrides.emailVerified
         : Boolean(user.emailVerified || provider === 'google'),
+    ...(overrides?.e2eePublicKey && isValidE2eePublicKey(overrides.e2eePublicKey)
+      ? { e2eePublicKey: overrides.e2eePublicKey }
+      : {}),
     ...(detectedCountryCode ? { countryCode: detectedCountryCode } : {}),
     ...(overrides?.countryName
       ? { countryName: overrides.countryName }
@@ -368,6 +378,9 @@ function mapSnapshotToUserProfile(
     emailVerified,
     ...(countryCode ? { countryCode } : {}),
     ...(countryName ? { countryName } : {}),
+    ...(isValidE2eePublicKey(data.e2eePublicKey)
+      ? { e2eePublicKey: data.e2eePublicKey }
+      : {}),
     createdAt:
       toIsoString(data.createdAt) ??
       fallbackUser?.metadata?.creationTime ??
@@ -400,6 +413,8 @@ async function syncUserDocumentToFirestore(
   const resolvedEmail = (user.email ?? '').trim().toLowerCase().slice(0, 160);
   const provider = normalizeProvider(registrationData?.authProvider, user);
   const resolvedEmailVerified = Boolean(user.emailVerified || provider === 'google');
+  const deviceKey = await ensureDeviceE2eeKeyPair(user.uid);
+  const devicePublicKey = deviceKey?.publicKey;
 
   try {
     let snap = null;
@@ -435,6 +450,11 @@ async function syncUserDocumentToFirestore(
         ? normalizePhoneNumber(normalizedExistingPhone).slice(0, 24)
         : '';
 
+      const existingE2eePublicKey = isValidE2eePublicKey(existing.e2eePublicKey)
+        ? existing.e2eePublicKey
+        : undefined;
+      const resolvedE2eePublicKey = devicePublicKey ?? existingE2eePublicKey;
+
       if (status !== 'active') {
         const shouldSyncEmailVerified =
           resolvedEmailVerified && existing.emailVerified !== true;
@@ -443,6 +463,9 @@ async function syncUserDocumentToFirestore(
             ? { phoneNormalized: phoneNormalizedToSave }
             : {}),
           ...(shouldSyncEmailVerified ? { emailVerified: true } : {}),
+          ...(resolvedE2eePublicKey && resolvedE2eePublicKey !== existingE2eePublicKey
+            ? { e2eePublicKey: resolvedE2eePublicKey }
+            : {}),
           online: true,
           lastSeen: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -450,6 +473,7 @@ async function syncUserDocumentToFirestore(
         const merged = {
           ...existing,
           ...(shouldSyncEmailVerified ? { emailVerified: true } : {}),
+          ...(resolvedE2eePublicKey ? { e2eePublicKey: resolvedE2eePublicKey } : {}),
         };
         return mapSnapshotToUserProfile(user.uid, merged, user);
       }
@@ -491,6 +515,7 @@ async function syncUserDocumentToFirestore(
         ...(resolvedEmailVerified ? { emailVerified: true } : {}),
         ...(resolvedCountryCode ? { countryCode: resolvedCountryCode } : {}),
         ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
+        ...(resolvedE2eePublicKey ? { e2eePublicKey: resolvedE2eePublicKey } : {}),
         online: true,
         lastSeen: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -505,6 +530,7 @@ async function syncUserDocumentToFirestore(
         photoURL: resolvedPhotoUrl,
         bio: resolvedBio,
         avatarColor: resolvedColor,
+        ...(resolvedE2eePublicKey ? { e2eePublicKey: resolvedE2eePublicKey } : {}),
         role,
         status,
         online: true,
@@ -528,6 +554,7 @@ async function syncUserDocumentToFirestore(
         emailVerified: resolvedEmailVerified || existing.emailVerified === true,
         ...(resolvedCountryCode ? { countryCode: resolvedCountryCode } : {}),
         ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
+        ...(resolvedE2eePublicKey ? { e2eePublicKey: resolvedE2eePublicKey } : {}),
         role,
         status,
         createdAt: toIsoString(existing.createdAt) ?? base.profile.createdAt,
@@ -563,8 +590,9 @@ async function syncUserDocumentToFirestore(
       emailVerified: resolvedEmailVerified,
       ...(resolvedCountryCode ? { countryCode: resolvedCountryCode } : {}),
       ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
+      ...(devicePublicKey ? { e2eePublicKey: devicePublicKey } : {}),
       role: 'member',
-      status: 'pending',
+      status: 'active',
       online: true,
       lastSeen: serverTimestamp(),
       createdAt: serverTimestamp(),
@@ -580,8 +608,9 @@ async function syncUserDocumentToFirestore(
       photoURL: (user.photoURL ?? '').slice(0, 500),
       bio: base.profile.bio,
       avatarColor: base.profile.avatarColor,
+      ...(devicePublicKey ? { e2eePublicKey: devicePublicKey } : {}),
       role: 'member',
-      status: 'pending',
+      status: 'active',
       online: true,
     });
 
@@ -594,8 +623,9 @@ async function syncUserDocumentToFirestore(
       emailVerified: resolvedEmailVerified,
       ...(resolvedCountryCode ? { countryCode: resolvedCountryCode } : {}),
       ...(resolvedCountryName ? { countryName: resolvedCountryName } : {}),
+      ...(devicePublicKey ? { e2eePublicKey: devicePublicKey } : {}),
       role: 'member',
-      status: 'pending',
+      status: 'active',
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userPath);
@@ -948,6 +978,7 @@ export class AuthService {
         photoURL: updatedProfile.photoURL,
         bio: updatedProfile.bio,
         avatarColor: updatedProfile.avatarColor,
+        ...(updatedProfile.e2eePublicKey ? { e2eePublicKey: updatedProfile.e2eePublicKey } : {}),
         role: updatedProfile.role,
         status: updatedProfile.status,
         online: true,
@@ -1036,6 +1067,7 @@ export class AuthService {
         photoURL: mappedCompleted.photoURL,
         bio: mappedCompleted.bio,
         avatarColor: mappedCompleted.avatarColor,
+        ...(mappedCompleted.e2eePublicKey ? { e2eePublicKey: mappedCompleted.e2eePublicKey } : {}),
         role: mappedCompleted.role,
         status: mappedCompleted.status,
         online: true,

@@ -2,7 +2,7 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "Profil pengguna Firebase Auth dengan nomor telepon, peran (admin/member), dan status persetujuan (pending/active/suspended).",
+      "description": "Profil pengguna Firebase Auth dengan nomor telepon, kunci publik E2EE perangkat (opsional), peran (admin/member), dan status akun (active/suspended/legacy pending).",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -17,6 +17,7 @@
         "emailVerified": { "type": "boolean" },
         "countryCode": { "type": "string", "maxLength": 8 },
         "countryName": { "type": "string", "maxLength": 80 },
+        "e2eePublicKey": { "type": "string", "maxLength": 1024 },
         "role": { "type": "string", "enum": ["admin", "member"] },
         "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
         "online": { "type": "boolean" },
@@ -40,6 +41,9 @@
         "photoURL": { "type": "string", "maxLength": 500 },
         "bio": { "type": "string", "maxLength": 160 },
         "avatarColor": { "type": "string", "maxLength": 64 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "countryName": { "type": "string", "maxLength": 80 },
+        "e2eePublicKey": { "type": "string", "maxLength": 1024 },
         "role": { "type": "string", "enum": ["admin", "member"] },
         "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
         "online": { "type": "boolean" },
@@ -129,6 +133,7 @@
         "statusReply": { "type": "object", "description": "Metadata balasan status terstruktur (statusId, statusType, text, mediaUrl, bgColor, authorName)" },
         "attachment": { "type": "object", "description": "Lampiran gambar atau berkas (.zip, PDF, dokumen Office/teks) via DataURL (<= 450 KB) atau Cloud Storage downloadUrl (<= 10 MB)" },
         "linkPreview": { "type": "object", "description": "Metadata pratinjau tautan web (url, domain, title, description, imageUrl, siteName, status)" },
+        "e2ee": { "type": "object", "description": "Payload enkripsi end-to-end 1-ke-1 ECDH P-256 + AES-256-GCM (v, iv, ct, senderPublicKey, recipientPublicKey)" },
         "reactions": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" }
       },

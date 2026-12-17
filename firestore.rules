@@ -157,6 +157,7 @@ service cloud.firestore {
         'emailVerified',
         'countryCode',
         'countryName',
+        'e2eePublicKey',
         'role',
         'status',
         'online',
@@ -178,6 +179,7 @@ service cloud.firestore {
       (!('emailVerified' in data) || data.emailVerified is bool) &&
       (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8)) &&
       (!('countryName' in data) || (data.countryName is string && data.countryName.size() <= 80)) &&
+      (!('e2eePublicKey' in data) || (data.e2eePublicKey is string && data.e2eePublicKey.size() <= 1024)) &&
       data.online is bool &&
       data.lastSeen is timestamp &&
       (!('createdAt' in data) || data.createdAt is timestamp) &&
@@ -204,6 +206,9 @@ service cloud.firestore {
         'photoURL',
         'bio',
         'avatarColor',
+        'countryCode',
+        'countryName',
+        'e2eePublicKey',
         'role',
         'status',
         'online',
@@ -219,6 +224,9 @@ service cloud.firestore {
       (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
       (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
       (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 64)) &&
+      (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8)) &&
+      (!('countryName' in data) || (data.countryName is string && data.countryName.size() <= 80)) &&
+      (!('e2eePublicKey' in data) || (data.e2eePublicKey is string && data.e2eePublicKey.size() <= 1024)) &&
       data.role in ['admin', 'member'] &&
       data.status in ['pending', 'active', 'suspended'] &&
       data.online is bool &&
@@ -396,6 +404,17 @@ service cloud.firestore {
         sr.authorName is string && sr.authorName.size() >= 1 && sr.authorName.size() <= 80;
     }
 
+    function isValidE2eePayload(e2ee) {
+      return e2ee is map &&
+        e2ee.keys().hasAll(['v', 'iv', 'ct', 'senderPublicKey']) &&
+        e2ee.keys().hasOnly(['v', 'iv', 'ct', 'senderPublicKey', 'recipientPublicKey']) &&
+        e2ee.v == 1 &&
+        e2ee.iv is string && e2ee.iv.size() >= 1 && e2ee.iv.size() <= 64 &&
+        e2ee.ct is string && e2ee.ct.size() >= 1 && e2ee.ct.size() <= 8000 &&
+        e2ee.senderPublicKey is string && e2ee.senderPublicKey.size() >= 10 && e2ee.senderPublicKey.size() <= 1024 &&
+        (!('recipientPublicKey' in e2ee) || (e2ee.recipientPublicKey is string && e2ee.recipientPublicKey.size() >= 10 && e2ee.recipientPublicKey.size() <= 1024));
+    }
+
     function isValidMessage(data, chatId) {
       return data.keys().hasAll([
         'clientTempId',
@@ -414,6 +433,7 @@ service cloud.firestore {
         'senderName',
         'participantIds',
         'text',
+        'e2ee',
         'status',
         'replyToId',
         'statusReply',
@@ -430,6 +450,7 @@ service cloud.firestore {
       data.participantIds[0] is string &&
       data.text is string && data.text.size() <= 4000 &&
       data.status in ['sent', 'delivered', 'read'] &&
+      (!('e2ee' in data) || isValidE2eePayload(data.e2ee)) &&
       (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() <= 128)) &&
       (!('statusReply' in data) || isValidStatusReply(data.statusReply)) &&
       (!('attachment' in data) || isValidAttachment(data.attachment)) &&
@@ -785,7 +806,7 @@ service cloud.firestore {
           incoming().phoneNumber.size() >= 7
         ) &&
         incoming().role == 'member' &&
-        incoming().status == 'pending' &&
+        incoming().status == 'active' &&
         incoming().lastSeen == request.time &&
         (!('createdAt' in incoming()) || incoming().createdAt == request.time) &&
         (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
@@ -819,6 +840,7 @@ service cloud.firestore {
               'emailVerified',
               'countryCode',
               'countryName',
+              'e2eePublicKey',
               'online',
               'lastSeen',
               'updatedAt'
@@ -840,6 +862,7 @@ service cloud.firestore {
                   'phoneNormalized',
                   'countryCode',
                   'countryName',
+                  'e2eePublicKey',
                   'online',
                   'lastSeen',
                   'updatedAt'
@@ -862,6 +885,7 @@ service cloud.firestore {
                   'phoneNormalized',
                   'countryCode',
                   'countryName',
+                  'e2eePublicKey',
                   'online',
                   'lastSeen',
                   'updatedAt'

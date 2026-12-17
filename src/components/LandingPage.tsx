@@ -123,6 +123,7 @@ const LANDING_COPY: Record<
       ariaLabel: string;
       features: string;
       security: string;
+      faq: string;
       devices: string;
       devicesMobile: string;
       privacy: string;
@@ -296,6 +297,7 @@ const LANDING_COPY: Record<
       ariaLabel: 'Navigasi landing page',
       features: 'Fitur',
       security: 'Keamanan',
+      faq: 'FAQ & Moderasi',
       devices: 'Perangkat',
       devicesMobile: 'Perangkat Android & Web',
       privacy: 'Kebijakan Privasi',
@@ -312,9 +314,9 @@ const LANDING_COPY: Record<
       description:
         'Aplikasi komunikasi real-time untuk obrolan individu, koordinasi grup tim, pengelolaan kontak pribadi, serta panggilan suara dan video HD di Android maupun peramban Web.',
       ctaWeb: 'Buka Aplikasi Web',
-      ctaAndroid: 'Unduh APK Android v1.1',
+      ctaAndroid: 'Unduh APK Android v1.2',
       directWebLinkLabel: 'Akses langsung app.smessaging.web.id',
-      releaseLinkLabel: 'Halaman Rilis Resmi GitHub v1.1',
+      releaseLinkLabel: 'Halaman Rilis Resmi GitHub v1.2',
       metaSummary: `${SMESSAGING_OPERATOR_FULL} · NIB ${SMESSAGING_LEGAL_NIB} · PSE ${SMESSAGING_LEGAL_PSE}`,
     },
     demo: {
@@ -354,26 +356,26 @@ const LANDING_COPY: Record<
       lastSeen: 'Terakhir dilihat',
     },
     feature2: {
-      cardTitle: 'Autentikasi & Persetujuan Akun',
-      cardSubtitle: 'Perlindungan Akses Berlapis',
-      verifiedBadge: 'Terverifikasi',
-      flowLabel: 'Alur Aktivasi Anggota',
-      httpsBadge: 'HTTPS Penuh',
+      cardTitle: 'Aktivasi Instan & Enkripsi End-to-End',
+      cardSubtitle: 'Kunci Privat Perangkat (ECDH P-256 + AES-256-GCM)',
+      verifiedBadge: 'E2EE Aktif',
+      flowLabel: 'Alur Aktivasi & Keamanan',
+      httpsBadge: 'E2EE + HTTPS/TLS',
       step1Title: '1. Daftar',
       step1Desc: 'Email & No. HP',
-      step2Title: '2. Tinjau',
-      step2Desc: 'Persetujuan Admin',
-      step3Title: '3. Aktif',
-      step3Desc: 'Pesan & Panggilan',
+      step2Title: '2. Aktivasi Instan',
+      step2Desc: 'Langsung Aktif',
+      step3Title: '3. Chat & Panggilan',
+      step3Desc: 'Privat & Terenkripsi',
       cardFooter:
-        'Aturan akses berbasis akun · Penyimpanan lokal aman · Kontrol status online',
-      eyebrow: '02. Privasi & Keamanan Akun',
+        'Kunci privat tersimpan lokal di perangkat · Pesan teks 1-ke-1 terenkripsi · Panggilan WebRTC DTLS-SRTP',
+      eyebrow: '02. Privasi & Enkripsi Perangkat',
       titlePrefix: 'Privasi Anda adalah ',
       titleHighlight: 'prioritas utama.',
       description:
-        'Setiap anggota baru melalui peninjauan dan persetujuan Admin sebelum aktif berkomunikasi, dilengkapi koneksi HTTPS terenkripsi, hak hapus grup khusus pembuat atau Admin, serta pengaturan privasi kehadiran.',
-      bullet1: 'Verifikasi anggota & persetujuan pengelola resmi',
-      bullet2: 'Koneksi HTTPS aman untuk pesan dan panggilan WebRTC',
+        'Daftar dengan email dan langsung mulai mengobrol tanpa antrean persetujuan. Pesan teks 1-ke-1 diamankan dengan enkripsi end-to-end di perangkat (ECDH P-256 + AES-256-GCM) sehingga Admin maupun server tidak dapat membaca isi pesan terenkripsi, dilengkapi HTTPS/TLS serta panggilan WebRTC DTLS-SRTP.',
+      bullet1: 'Aktivasi instan dengan kunci kriptografi lokal di perangkat',
+      bullet2: 'Enkripsi 1-ke-1 ECDH P-256 + AES-256-GCM & panggilan WebRTC DTLS-SRTP',
     },
     feature3: {
       eyebrow: '03. Sinkronisasi HP Android & Browser',
@@ -410,14 +412,14 @@ const LANDING_COPY: Record<
       eyebrow: '05. Akses Resmi & Unduhan Aplikasi',
       title: 'Gunakan SMessaging di Perangkat Anda',
       subtitle:
-        'Pilih aplikasi Android v1.1 maupun Web App resmi sesuai kebutuhan aktivitas harian Anda.',
+        'Pilih aplikasi Android v1.2 maupun Web App resmi sesuai kebutuhan aktivitas harian Anda.',
       androidBadge: 'Rilis Resmi · Android APK',
       androidTitle: 'SMessaging untuk Android',
       androidDescBefore: 'Aplikasi ringan dan responsif dengan ID paket ',
       androidDescAfter:
         '. Dilengkapi notifikasi pesan & panggilan instan serta koneksi HTTPS aman.',
-      androidDownloadBtn: 'Unduh APK Android v1.1',
-      androidReleaseLink: 'Lihat Rilis Resmi GitHub v1.1',
+      androidDownloadBtn: 'Unduh APK Android v1.2',
+      androidReleaseLink: 'Lihat Rilis Resmi GitHub v1.2',
       androidCta: 'Panduan Instalasi APK',
       webBadge: 'Aplikasi Web Resmi',
       webTitle: 'SMessaging Web',
@@ -442,7 +444,7 @@ const LANDING_COPY: Record<
       labelLegality: 'Legalitas Terdaftar',
       legalityValue: `NIB ${SMESSAGING_LEGAL_NIB} | Terdaftar PSE Lingkup Privat: ${SMESSAGING_LEGAL_PSE}`,
       ctaOpenWebBeta: 'Buka Aplikasi Web',
-      ctaDownloadBetaRelease: 'Unduh APK Android v1.1',
+      ctaDownloadBetaRelease: 'Unduh APK Android v1.2',
       ctaDirectApk: `Unduh Langsung Berkas ${SMESSAGING_ANDROID_APK_FILENAME}`,
       supportTitle: 'Kontak & Dukungan Resmi',
       supportDesc:
@@ -463,18 +465,18 @@ const LANDING_COPY: Record<
       webContinue: 'Lanjutkan ke Web App',
       cancel: 'Batal',
       apkTitle: 'Unduh SMessaging Android',
-      apkMeta: 'ID Paket: com.samuderakepri.messaging · v1.1 (Build 2)',
+      apkMeta: 'ID Paket: com.samuderakepri.messaging · v1.2 (Build 3)',
       apkGuideTitle: 'Panduan Instalasi Cepat:',
       apkStep1:
-        '1. Unduh berkas APK resmi SMessaging v1.1 melalui tombol unduh langsung atau halaman GitHub Release.',
+        '1. Unduh berkas APK resmi SMessaging v1.2 melalui tombol unduh langsung atau halaman GitHub Release.',
       apkStep2:
         '2. Masuk dengan akun terdaftar Anda untuk langsung tersinkronisasi dengan versi Web.',
-      apkReleaseLink: 'Buka Halaman GitHub Release v1.1',
+      apkReleaseLink: 'Buka Halaman GitHub Release v1.2',
       apkUseWeb: 'Gunakan Versi Web Sekarang',
       close: 'Tutup',
       helpTitle: 'Pusat Bantuan & Dukungan Resmi',
       helpP1:
-        'SMessaging — Platform Komunikasi Real-Time Resmi PT Media Samudera Kepri (v1.1 Build 2). Pengguna dapat mengirimkan masukan, laporan kendala, atau pertanyaan pendaftaran langsung ke tim dukungan resmi.',
+        'SMessaging — Platform Komunikasi Real-Time Resmi PT Media Samudera Kepri (v1.2 Build 3). Pengguna dapat mengirimkan masukan, laporan kendala, atau pertanyaan pendaftaran langsung ke tim dukungan resmi.',
       helpP2Before:
         'Setelah masuk ke aplikasi Web atau Android, Anda juga dapat membuka menu ',
       helpP2Highlight: 'Profil & Pengaturan → Bantuan, Info & Legal',
@@ -489,6 +491,7 @@ const LANDING_COPY: Record<
       ariaLabel: 'Landing page navigation',
       features: 'Features',
       security: 'Security',
+      faq: 'FAQ & Moderation',
       devices: 'Devices',
       devicesMobile: 'Android & Web Devices',
       privacy: 'Privacy Policy',
@@ -505,9 +508,9 @@ const LANDING_COPY: Record<
       description:
         'Real-time communication app for direct chats, team group coordination, personal contact management, and HD voice & video calls on Android and Web browsers.',
       ctaWeb: 'Open Web App',
-      ctaAndroid: 'Download Android APK v1.1',
+      ctaAndroid: 'Download Android APK v1.2',
       directWebLinkLabel: 'Direct URL: app.smessaging.web.id',
-      releaseLinkLabel: 'Official GitHub Release v1.1',
+      releaseLinkLabel: 'Official GitHub Release v1.2',
       metaSummary: `${SMESSAGING_OPERATOR_FULL} · NIB ${SMESSAGING_LEGAL_NIB} · PSE ${SMESSAGING_LEGAL_PSE}`,
     },
     demo: {
@@ -547,26 +550,26 @@ const LANDING_COPY: Record<
       lastSeen: 'Last seen',
     },
     feature2: {
-      cardTitle: 'Account Authentication & Approval',
-      cardSubtitle: 'Layered Access Protection',
-      verifiedBadge: 'Verified',
-      flowLabel: 'Member Activation Flow',
-      httpsBadge: 'Full HTTPS',
+      cardTitle: 'Instant Activation & End-to-End Encryption',
+      cardSubtitle: 'On-Device Keys (ECDH P-256 + AES-256-GCM)',
+      verifiedBadge: 'E2EE Ready',
+      flowLabel: 'Activation & Security Flow',
+      httpsBadge: 'E2EE + HTTPS/TLS',
       step1Title: '1. Sign Up',
       step1Desc: 'Email & Phone',
-      step2Title: '2. Review',
-      step2Desc: 'Admin Approval',
-      step3Title: '3. Active',
-      step3Desc: 'Chats & Calls',
+      step2Title: '2. Instant Activation',
+      step2Desc: 'Active Immediately',
+      step3Title: '3. Private Chats & Calls',
+      step3Desc: 'E2EE & WebRTC',
       cardFooter:
-        'Account-based access rules · Secure local storage · Online status controls',
-      eyebrow: '02. Privacy & Account Security',
+        'Private keys stay on your device · 1-to-1 encrypted text · WebRTC DTLS-SRTP calls',
+      eyebrow: '02. Privacy & Device Encryption',
       titlePrefix: 'Your privacy is our ',
       titleHighlight: 'top priority.',
       description:
-        'Every new member undergoes Admin review and approval before communicating, backed by encrypted HTTPS connections, creator/Admin-only group deletion rights, and presence privacy settings.',
-      bullet1: 'Member verification & official administrator approval',
-      bullet2: 'Secure HTTPS connection for messaging and WebRTC calls',
+        'Sign up with email and start messaging right away without mandatory approval delays. 1-to-1 text messages are encrypted on-device using ECDH P-256 and AES-256-GCM so Admins cannot read encrypted contents, backed by HTTPS/TLS and WebRTC DTLS-SRTP calls.',
+      bullet1: 'Instant activation with locally stored device cryptographic keys',
+      bullet2: '1-to-1 ECDH P-256 + AES-256-GCM encryption & WebRTC DTLS-SRTP calls',
     },
     feature3: {
       eyebrow: '03. Android & Browser Sync',
@@ -603,14 +606,14 @@ const LANDING_COPY: Record<
       eyebrow: '05. Official Access & App Downloads',
       title: 'Use SMessaging on Your Devices',
       subtitle:
-        'Choose the Android v1.1 app or official Web App to match your daily communication workflow.',
+        'Choose the Android v1.2 app or official Web App to match your daily communication workflow.',
       androidBadge: 'Official Release · Android APK',
       androidTitle: 'SMessaging for Android',
       androidDescBefore: 'Lightweight, responsive app with package ID ',
       androidDescAfter:
         '. Includes instant message & call notifications and secure HTTPS connectivity.',
-      androidDownloadBtn: 'Download Android APK v1.1',
-      androidReleaseLink: 'View Official GitHub Release v1.1',
+      androidDownloadBtn: 'Download Android APK v1.2',
+      androidReleaseLink: 'View Official GitHub Release v1.2',
       androidCta: 'APK Installation Guide',
       webBadge: 'Official Web App',
       webTitle: 'SMessaging Web',
@@ -635,7 +638,7 @@ const LANDING_COPY: Record<
       labelLegality: 'Legal Registration',
       legalityValue: `NIB ${SMESSAGING_LEGAL_NIB} | Private PSE Registered: ${SMESSAGING_LEGAL_PSE}`,
       ctaOpenWebBeta: 'Open Web App',
-      ctaDownloadBetaRelease: 'Download Android APK v1.1',
+      ctaDownloadBetaRelease: 'Download Android APK v1.2',
       ctaDirectApk: `Direct Download ${SMESSAGING_ANDROID_APK_FILENAME}`,
       supportTitle: 'Official Support & Contacts',
       supportDesc:
@@ -656,18 +659,18 @@ const LANDING_COPY: Record<
       webContinue: 'Continue to Web App',
       cancel: 'Cancel',
       apkTitle: 'Download SMessaging Android',
-      apkMeta: 'Package ID: com.samuderakepri.messaging · v1.1 (Build 2)',
+      apkMeta: 'Package ID: com.samuderakepri.messaging · v1.2 (Build 3)',
       apkGuideTitle: 'Quick Installation Guide:',
       apkStep1:
-        '1. Download the official SMessaging v1.1 APK via direct download or the GitHub Release page.',
+        '1. Download the official SMessaging v1.2 APK via direct download or the GitHub Release page.',
       apkStep2:
         '2. Sign in with your registered account to sync instantly with the Web app.',
-      apkReleaseLink: 'Open GitHub Release v1.1 Page',
+      apkReleaseLink: 'Open GitHub Release v1.2 Page',
       apkUseWeb: 'Use Web Version Now',
       close: 'Close',
       helpTitle: 'SMessaging Help & Official Support',
       helpP1:
-        'SMessaging — Official Real-Time Communication Platform by PT Media Samudera Kepri (v1.1 Build 2). Users can send feedback, issue reports, or registration inquiries directly to our official support team.',
+        'SMessaging — Official Real-Time Communication Platform by PT Media Samudera Kepri (v1.2 Build 3). Users can send feedback, issue reports, or registration inquiries directly to our official support team.',
       helpP2Before:
         'Once signed in to SMessaging Web or Android, you can also open ',
       helpP2Highlight: 'Profile & Settings → Help, Info & Legal',
@@ -947,6 +950,12 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
               {copy.nav.security}
             </a>
             <a
+              href="#faq"
+              className="whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#0369A1] hover:underline hover:underline-offset-4"
+            >
+              {copy.nav.faq}
+            </a>
+            <a
               href="#perangkat"
               className="whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#0369A1] hover:underline hover:underline-offset-4"
             >
@@ -1012,6 +1021,13 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                 className="rounded-xl px-3 py-2.5 hover:bg-sky-50"
               >
                 {copy.nav.security}
+              </a>
+              <a
+                href="#faq"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl px-3 py-2.5 hover:bg-sky-50"
+              >
+                {copy.nav.faq}
               </a>
               <a
                 href="#perangkat"
@@ -1267,6 +1283,45 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                     </button>
                   </form>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Info Terkini / Release Notes Strip */}
+        <section className="px-4 pb-6 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-7xl rounded-3xl border border-sky-200/80 bg-white p-6 shadow-sm sm:p-8">
+            <div className="mb-4 flex items-center justify-between">
+              <span className="inline-flex items-center gap-2 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-[#0369A1]">
+                <span className="h-2 w-2 rounded-full bg-[#00BFFF]" />
+                {language === 'en' ? 'Latest Release Updates' : 'Pembaruan Rilis Terbaru'}
+              </span>
+              <span className="font-mono text-xs font-semibold text-slate-500">v1.2 (Build 3)</span>
+            </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-sky-100 bg-[#F4FAFF] p-4.5">
+                <p className="text-xs font-bold text-[#0369A1]">v1.2 (Build 3)</p>
+                <h4 className="mt-1 text-sm font-bold text-[#0A2540]">
+                  {language === 'en' ? 'Instant Activation & 1-to-1 E2EE' : 'Aktivasi Instan & E2EE 1-Lawan-1'}
+                </h4>
+                <p className="mt-1 text-xs leading-relaxed text-[#475569]">
+                  {language === 'en'
+                    ? 'Registrations are now instantly active without admin approval queues, featuring local end-to-end encryption (ECDH P-256 + AES-256-GCM) for maximum privacy.'
+                    : 'Pendaftaran kini langsung aktif tanpa antrean approval admin, dengan enkripsi end-to-end lokal (ECDH P-256 + AES-256-GCM) untuk privasi maksimal.'}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-sky-100 bg-[#F4FAFF] p-4.5">
+                <p className="text-xs font-bold text-[#0369A1]">
+                  {language === 'en' ? 'Sync & Moderation' : 'Sinkronisasi & Moderasi'}
+                </p>
+                <h4 className="mt-1 text-sm font-bold text-[#0A2540]">
+                  {language === 'en' ? 'Android Sync & Moderation Center' : 'Sinkronisasi Android & Pusat Moderasi'}
+                </h4>
+                <p className="mt-1 text-xs leading-relaxed text-[#475569]">
+                  {language === 'en'
+                    ? 'Refined real-time message sync, E.164 phone number contact search, and admin Security & Moderation Center for user protection.'
+                    : 'Penyempurnaan sinkronisasi pesan real-time, pencarian nomor kontak E.164, serta Pusat Keamanan & Moderasi admin untuk perlindungan pengguna.'}
+                </p>
               </div>
             </div>
           </div>
@@ -1570,6 +1625,72 @@ export function LandingPage({ onEnterWebApp }: LandingPageProps) {
                     <span>{copy.feature2.bullet2}</span>
                   </li>
                 </ul>
+              </div>
+            </div>
+          </section>
+
+          {/* FAQ & Moderasi Section */}
+          <section id="faq" className="px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+            <div className="mx-auto max-w-4xl">
+              <div className="text-center mb-12">
+                <p className="text-xs font-bold tracking-wide text-[#0369A1]">
+                  {language === 'en' ? '03. FAQ & Security Transparency' : '03. Tanya Jawab & Transparansi Keamanan'}
+                </p>
+                <h3 className="font-display mt-2 text-3xl font-extrabold text-[#0A2540] sm:text-4xl">
+                  {language === 'en' ? 'FAQ, Privacy & Moderation Center' : 'FAQ, Privasi & Pusat Moderasi'}
+                </h3>
+              </div>
+
+              <div className="space-y-4">
+                {[
+                  {
+                    qId: 'Apakah akun baru memerlukan persetujuan admin?',
+                    aId: 'Tidak. Mulai v1.2 (Build 3), akun baru langsung aktif (status \'active\') setelah pendaftaran email & verifikasi, tanpa antrean approval manual.',
+                    qEn: 'Do new accounts require admin approval?',
+                    aEn: 'No. Starting v1.2 (Build 3), new accounts are instantly active upon registration and email validation, without manual approval queues.',
+                  },
+                  {
+                    qId: 'Bagaimana cara kerja Enkripsi End-to-End (E2EE) 1-ke-1?',
+                    aId: 'Obrolan privat 1-ke-1 dienkripsi langsung di perangkat Anda menggunakan standar kriptografi Web Crypto API (ECDH P-256 + AES-256-GCM). Kunci privat disimpan secara lokal di perangkat Anda (IndexedDB/localStorage) dan tidak pernah dikirim ke server. Admin tidak dapat membaca atau memulihkan isi pesan terenkripsi 1-ke-1 Anda.',
+                    qEn: 'How does 1-to-1 End-to-End Encryption (E2EE) work?',
+                    aEn: '1-to-1 private chats are encrypted directly on your device using Web Crypto API standards (ECDH P-256 + AES-256-GCM). Your private key remains securely on your local device (IndexedDB/localStorage) and is never transmitted to servers. Admins cannot read or recover your encrypted 1-to-1 messages.',
+                  },
+                  {
+                    qId: 'Mengapa obrolan grup dan panggilan menggunakan HTTPS/WebRTC?',
+                    aId: 'Obrolan grup dan panggilan suara/video menggunakan protokol pengiriman aman HTTPS/TLS serta DTLS-SRTP WebRTC terenkripsi dalam transit untuk memastikan latensi rendah dan koordinasi multi-anggota yang andal.',
+                    qEn: 'Why do group chats and calls use HTTPS/WebRTC?',
+                    aEn: 'Group chats and voice/video calls utilize secure HTTPS/TLS in transit and encrypted WebRTC DTLS-SRTP for low latency and reliable multi-member coordination.',
+                  },
+                  {
+                    qId: 'Bagaimana sistem moderasi dan pelaporan spam bekerja?',
+                    aId: 'Pusat Keamanan & Moderasi admin hanya menangani pelaporan spam, penyalahgunaan, atau akun yang melanggar ketentuan layanan (sesuai kepatuhan PSE Lingkup Privat NIB 9120508773813) tanpa mengakses isi chat privat E2EE. Pengguna juga dapat memblokir kontak kapan saja.',
+                    qEn: 'How do moderation and spam reporting work?',
+                    aEn: 'The admin Security & Moderation Center only processes reports for spam, abuse, or terms violations (in compliance with Private PSE NIB 9120508773813) without accessing private E2EE chat contents. Users can also block contacts anytime.',
+                  },
+                  {
+                    qId: 'Tips notifikasi untuk pengguna Android (APK)?',
+                    aId: 'Pastikan Anda memberikan izin notifikasi dan mengecualikan SMessaging dari penghemat baterai agresif (battery optimization) agar notifikasi pesan dan panggilan masuk tanpa jeda.',
+                    qEn: 'Android notification and battery optimization tip?',
+                    aEn: 'Please grant notification permissions and exclude SMessaging from aggressive battery optimization to ensure message and call notifications arrive without delay.',
+                  },
+                ].map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xs"
+                  >
+                    <details className="group">
+                      <summary className="flex cursor-pointer items-center justify-between gap-4 p-5 text-sm font-bold text-[#0A2540] hover:bg-sky-50/50 sm:text-base">
+                        <span>{language === 'en' ? item.qEn : item.qId}</span>
+                        <span className="shrink-0 transition-transform group-open:rotate-180">
+                          ↓
+                        </span>
+                      </summary>
+                      <div className="border-t border-sky-100/60 p-5 pt-4 text-xs leading-relaxed text-[#475569] sm:text-sm">
+                        {language === 'en' ? item.aEn : item.aId}
+                      </div>
+                    </details>
+                  </div>
+                ))}
               </div>
             </div>
           </section>

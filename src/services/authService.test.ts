@@ -8,7 +8,7 @@ import {
   mapFirebaseAuthError,
 } from './authService';
 
-test('deriveProfileFromFirebaseUser memetakan pengguna Email dengan role member dan status pending secara default', () => {
+test('deriveProfileFromFirebaseUser memetakan pengguna Email dengan role member dan status active secara default', () => {
   const mockUser = {
     uid: 'uid_email_123',
     displayName: 'Nadia Kusuma',
@@ -31,7 +31,7 @@ test('deriveProfileFromFirebaseUser memetakan pengguna Email dengan role member 
   assert.equal(profile.phoneNumber, '+6281270001122');
   assert.equal(profile.phoneNormalized, '+6281270001122');
   assert.equal(profile.role, 'member');
-  assert.equal(profile.status, 'pending');
+  assert.equal(profile.status, 'active');
   assert.equal(profile.authProvider, 'email');
 });
 

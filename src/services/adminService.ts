@@ -48,6 +48,7 @@ export interface AdminUserRecord {
   emailVerified?: boolean;
   countryCode?: string;
   countryName?: string;
+  e2eePublicKey?: string;
   lastSeenAt?: string;
   createdAt?: string;
 }
@@ -110,9 +111,9 @@ export const DEFAULT_SPONSOR_CONFIG: SponsorConfig = {
 
 export const DEFAULT_APP_CONFIG: AppGlobalConfig = {
   allowRegistration: true,
-  registrationMode: 'manual_verified',
+  registrationMode: 'auto_after_email_verification',
   maintenanceMode: false,
-  apkVersionLabel: 'v1.1 (Build 2)',
+  apkVersionLabel: 'v1.2 (Build 3)',
   apkDownloadUrl: SMESSAGING_ANDROID_APK_URL,
   sponsorConfig: DEFAULT_SPONSOR_CONFIG,
 };
@@ -310,7 +311,7 @@ export async function updateAppGlobalConfig(next: {
       next.apkVersionLabel ??
       current.apkVersionLabel ??
       DEFAULT_APP_CONFIG.apkVersionLabel ??
-      'v1.1 (Build 2)'
+      'v1.2 (Build 3)'
     )
       .trim()
       .slice(0, 80);
@@ -389,6 +390,10 @@ export function subscribeAllUsersForAdmin(
                   : normalizeStatus(d.status) === 'active',
             countryCode: typeof d.countryCode === 'string' ? d.countryCode : undefined,
             countryName: typeof d.countryName === 'string' ? d.countryName : undefined,
+            e2eePublicKey:
+              typeof d.e2eePublicKey === 'string' && d.e2eePublicKey.trim()
+                ? d.e2eePublicKey
+                : undefined,
             lastSeenAt: toIsoString(d.lastSeen ?? d.lastSeenAt),
             createdAt: toIsoString(d.createdAt),
           };
@@ -437,6 +442,9 @@ export async function updateUserRoleAndStatus(
         photoURL: typeof d.photoURL === 'string' ? d.photoURL : undefined,
         bio: typeof d.bio === 'string' ? d.bio : undefined,
         avatarColor: typeof d.avatarColor === 'string' ? d.avatarColor : undefined,
+        ...(typeof d.e2eePublicKey === 'string' && d.e2eePublicKey.trim()
+          ? { e2eePublicKey: d.e2eePublicKey }
+          : {}),
         role: updates.role,
         status: updates.status,
         online: Boolean(d.online),
@@ -692,7 +700,7 @@ export function subscribeFeedbackForAdmin(
                 : 'Masukan SMessaging',
             details: typeof d.details === 'string' ? d.details : '',
             appVersion:
-              typeof d.appVersion === 'string' ? d.appVersion : '1.1 (Build 2)',
+              typeof d.appVersion === 'string' ? d.appVersion : '1.2 (Build 3)',
             platform: typeof d.platform === 'string' ? d.platform : 'Web',
             createdAt: toIsoString(d.createdAt ?? d.createdAtClient),
           };

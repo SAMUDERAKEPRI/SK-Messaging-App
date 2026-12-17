@@ -14,6 +14,7 @@ import {
   ImageIcon,
   ImageOff,
   Loader2,
+  Lock,
   Play,
   RotateCcw,
   Share2,
@@ -195,6 +196,10 @@ export function MessageBubble({
 
   useEffect(() => {
     setPreviewImageBroken(false);
+    if (message.e2eeDecryptionFailed) {
+      setResolvedLinkPreview(null);
+      return;
+    }
     if (message.linkPreview && message.linkPreview.status === 'ready') {
       setResolvedLinkPreview(message.linkPreview);
       return;
@@ -883,7 +888,20 @@ export function MessageBubble({
           )}
 
           <div className="flex min-w-0 max-w-full flex-wrap items-end justify-between gap-x-3 gap-y-0.5">
-            {isEnlargedSingleEmoji ? (
+            {message.e2eeDecryptionFailed ? (
+              <p
+                className={`inline-flex items-center gap-1.5 py-0.5 text-xs italic ${
+                  isOwn ? 'text-[#355570]' : 'text-amber-700'
+                }`}
+              >
+                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {isEnglish
+                    ? 'Encrypted message from another device key cannot be decrypted here.'
+                    : 'Pesan terenkripsi dari kunci perangkat berbeda tidak dapat dibuka di perangkat ini.'}
+                </span>
+              </p>
+            ) : isEnlargedSingleEmoji ? (
               <p className="py-0.5 text-3xl leading-none select-text">{displayBodyText.trim()}</p>
             ) : messageTokens.length > 0 ? (
               <p className="min-w-0 max-w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[14.5px] leading-snug">
@@ -921,11 +939,29 @@ export function MessageBubble({
             )}
 
             <span
-              title={formatFullDateTime(message.timestamp, language)}
+              title={
+                message.e2ee
+                  ? `${formatFullDateTime(message.timestamp, language)} · ${
+                      isEnglish ? 'End-to-end encrypted' : 'Terenkripsi end-to-end'
+                    }`
+                  : formatFullDateTime(message.timestamp, language)
+              }
               className={`ml-auto inline-flex shrink-0 items-center gap-1 pt-0.5 text-[11px] leading-none tabular-nums ${
                 isOwn ? 'text-[#4A6B86]' : 'text-[#52667A]'
               }`}
             >
+              {message.e2ee && (
+                <Lock
+                  className={`h-2.5 w-2.5 shrink-0 ${
+                    message.e2eeDecryptionFailed
+                      ? 'text-amber-600'
+                      : isOwn
+                        ? 'text-[#006B9E]'
+                        : 'text-emerald-600'
+                  }`}
+                  aria-label={isEnglish ? 'Encrypted' : 'Terenkripsi'}
+                />
+              )}
               <span>{formatChatTimestamp(message.timestamp, now, language)}</span>
               {isOwn && <StatusTicks status={message.status} />}
             </span>

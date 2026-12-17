@@ -70,6 +70,9 @@ export function getMessagePreviewSummary(
   if (message.statusReply || cleanedText !== message.text.trim()) {
     return trimmedText ? `${prefix}Status · ${trimmedText}` : `${prefix}Status`;
   }
+  if (message.e2eeDecryptionFailed && !trimmedText) {
+    return `${prefix}${isEn ? 'Encrypted message' : 'Pesan terenkripsi'}`;
+  }
   return `${prefix}${trimmedText || (isEn ? 'Message' : 'Pesan')}`;
 }
 
