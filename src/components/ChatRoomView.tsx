@@ -257,6 +257,22 @@ export function ChatRoomView({
     [messages]
   );
 
+  const isGroup = thread?.type === 'group';
+  const contactUid =
+    thread?.peerUserId ??
+    thread?.participantIds?.find((id) => id !== currentUserId) ??
+    thread?.id ??
+    '';
+  const isSelfNotes = Boolean(thread?.type === 'private' && contactUid === currentUserId);
+
+  const peerDirectoryEntry = useMemo(
+    () =>
+      thread && !isGroup && !isSelfNotes
+        ? directoryUsers.find((u) => u.uid === contactUid)
+        : undefined,
+    [contactUid, directoryUsers, isGroup, isSelfNotes, thread]
+  );
+
   const previewMessage = previewMessageId ? messageMap.get(previewMessageId) ?? null : null;
 
   const showToast = (
@@ -410,20 +426,7 @@ export function ChatRoomView({
           language
         );
 
-  const isGroup = thread.type === 'group';
   const roomSubtitle = localizeThreadSubtitle(thread.subtitle, language);
-  const contactUid =
-    thread.peerUserId ??
-    thread.participantIds?.find((id) => id !== currentUserId) ??
-    thread.id;
-  const isSelfNotes = thread.type === 'private' && contactUid === currentUserId;
-  const peerDirectoryEntry = useMemo(
-    () =>
-      !isGroup && !isSelfNotes
-        ? directoryUsers.find((u) => u.uid === contactUid)
-        : undefined,
-    [contactUid, directoryUsers, isGroup, isSelfNotes]
-  );
   const isPrivatePeerE2eeActive =
     !isGroup &&
     !isSelfNotes &&
