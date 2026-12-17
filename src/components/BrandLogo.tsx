@@ -46,8 +46,8 @@ interface BrandWordmarkProps {
 
 const WORDMARK_CLASSES: Record<'sm' | 'md' | 'lg' | 'xl', string> = {
   sm: 'text-base sm:text-lg',
-  md: 'text-xl',
-  lg: 'text-2xl',
+  md: 'text-lg sm:text-xl',
+  lg: 'text-xl sm:text-2xl',
   xl: 'text-3xl sm:text-4xl',
 };
 
@@ -64,21 +64,21 @@ export function BrandWordmark({
     size === 'xl'
       ? 'text-xs sm:text-sm'
       : size === 'lg'
-        ? 'text-xs'
-        : 'text-[10.5px] sm:text-[11px]';
+        ? 'text-[11px] sm:text-xs'
+        : 'text-[10px] sm:text-[11px]';
 
   return (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-2 select-none sm:gap-2.5">
+    <span className="inline-flex min-w-0 max-w-full items-center gap-2 select-none overflow-visible sm:gap-2.5">
       {showMark && (
         <BrandMark
           size={size === 'xl' ? 'lg' : size === 'lg' ? 'md' : 'sm'}
           className={inverted ? 'ring-white/25' : ''}
         />
       )}
-      <span className="inline-flex min-w-0 flex-col leading-none">
-        <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+      <span className="inline-flex min-w-0 flex-col leading-none overflow-visible">
+        <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap overflow-visible">
           <span
-            className={`${WORDMARK_CLASSES[size]} font-display inline-flex items-baseline truncate font-extrabold tracking-tight whitespace-nowrap`}
+            className={`${WORDMARK_CLASSES[size]} font-display inline-flex items-baseline font-extrabold tracking-tight whitespace-nowrap overflow-visible pr-1 sm:pr-1.5`}
           >
             <span className={inverted ? 'text-[#00D2FF]' : 'text-[#006B9E]'}>S</span>
             <span className={inverted ? 'text-white' : 'text-[#0A2540]'}>Messaging</span>

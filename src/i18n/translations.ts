@@ -1523,7 +1523,7 @@ const ID_TRANSLATIONS: AppTranslations = {
   auth: {
     backToLanding: 'Kembali ke Halaman Utama',
     title: 'Masuk ke SMessaging',
-    subtitle: 'Akses percakapan aman, panggilan suara/video, dan sinkronisasi kontak Anda.',
+    subtitle: 'Masuk untuk lanjut mengobrol.',
     tabLogin: 'Masuk',
     tabRegister: 'Daftar Akun',
     loginEmailLabel: 'Email Terdaftar',
@@ -1540,8 +1540,7 @@ const ID_TRANSLATIONS: AppTranslations = {
     rememberNotice: 'Sesi autentikasi tetap aman tersimpan di perangkat Anda.',
     pendingNotice:
       'Akun baru langsung aktif seketika dengan kunci enkripsi perangkat lokal setelah mendaftar.',
-    autoVerifiedNotice:
-      'Daftar dengan email dan nomor telepon internasional — akun Anda langsung aktif dan siap bertukar pesan terenkripsi.',
+    autoVerifiedNotice: 'Daftar dan langsung aktif tanpa menunggu.',
     registrationClosedBanner:
       'Pendaftaran anggota baru sedang ditutup sementara oleh pengelola. Silakan masuk jika Anda sudah memiliki akun.',
     orDivider: 'atau',
@@ -2386,7 +2385,7 @@ const EN_TRANSLATIONS: AppTranslations = {
   auth: {
     backToLanding: 'Back to Home Page',
     title: 'Sign in to SMessaging',
-    subtitle: 'Access secure chats, voice & video calls, and synced contacts.',
+    subtitle: 'Sign in to continue chatting.',
     tabLogin: 'Sign In',
     tabRegister: 'Create Account',
     loginEmailLabel: 'Registered Email',
@@ -2403,8 +2402,7 @@ const EN_TRANSLATIONS: AppTranslations = {
     rememberNotice: 'Your sign-in session remains securely saved on this device.',
     pendingNotice:
       'New accounts activate immediately upon sign-up with a local device encryption key.',
-    autoVerifiedNotice:
-      'Sign up with your email and international phone number — your account activates immediately for encrypted messaging.',
+    autoVerifiedNotice: 'Sign up for instant access.',
     registrationClosedBanner:
       'New member registration is temporarily paused by the administrator. Please sign in if you already have an account.',
     orDivider: 'or',
