@@ -1,0 +1,8 @@
+{
+  "version": "1.2",
+  "build": 3,
+  "downloadUrl": "https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/download/v1.2/SMessaging-v1.2-build3.apk",
+  "releasePageUrl": "https://github.com/SAMUDERAKEPRI/SK-Messaging-App/releases/tag/v1.2",
+  "notesId": "Aktivasi instan tanpa persetujuan admin, enkripsi E2EE 1-ke-1 (ECDH P-256 + AES-256-GCM), dan pembaruan Pusat Keamanan.",
+  "notesEn": "Instant activation without admin approval, 1-to-1 E2EE (ECDH P-256 + AES-256-GCM), and updated Security Center."
+}

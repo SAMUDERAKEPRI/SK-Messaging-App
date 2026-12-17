@@ -193,6 +193,7 @@ import {
   type UiLanguage,
 } from './i18n/translations';
 import { LanguageProvider } from './i18n/LanguageContext';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import {
   findRememberedActiveStatus,
   rememberActiveStatusItem,
@@ -4093,6 +4094,7 @@ export default function App() {
       onChangeLanguage={handleChangeUiLanguage}
     >
       {node}
+      <AppUpdateBanner />
     </LanguageProvider>
   );
 
